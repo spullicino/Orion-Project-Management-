@@ -4,7 +4,7 @@
 --
 -- Use this ONLY for a brand-new, empty Supabase project. For an existing
 -- installation, run just the new files from supabase/migrations instead.
--- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql
+-- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql
 -- =====================================================================
 
 -- >>>>>>>>>>>>>>>>>>>> 20261119000001_foundation.sql
@@ -7921,3 +7921,31 @@ end;
 $$;
 revoke all on function public.queue_attendance_reminders() from public, anon, authenticated;
 grant execute on function public.queue_attendance_reminders() to service_role;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20261222000041_attendance_hr_viewer.sql
+-- =====================================================================
+-- Orion Projects — 0041 Time & Attendance: "HR — view & export only"
+--
+-- A third level for Time & Attendance (Admin → Modules): sees everyone's
+-- punches (Who's in, Timesheets) and downloads the Excel, but can't
+-- correct punches or change work locations. They can punch in/out
+-- themselves like an employee. Only for Time & Attendance.
+-- Needs 0040.
+-- =====================================================================
+
+alter table public.module_access drop constraint if exists module_access_level_check;
+alter table public.module_access add constraint module_access_level_check check (level in ('agent', 'manager', 'viewer'));
+alter table public.module_access drop constraint if exists module_access_viewer_attendance_only;
+alter table public.module_access add constraint module_access_viewer_attendance_only check (level <> 'viewer' or module = 'attendance');
+
+-- Managers and HR (view only) see everyone's punches.
+create or replace function app.can_see_all_attendance()
+returns boolean
+language sql stable
+set search_path = ''
+as $$ select coalesce(app.module_level('attendance') in ('manager', 'viewer'), false) $$;
+
+drop policy if exists "ta punches: own or manager read" on public.ta_punches;
+create policy "ta punches: own, manager or HR read" on public.ta_punches for select to authenticated
+  using ((user_id = auth.uid() and app.has_module('attendance')) or app.can_see_all_attendance());

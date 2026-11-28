@@ -14,7 +14,7 @@ const nowMs = () => Date.now();
 
 /** Managers: who is punched in right now, and where. */
 export default async function WhosInPage() {
-  const { profile } = await requireModule("attendance", "manager");
+  const { profile } = await requireModule("attendance", "viewer");
   const supabase = await createClient();
   let people: TaPerson[], last: Punch[];
   try {

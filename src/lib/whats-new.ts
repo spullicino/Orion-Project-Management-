@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-28-attendance-hr",
+    date: "2026-11-28",
+    title: "Time & Attendance: HR view & export only",
+    body: "A new level in Admin → Modules → Time & Attendance: “HR — view & export only”. HR sees Who's in and everyone's Timesheets and downloads the Excel, but can't correct punches or change work locations.",
+    help: "/help#attendance",
+    minRole: "admin",
+  },
+  {
     id: "2026-11-28-profile-top-right",
     date: "2026-11-28",
     title: "Profile moved to your picture at the top",

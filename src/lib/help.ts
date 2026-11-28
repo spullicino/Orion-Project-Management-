@@ -809,7 +809,9 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "Who can use Time & Attendance",
         steps: [
           "It's a separate module. You only see it if an administrator gave you access in **Admin → Modules**.",
-          "**Employees** punch in and out and see their own hours. **Managers** also see who's in, timesheets for everyone, correct punches, set the work locations and download Excel. Administrators are always managers.",
+          "**Employees** punch in and out and see their own hours.",
+          "**HR — view & export only** also see **Who's in** and **Timesheets** for everyone and can download the Excel, but can't correct punches or change work locations.",
+          "**Managers** can do all of that, plus correct punches and set the work locations. Administrators are always managers.",
           "On phones it's the **Attendance** tab at the bottom right (with a green dot while you're punched in) and the **Punch in / out** card at the top of Home. On computers it's in the menu.",
         ],
       },
@@ -851,6 +853,16 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Tap **Excel** for a file with totals per person, one line per person per day, and every punch (with a map link).",
         ],
         tip: "Hours count from each punch-in to the next punch-out, so breaks taken by punching out and in again aren't counted.",
+      },
+      {
+        title: "HR: download the timesheet report",
+        steps: [
+          "An administrator gives you **HR — view & export only** (or Manager) in **Admin → Modules → Time & Attendance**.",
+          "Open **Time & Attendance** (phone: the **Attendance** tab; computer: the left menu) and tap **Timesheets**.",
+          "Choose the period — **This week**, **Last week**, **This month**, **Last month**, or your own dates — and **Everyone** or one person.",
+          "Tap **Excel**. The file has **Totals** per person, **Days** (one line per person per day, with a **Check** column) and every **Punch** with a map link.",
+        ],
+        tip: "Before sending it to payroll, look for “no punch-out” in the Check column and ask a Time & Attendance manager to correct those days.",
       },
       {
         title: "Managers: work locations",

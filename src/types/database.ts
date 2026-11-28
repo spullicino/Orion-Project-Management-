@@ -362,8 +362,8 @@ export type Database = {
         { user_id: string; type: string; title: string; body?: string | null; link?: string | null; project_id?: string | null; task_id?: string | null; actor_id?: string | null }
       >;
       module_access: Table<
-        { user_id: string; module: "aftersales" | "attendance"; level: "agent" | "manager"; granted_by: string | null; granted_at: string },
-        { user_id: string; module: "aftersales" | "attendance"; level: "agent" | "manager"; granted_by?: string }
+        { user_id: string; module: "aftersales" | "attendance"; level: "agent" | "manager" | "viewer"; granted_by: string | null; granted_at: string },
+        { user_id: string; module: "aftersales" | "attendance"; level: "agent" | "manager" | "viewer"; granted_by?: string }
       >;
       as_customers: Table<
         { id: string; name: string; kind: "company" | "person"; phone: string | null; address: string | null; notes: string | null; client_id: string | null; portal_shared: boolean; created_by: string | null; created_at: string; updated_at: string },
@@ -647,7 +647,7 @@ export type Database = {
       queue_ticket_sla_alerts: { Args: Record<string, never>; Returns: number };
       aftersales_mail_status: { Args: Record<string, never>; Returns: Json };
       set_aftersales_mail_options: { Args: { p_auto_ack: boolean; p_ack_text: string; p_signature: string }; Returns: undefined };
-      module_members: { Args: { p_module: string }; Returns: { user_id: string; first_name: string; last_name: string; email: string; level: "agent" | "manager" }[] };
+      module_members: { Args: { p_module: string }; Returns: { user_id: string; first_name: string; last_name: string; email: string; level: "agent" | "manager" | "viewer" }[] };
       my_banner_messages: { Args: Record<string, never>; Returns: Database["public"]["Tables"]["banner_messages"]["Row"][] };
       get_channel_messages: { Args: { p_channel: string; p_before?: string | null; p_limit?: number }; Returns: Json };
       get_channel_messages_since: { Args: { p_channel: string; p_since: string }; Returns: Json };

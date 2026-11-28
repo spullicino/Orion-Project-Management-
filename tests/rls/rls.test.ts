@@ -2536,3 +2536,35 @@ describe("Time & Attendance (punch in / out)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Time & Attendance: HR (view & export only)", () => {
+  type Row = Record<string, unknown>;
+  const grant = (u: string, module: string, level: string) =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', '${module}', '${level}', '${USERS.admin}');`;
+  const oldIn = `insert into public.ta_punches (user_id, kind, at, place, source, edit_reason) values ('${USERS.tech1}', 'in', now() - interval '3 hours', 'no_location', 'manager', 'seed');`;
+
+  it("sees everyone's punches but can't correct, add, delete or change locations", async () => {
+    await withSetup(`${grant(USERS.basic, "attendance", "viewer")} ${grant(USERS.tech1, "attendance", "agent")} ${oldIn}`, USERS.basic, async (db) => {
+      expect(await count(db, "select 1 from public.ta_punches")).toBe(1);
+      expect(await count(db, "select * from public.ta_last_punches()")).toBe(1);
+      expect(await count(db, "select * from public.module_members('attendance') where level = 'viewer'")).toBe(1);
+      await db.query(`update public.ta_punches set at = at - interval '1 hour', edit_reason = 'x'`);
+      await db.query("delete from public.ta_punches");
+      expect(await count(db, "select 1 from public.ta_punches where edit_reason = 'seed'")).toBe(1);
+      expect(await db.fails(`insert into public.ta_punches (user_id, kind, source, edit_reason) values ('${USERS.tech1}', 'out', 'manager', 'x')`)).toMatch(/row-level security/);
+      expect(await db.fails(`insert into public.ta_locations (name, lat, lng) values ('X', 35.9, 14.5)`)).toMatch(/row-level security/);
+      // They can punch for themselves.
+      expect((await db.query<Row>("select kind from public.ta_punch('in')"))[0].kind).toBe("in");
+    });
+  });
+
+  it("only for Time & Attendance; employees still only see their own", async () => {
+    await asUser(USERS.admin, async (db) => {
+      expect(await db.fails(grant(USERS.basic, "aftersales", "viewer"))).toMatch(/viewer_attendance_only/);
+    });
+    await withSetup(`${grant(USERS.tech2, "attendance", "agent")} ${grant(USERS.tech1, "attendance", "agent")} ${oldIn}`, USERS.tech2, async (db) => {
+      expect(await count(db, "select 1 from public.ta_punches")).toBe(0);
+    });
+  });
+});

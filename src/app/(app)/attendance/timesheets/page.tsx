@@ -13,7 +13,7 @@ const isDate = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 /** Managers: hours per person per day for a period; corrections and Excel. */
 export default async function TimesheetsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; person?: string }> }) {
-  const { profile } = await requireModule("attendance", "manager");
+  const { profile, level } = await requireModule("attendance", "viewer");
   const sp = await searchParams;
   const now = nowMs();
   const today = maltaDate(now);
@@ -43,7 +43,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
 
   return (
     <>
-      <PageHeader title="Timesheets" description="Hours per person per day. Tap a day to see each punch, correct it or add one that was missed." />
+      <PageHeader title="Timesheets" description={level === "manager" ? "Hours per person per day. Tap a day to see each punch, correct it or add one that was missed." : "Hours per person per day. Tap a day to see each punch. View only — a Time & Attendance manager can correct punches."} />
       <TimesheetView
         rows={rows}
         people={people.map((p) => ({ id: p.id, name: p.name }))}
@@ -52,6 +52,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
         person={people.some((p) => p.id === sp.person) ? sp.person! : ""}
         presets={presets}
         nowLocal={isoToMaltaLocal(new Date(now).toISOString())}
+        canEdit={level === "manager"}
       />
     </>
   );

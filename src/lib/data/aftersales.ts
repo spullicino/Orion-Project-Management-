@@ -17,7 +17,7 @@ export async function loadLookups(supabase: Db): Promise<AsLookups> {
     supabase.from("as_sites").select("id, customer_id, name, address, handover_date, warranty_end, project_id, notes").order("name").limit(10000),
   ]);
   return {
-    people: (people.data ?? []).map((p) => ({ id: p.user_id, name: fullName(p), level: p.level })),
+    people: (people.data ?? []).map((p) => ({ id: p.user_id, name: fullName(p), level: p.level === "manager" ? ("manager" as const) : ("agent" as const) })),
     categories: categories.data ?? [],
     customers: customers.data ?? [],
     contacts: contacts.data ?? [],

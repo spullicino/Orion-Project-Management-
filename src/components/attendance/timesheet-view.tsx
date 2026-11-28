@@ -23,6 +23,7 @@ export function TimesheetView({
   person,
   presets,
   nowLocal,
+  canEdit = true,
 }: {
   rows: DayRow[];
   people: Person[];
@@ -31,6 +32,8 @@ export function TimesheetView({
   person: string;
   presets: { label: string; from: string; to: string }[];
   nowLocal: string;
+  /** Managers correct and add punches; HR (view only) doesn't. */
+  canEdit?: boolean;
 }) {
   const router = useRouter();
   const [f, setF] = useState(from);
@@ -100,9 +103,11 @@ export function TimesheetView({
           {problems > 0 && <span className="text-destructive"> · {problems} with a missing punch</span>}
         </p>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setAdding(true)}>
-            <Plus aria-hidden /> Add a punch
-          </Button>
+          {canEdit && (
+            <Button variant="outline" onClick={() => setAdding(true)}>
+              <Plus aria-hidden /> Add a punch
+            </Button>
+          )}
           <Button
             disabled={exporting || !rows.length}
             onClick={async () => {
@@ -151,7 +156,7 @@ export function TimesheetView({
         </Card>
       )}
 
-      <DayRows rows={rows} names={names} showPerson={!person} canEdit />
+      <DayRows rows={rows} names={names} showPerson={!person} canEdit={canEdit} />
       {adding && <AddPunchDialog userId={person || null} people={people} defaultLocal={nowLocal} onClose={() => setAdding(false)} />}
     </div>
   );

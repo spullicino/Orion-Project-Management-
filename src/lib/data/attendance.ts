@@ -6,7 +6,7 @@ import { fullName } from "@/lib/utils";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
 
-export type TaPerson = { id: string; name: string; first_name: string; last_name: string; email: string; avatar_src: string | null; level: "agent" | "manager" };
+export type TaPerson = { id: string; name: string; first_name: string; last_name: string; email: string; avatar_src: string | null; level: "agent" | "manager" | "viewer" };
 export type TaLocation = { id: string; name: string; project_id: string | null; lat: number; lng: number; radius_m: number; active: boolean };
 
 const PUNCH_COLS = "id, user_id, kind, at, place, location_name, distance_m, accuracy_m, lat, lng, project_id, note, source, edited_at, edit_reason, original_at";

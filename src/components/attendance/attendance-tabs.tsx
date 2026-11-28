@@ -12,11 +12,12 @@ const TABS = [
 ];
 
 /** Managers' tabs in Time & Attendance. */
-export function AttendanceTabs() {
+export function AttendanceTabs({ manager = true }: { manager?: boolean }) {
   const pathname = usePathname();
+  const tabs = manager ? TABS : TABS.filter((t) => t.href !== "/attendance/locations");
   return (
     <nav aria-label="Time & Attendance" className="-mx-4 mb-5 flex gap-1 overflow-x-auto border-b px-4 md:mx-0 md:px-0">
-      {TABS.map((t) => {
+      {tabs.map((t) => {
         const active = t.match(pathname);
         return (
           <Link

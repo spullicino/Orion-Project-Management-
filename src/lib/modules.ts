@@ -7,7 +7,8 @@ import type { Profile } from "@/types/database";
 
 /** Parts of the app only some people can use. Administrators always can. */
 export type ModuleName = "aftersales" | "attendance";
-export type ModuleLevel = "agent" | "manager";
+/** agent: uses it · viewer: HR, sees everyone's but changes nothing (Time & Attendance only) · manager: everything. */
+export type ModuleLevel = "agent" | "viewer" | "manager";
 
 export const MODULES: Record<ModuleName, { label: string; description: string }> = {
   aftersales: { label: "Aftersales", description: "Support tickets from customers (support@), customers and their sites." },
@@ -24,10 +25,14 @@ export const getModuleLevel = cache(async (profile: Pick<Profile, "id" | "role" 
   return data.level;
 });
 
+/** Does this level reach the minimum? viewer = viewer or manager. */
+export const levelAtLeast = (level: ModuleLevel | null, minimum: ModuleLevel) =>
+  !!level && (minimum === "agent" || level === "manager" || (minimum === "viewer" && level === "viewer"));
+
 /** Pages and actions of a module: signed in, active and allowed — otherwise back to Home. */
 export async function requireModule(module: ModuleName, minimum: ModuleLevel = "agent"): Promise<{ profile: Profile; level: ModuleLevel }> {
   const profile = await requireActiveProfile();
   const level = await getModuleLevel(profile, module);
-  if (!level || (minimum === "manager" && level !== "manager")) redirect("/home?denied=1");
+  if (!level || !levelAtLeast(level, minimum)) redirect("/home?denied=1");
   return { profile, level };
 }

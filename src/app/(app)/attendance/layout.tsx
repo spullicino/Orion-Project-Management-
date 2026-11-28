@@ -6,7 +6,7 @@ export default async function AttendanceLayout({ children }: { children: React.R
   const { level } = await requireModule("attendance");
   return (
     <>
-      {level === "manager" && <AttendanceTabs />}
+      {level !== "agent" && <AttendanceTabs manager={level === "manager"} />}
       {children}
     </>
   );

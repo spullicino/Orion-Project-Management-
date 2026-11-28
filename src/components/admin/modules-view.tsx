@@ -11,7 +11,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { ROLE_LABEL } from "@/lib/auth/roles";
 import type { AppRole } from "@/types/database";
 
-type Level = "agent" | "manager";
+type Level = "agent" | "manager" | "viewer";
 type Module = "aftersales" | "attendance";
 type Person = { id: string; name: string; role: AppRole };
 type Access = { userId: string; module: Module; level: Level };
@@ -34,6 +34,7 @@ const MODULE_INFO: Record<Module, { title: string; icon: LucideIcon; description
     levels: [
       { value: "", label: "No access" },
       { value: "agent", label: "Employee — punches in/out, sees own hours" },
+      { value: "viewer", label: "HR — view & export only (everyone's hours)" },
       { value: "manager", label: "Manager — who's in, timesheets, corrections" },
     ],
   },
