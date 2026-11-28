@@ -60,7 +60,7 @@ export default async function AppLayout({
         .or(`assigned_to.eq.${profile.id},assigned_to.is.null`)
         .then((r) => (r.error ? 0 : (r.count ?? 0)))
     : 0;
-  // Time & Attendance: the clock in the phone's top bar shows a green dot while I'm punched in.
+  // Time & Attendance: the Attendance tab shows a green dot while I'm punched in.
   const punchedIn = attendance ? (await myLastPunch(supabase, profile.id))?.kind === "in" : false;
 
   return (
@@ -76,7 +76,7 @@ export default async function AppLayout({
           </a>
           <Sidebar profile={profile} avatarUrl={avatarUrl} newRequests={newRequests} aftersales={!!aftersales} attendance={!!attendance} ticketCount={ticketCount} />
           <div className="flex min-w-0 flex-1 flex-col">
-            <MobileHeader profile={profile} avatarUrl={avatarUrl} attendance={attendance ? { punchedIn } : null} />
+            <MobileHeader profile={profile} avatarUrl={avatarUrl} />
             <TopBanner initial={banner} />
             <OfflineBanner />
             <main
@@ -87,7 +87,7 @@ export default async function AppLayout({
               {children}
             </main>
           </div>
-          <BottomTabs isManager={isManager} newRequests={newRequests} aftersales={!!aftersales} ticketCount={ticketCount} />
+          <BottomTabs isManager={isManager} newRequests={newRequests} aftersales={!!aftersales} attendance={!!attendance} punchedIn={punchedIn} ticketCount={ticketCount} />
           <InstallPrompt />
           <OfflineWarmup />
           <ActivityPing />

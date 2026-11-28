@@ -10,23 +10,29 @@ export function BottomTabs({
   isManager = false,
   newRequests = 0,
   aftersales = false,
+  attendance = false,
+  punchedIn = false,
   ticketCount = 0,
 }: {
   isManager?: boolean;
   newRequests?: number;
   /** Can use Aftersales: adds a 6th tab. */
   aftersales?: boolean;
+  /** Can use Time & Attendance: adds it as the last tab. */
+  attendance?: boolean;
+  /** Green dot on Attendance while I'm punched in. */
+  punchedIn?: boolean;
   /** Open tickets assigned to me + open ones nobody has. */
   ticketCount?: number;
 }) {
   const pathname = usePathname();
-  const items = phoneNav(isManager, aftersales);
+  const items = phoneNav(isManager, aftersales, attendance);
   return (
     <nav
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80 pb-safe md:hidden"
     >
-      <ul className={cn("grid", items.length > 5 ? "grid-cols-6" : "grid-cols-5")}>
+      <ul className={cn("grid", items.length > 5 ? "grid-cols-6" : items.length === 5 ? "grid-cols-5" : "grid-cols-4")}>
         {items.map(({ href, label, icon: Icon }) => {
           const active = isActive(pathname, href);
           return (
@@ -45,6 +51,9 @@ export function BottomTabs({
                   <Icon className={cn("size-6", active && "stroke-[2.4]")} aria-hidden />
                   {href === "/chats" && <UnreadBadge className="absolute -right-3 -top-1.5" />}
                   {href === "/overview" && <CountBadge count={newRequests} label="new material requests" className="absolute -right-3 -top-1.5" />}
+                  {href === "/attendance" && punchedIn && (
+                    <span className="absolute -right-1 -top-0.5 size-2.5 rounded-full bg-success ring-2 ring-card" role="img" aria-label="punched in" />
+                  )}
                   {href === "/aftersales" && <CountBadge count={ticketCount} label="tickets for you" className="absolute -right-3 -top-1.5" />}
                 </span>
                 <span className="text-center">{label}</span>

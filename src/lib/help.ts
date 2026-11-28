@@ -53,9 +53,10 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Find your way around",
         steps: [
-          "**On a phone:** use the bar at the bottom — Home, Projects, Daily Update, Chats and Profile. Managers and admins have **Overview** in place of Daily Update.",
+          "**On a phone:** use the bar at the bottom — Home, Projects, Daily Update and Chats. Managers and admins have **Overview** in place of Daily Update. If you use Aftersales or Time & Attendance, they have their own tabs too.",
+          "**Profile** is your **picture at the top right** on a phone.",
           "**On a computer:** use the menu on the left.",
-          "My Tasks, Personal and Help are in the left menu on a computer, or under **Profile** on a phone.",
+          "My Tasks, Personal and Help are in the left menu on a computer, or under **Profile** (your picture at the top right) on a phone.",
           "The 🔔 bell at the top shows your notifications.",
           "To see the latest, tap **⟳ Refresh** at the top (or in the left menu on a computer), or **pull the page down** from the top on a phone.",
           "When a new version of the app is out, a bar says **A new version of the app is ready** — tap **Update**.",
@@ -712,7 +713,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Turn on phone notifications",
         steps: [
-          "Open **Profile**.",
+          "Open **Profile** (on a phone: your picture at the top right).",
           "Under **Notifications** tap **Turn on notifications** and allow them when your phone asks.",
           "Tap **Send a test** to check it works.",
         ],
@@ -780,7 +781,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Update your details",
         steps: [
-          "Open **Profile**.",
+          "Open **Profile** (on a phone: your picture at the top right).",
           "Change your name or phone number and tap **Save changes**.",
           "Tap your picture to upload a new photo.",
         ],
@@ -809,13 +810,13 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "It's a separate module. You only see it if an administrator gave you access in **Admin → Modules**.",
           "**Employees** punch in and out and see their own hours. **Managers** also see who's in, timesheets for everyone, correct punches, set the work locations and download Excel. Administrators are always managers.",
-          "On phones it's the **clock** in the top bar (with a green dot while you're punched in) and the **Punch in / out** card at the top of Home. On computers it's in the menu.",
+          "On phones it's the **Attendance** tab at the bottom right (with a green dot while you're punched in) and the **Punch in / out** card at the top of Home. On computers it's in the menu.",
         ],
       },
       {
         title: "Punch in and out",
         steps: [
-          "Tap **Punch in** when you start — on Home, or the clock at the top.",
+          "Tap **Punch in** when you start — on Home, or in the **Attendance** tab.",
           "If you're working on a project, choose it first (optional — on the Time & Attendance page).",
           "Tap **Punch out** when you finish. For a break, punch out and punch in again when you're back.",
           "The first time, the app explains how your location is used and your phone asks to allow location. Tap **Allow**.",

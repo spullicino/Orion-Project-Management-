@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-28-profile-top-right",
+    date: "2026-11-28",
+    title: "Profile moved to your picture at the top",
+    body: "On phones, Profile is no longer a tab at the bottom — tap your picture at the top right for your details, notifications and the menu (My Tasks, Materials, Help…). People with Time & Attendance get an Attendance tab in its place, with a green dot while they're punched in.",
+    help: "/help#getting-started",
+  },
+  {
     id: "2026-11-28-time-attendance",
     date: "2026-11-28",
     title: "Time & Attendance (punch in / out)",

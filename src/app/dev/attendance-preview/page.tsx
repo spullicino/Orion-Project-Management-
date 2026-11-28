@@ -4,6 +4,7 @@ import { DayRows } from "@/components/attendance/day-rows";
 import { LocationsView } from "@/components/attendance/locations-view";
 import { PunchPanel } from "@/components/attendance/punch-panel";
 import { TimesheetView } from "@/components/attendance/timesheet-view";
+import { BottomTabs } from "@/components/layout/bottom-tabs";
 import { MobileHeader } from "@/components/layout/mobile-header";
 import { PageHeader } from "@/components/layout/page-header";
 import { NotificationsProvider } from "@/components/notifications/notifications-provider";
@@ -39,7 +40,7 @@ export default async function AttendancePreview({ searchParams }: { searchParams
   return (
     <UnreadProvider initial={0}>
       <NotificationsProvider userId="me" initial={1}>
-        <MobileHeader profile={profile} avatarUrl={null} attendance={{ punchedIn: true }} />
+        <MobileHeader profile={profile} avatarUrl={null} />
         <main className="mx-auto max-w-3xl px-4 py-6">
           {view === "punch" && (
             <>
@@ -79,6 +80,7 @@ export default async function AttendancePreview({ searchParams }: { searchParams
             />
           )}
         </main>
+        <BottomTabs isManager aftersales attendance punchedIn ticketCount={2} />
       </NotificationsProvider>
     </UnreadProvider>
   );
