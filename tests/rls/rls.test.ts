@@ -2423,3 +2423,116 @@ describe("daily updates for other jobs (not a project)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Time & Attendance (punch in / out)", () => {
+  type Row = Record<string, unknown>;
+  const grant = (u: string, level: "agent" | "manager") =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', 'attendance', '${level}', '${USERS.admin}');`;
+  const L = "a0000000-0000-4000-8000-0000000000a1";
+  // The office in Valletta, 150 m radius.
+  const office = `insert into public.ta_locations (id, name, lat, lng, radius_m) values ('${L}', 'Head office', 35.8989, 14.5146, 150);`;
+  const punch = (kind: string, lat = "null", lng = "null", acc = "null", extra = "") =>
+    `select * from public.ta_punch('${kind}', ${lat}, ${lng}, ${acc}${extra})`;
+  // A punch by tech1 13 hours ago (made by the database owner in the setup).
+  const oldIn = `insert into public.ta_punches (user_id, kind, at, place, source, edit_reason) values ('${USERS.tech1}', 'in', now() - interval '13 hours', 'no_location', 'manager', 'seed');`;
+
+  it("only administrators at first: nobody else can punch or see anything, even managers", async () => {
+    for (const u of [USERS.manager, USERS.tech1, USERS.basic]) {
+      await withSetup(`${office} ${oldIn}`, u, async (db) => {
+        expect(await db.fails(punch("in"))).toMatch(/don't have Time & Attendance/);
+        expect(await count(db, "select 1 from public.ta_punches")).toBe(0);
+        expect(await count(db, "select 1 from public.ta_locations")).toBe(0);
+        expect(await count(db, "select * from public.ta_last_punches()")).toBe(0);
+      });
+    }
+    await withSetup(`${office} ${oldIn}`, USERS.admin, async (db) => {
+      expect(await count(db, "select 1 from public.ta_punches")).toBe(1);
+      expect((await db.query<Row>(punch("in", "35.8990", "14.5147", "20")))[0]).toMatchObject({ kind: "in", place: "on_site", location_name: "Head office", source: "app" });
+    });
+    await asUser(USERS.manager, async (db) => {
+      expect(await db.fails(grant(USERS.tech1, "agent"))).toMatch(/row-level security/);
+    });
+  });
+
+  it("an employee punches in and out with the server's time; on site, away or no location", async () => {
+    await withSetup(`${grant(USERS.tech1, "agent")} ${office}`, USERS.tech1, async (db) => {
+      const [p] = await db.query<Row>(punch("in", "35.8990", "14.5147", "15"));
+      expect(p).toMatchObject({ user_id: USERS.tech1, place: "on_site", location_id: L, source: "app" });
+      expect(Number(p.distance_m)).toBeLessThan(30);
+      expect(await db.fails(punch("in"))).toMatch(/already punched in/);
+      // ~1 km away from the office.
+      const [o] = await db.query<Row>(punch("out", "35.9079", "14.5146", "10"));
+      expect(o).toMatchObject({ kind: "out", place: "away", location_name: "Head office" });
+      expect(Number(o.distance_m)).toBeGreaterThan(900);
+      expect(await db.fails(punch("out"))).toMatch(/not punched in/);
+    });
+    await withSetup(`${grant(USERS.tech1, "agent")} ${office}`, USERS.tech1, async (db) => {
+      // Location refused: still saved, marked "no location". Big accuracy on the edge still counts (up to 100 m).
+      expect((await db.query<Row>(punch("in")))[0]).toMatchObject({ place: "no_location", lat: null, distance_m: null });
+    });
+  });
+
+  it("employees only see their own punches and can't add, change or delete them directly", async () => {
+    await withSetup(`${grant(USERS.tech1, "agent")} ${grant(USERS.tech2, "agent")} ${oldIn}`, USERS.tech2, async (db) => {
+      expect(await count(db, "select 1 from public.ta_punches")).toBe(0);
+      expect(await db.fails(`insert into public.ta_punches (user_id, kind, source, edit_reason) values ('${USERS.tech2}', 'in', 'manager', 'x')`)).toMatch(/row-level security/);
+      await db.query(punch("in"));
+      expect(await count(db, "select 1 from public.ta_punches")).toBe(1);
+      expect(await count(db, "select * from public.ta_last_punches()")).toBe(1);
+      await db.query(`update public.ta_punches set at = now() - interval '3 hours', edit_reason = 'earlier'`);
+      expect(await count(db, "select 1 from public.ta_punches where at < now() - interval '1 hour'")).toBe(0);
+      await db.query("delete from public.ta_punches");
+      expect(await count(db, "select 1 from public.ta_punches")).toBe(1);
+      expect(await db.fails(`insert into public.ta_locations (name, lat, lng) values ('Home', 35.9, 14.5)`)).toMatch(/row-level security/);
+    });
+  });
+
+  it("no signal: the punch keeps the time it was tapped, sending it twice saves it once", async () => {
+    await withSetup(grant(USERS.tech1, "agent"), USERS.tech1, async (db) => {
+      const ref = "a0000000-0000-4000-8000-0000000000f1";
+      const tapped = ", null, null, now() - interval '1 hour', '" + ref + "'";
+      const [a] = await db.query<Row>(punch("in", "null", "null", "null", tapped));
+      const [b] = await db.query<Row>(punch("in", "null", "null", "null", tapped));
+      expect(a.id).toBe(b.id);
+      expect(a.source).toBe("offline");
+      expect(await count(db, "select 1 from public.ta_punches where at < now() - interval '59 minutes'")).toBe(1);
+      expect(await db.fails(punch("out", "null", "null", "null", ", null, null, now() - interval '2 days'"))).toMatch(/more than a day old/);
+      expect(await db.fails(punch("out", "null", "null", "null", ", null, null, now() - interval '2 hours'"))).toMatch(/later punch/);
+    });
+  });
+
+  it("managers see everyone, add missed punches and correct them — always with a reason, in the audit log", async () => {
+    await withSetup(`${grant(USERS.manager, "manager")} ${grant(USERS.tech1, "agent")} ${oldIn}`, USERS.manager, async (db) => {
+      expect(await count(db, "select 1 from public.ta_punches")).toBe(1);
+      expect((await db.query<Row>("select * from public.ta_last_punches()"))[0]).toMatchObject({ user_id: USERS.tech1, kind: "in" });
+      expect(await db.fails(`insert into public.ta_punches (user_id, kind, source) values ('${USERS.tech1}', 'out', 'manager')`)).toMatch(/row-level security/);
+      const [added] = await db.query<Row>(`insert into public.ta_punches (user_id, kind, at, source, edit_reason) values ('${USERS.tech1}', 'out', now() - interval '4 hours', 'manager', 'Forgot to punch out') returning *`);
+      expect(added.edited_by).toBe(USERS.manager);
+      expect(await db.fails(`update public.ta_punches set at = at + interval '30 minutes' where id = '${added.id}'`)).toMatch(/Write why/);
+      await db.query(`update public.ta_punches set at = at + interval '30 minutes', edit_reason = 'Left at 5:30 really' where id = '${added.id}'`);
+      const [after] = await db.query<Row>(`select original_at, edit_reason from public.ta_punches where id = '${added.id}'`);
+      expect(after.original_at).not.toBeNull();
+      expect(after.edit_reason).toBe("Left at 5:30 really");
+      await db.query(`delete from public.ta_punches where id = '${added.id}'`);
+      expect(await db.fails(`update public.ta_punches set user_id = '${USERS.tech2}', edit_reason = 'x'`)).toMatch(/another person/);
+      await db.query(office);
+    });
+    await withSetup(oldIn, USERS.admin, async (db) => {
+      await db.query(`insert into public.ta_punches (user_id, kind, source, edit_reason) values ('${USERS.tech1}', 'out', 'manager', 'Forgot')`);
+      const log = await db.query<Row>("select action, changes from public.audit_log where entity = 'attendance' and changes ->> 'reason' = 'Forgot'");
+      expect(log).toEqual([{ action: "created", changes: { reason: "Forgot" } }]);
+    });
+  });
+
+  it("“Still punched in?” after 12 hours, once; only the server runs it", async () => {
+    await asUser(USERS.admin, async (db) => {
+      expect(await db.fails("select public.queue_attendance_reminders()")).toMatch(/permission denied/);
+    });
+    const setup = `${grant(USERS.tech1, "agent")} ${oldIn} select public.queue_attendance_reminders(); select public.queue_attendance_reminders();`;
+    await withSetup(setup, USERS.tech1, async (db) => {
+      const n = await db.query<Row>("select title, link from public.notifications where type = 'attendance.punch_out'");
+      expect(n).toEqual([{ title: "Still punched in?", link: "/attendance" }]);
+    });
+  });
+});

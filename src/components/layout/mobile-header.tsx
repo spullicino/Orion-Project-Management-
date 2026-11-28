@@ -1,4 +1,4 @@
-import { Activity, CircleHelp, History } from "lucide-react";
+import { Activity, CircleHelp, Clock, History } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { NotificationBell } from "@/components/notifications/notifications-provider";
@@ -6,7 +6,16 @@ import { RefreshButton } from "@/components/pwa/refresh";
 import { UserAvatar } from "@/components/ui/avatar";
 import type { Profile } from "@/types/database";
 
-export function MobileHeader({ profile, avatarUrl }: { profile: Profile; avatarUrl: string | null }) {
+export function MobileHeader({
+  profile,
+  avatarUrl,
+  attendance = null,
+}: {
+  profile: Profile;
+  avatarUrl: string | null;
+  /** Has Time & Attendance: the clock, with a green dot while punched in. */
+  attendance?: { punchedIn: boolean } | null;
+}) {
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-card/95 px-4 pt-safe backdrop-blur md:hidden">
       <Link href="/home" aria-label="Orion Projects home">
@@ -24,7 +33,20 @@ export function MobileHeader({ profile, avatarUrl }: { profile: Profile; avatarU
           <History className="size-5" aria-hidden />
         </Link>
       )}
-      <RefreshButton />
+      {attendance && (
+        <Link
+          href="/attendance"
+          aria-label={attendance.punchedIn ? "Time & Attendance — you're punched in" : "Time & Attendance — punch in"}
+          className="relative flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
+        >
+          <Clock className="size-5" aria-hidden />
+          {attendance.punchedIn && <span className="absolute right-2 top-2 size-2.5 rounded-full bg-success ring-2 ring-card" aria-hidden />}
+        </Link>
+      )}
+      {/* Seven buttons don't fit the narrowest phones: there, refresh by pulling the page down instead. */}
+      <span className={profile.role === "admin" && attendance ? "contents max-[359px]:hidden" : "contents"}>
+        <RefreshButton />
+      </span>
       <Link href="/help" aria-label="Help" className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground">
         <CircleHelp className="size-5" aria-hidden />
       </Link>

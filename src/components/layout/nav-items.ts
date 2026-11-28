@@ -1,4 +1,4 @@
-import { Activity, Boxes, Headset, History, LayoutDashboard, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, House, ListChecks, MessagesSquare, ShieldCheck, UserRound, type LucideIcon } from "lucide-react";
+import { Activity, Boxes, Clock, Headset, History, LayoutDashboard, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, House, ListChecks, MessagesSquare, ShieldCheck, UserRound, type LucideIcon } from "lucide-react";
 import type { AppRole } from "@/types/database";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon; minRole?: AppRole };
@@ -18,14 +18,20 @@ export const OVERVIEW_ITEM: NavItem = { href: "/overview", label: "Overview", ic
 /** People with the Aftersales module get it right after Projects (a 6th tab on phones). */
 const withAftersales = (items: NavItem[], aftersales: boolean) =>
   aftersales ? items.flatMap((i) => (i.href === "/projects" ? [i, AFTERSALES_ITEM] : [i])) : items;
+/** Time & Attendance in the desktop sidebar after Projects/Aftersales (on phones: the clock in the top bar and the Home card). */
+const withAttendance = (items: NavItem[], attendance: boolean) => {
+  if (!attendance) return items;
+  const at = Math.max(items.findIndex((i) => i.href === "/aftersales"), items.findIndex((i) => i.href === "/projects")) + 1;
+  return [...items.slice(0, at), ATTENDANCE_ITEM, ...items.slice(at)];
+};
 
 export function phoneNav(isManager: boolean, aftersales = false): NavItem[] {
   return withAftersales(isManager ? PRIMARY_NAV.map((i) => (i.href === "/daily-update" ? OVERVIEW_ITEM : i)) : PRIMARY_NAV, aftersales);
 }
 
 /** Desktop sidebar: Overview goes right after Home for managers and admins. */
-export function sidebarNav(isManager: boolean, aftersales = false): NavItem[] {
-  return withAftersales(isManager ? [PRIMARY_NAV[0], OVERVIEW_ITEM, ...PRIMARY_NAV.slice(1)] : PRIMARY_NAV, aftersales);
+export function sidebarNav(isManager: boolean, aftersales = false, attendance = false): NavItem[] {
+  return withAttendance(withAftersales(isManager ? [PRIMARY_NAV[0], OVERVIEW_ITEM, ...PRIMARY_NAV.slice(1)] : PRIMARY_NAV, aftersales), attendance);
 }
 
 /** Extra items in the desktop sidebar (on phones they're reached from Profile). */
@@ -43,6 +49,7 @@ export const SECONDARY_NAV: NavItem[] = [
 
 /** Modules — only for people an administrator gave access to (Admin → Modules). */
 export const AFTERSALES_ITEM: NavItem = { href: "/aftersales", label: "Aftersales", icon: Headset };
+export const ATTENDANCE_ITEM: NavItem = { href: "/attendance", label: "Time & Attendance", icon: Clock };
 
 export function isActive(pathname: string, href: string) {
   // Activity and Audit log have their own menu items, so Admin isn't highlighted there too.

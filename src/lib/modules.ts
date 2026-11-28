@@ -6,11 +6,12 @@ import { createClient } from "@/lib/supabase/server";
 import type { Profile } from "@/types/database";
 
 /** Parts of the app only some people can use. Administrators always can. */
-export type ModuleName = "aftersales";
+export type ModuleName = "aftersales" | "attendance";
 export type ModuleLevel = "agent" | "manager";
 
 export const MODULES: Record<ModuleName, { label: string; description: string }> = {
   aftersales: { label: "Aftersales", description: "Support tickets from customers (support@), customers and their sites." },
+  attendance: { label: "Time & Attendance", description: "Punch in and out from the phone, with where it was done; timesheets for managers." },
 };
 
 /** This person's level in a module, or null (no access — also before database update 0033). */

@@ -9,6 +9,7 @@ import { MobileHeader } from "@/components/layout/mobile-header";
 import { TopBanner } from "@/components/layout/top-banner";
 import { loadMyBanner } from "@/lib/data/banner";
 import { getModuleLevel } from "@/lib/modules";
+import { myLastPunch } from "@/lib/data/attendance";
 import { Sidebar } from "@/components/layout/sidebar";
 import {
   OutboxPanel,
@@ -28,7 +29,7 @@ export default async function AppLayout({
   const profile = await requireActiveProfile();
   const supabase = await createClient();
   const isManager = hasRole(profile.role, "manager");
-  const [[avatarUrl], unread, notifCount, newRequests, banner, aftersales] = await Promise.all([
+  const [[avatarUrl], unread, notifCount, newRequests, banner, aftersales, attendance] = await Promise.all([
     resolveAvatarUrls(supabase, [profile.avatar_url]),
     // Badges work once the related database updates have been run; until then they show nothing.
     supabase.rpc("get_unread_total").then((r) => (r.error ? 0 : Number(r.data ?? 0))),
@@ -47,6 +48,7 @@ export default async function AppLayout({
       : Promise.resolve(0),
     loadMyBanner(supabase),
     getModuleLevel(profile, "aftersales"),
+    getModuleLevel(profile, "attendance"),
   ]);
 
   // Aftersales badge: open tickets assigned to me, plus open ones nobody has taken.
@@ -58,6 +60,8 @@ export default async function AppLayout({
         .or(`assigned_to.eq.${profile.id},assigned_to.is.null`)
         .then((r) => (r.error ? 0 : (r.count ?? 0)))
     : 0;
+  // Time & Attendance: the clock in the phone's top bar shows a green dot while I'm punched in.
+  const punchedIn = attendance ? (await myLastPunch(supabase, profile.id))?.kind === "in" : false;
 
   return (
     <OutboxProvider userId={profile.id}>
@@ -70,9 +74,9 @@ export default async function AppLayout({
           >
             Skip to content
           </a>
-          <Sidebar profile={profile} avatarUrl={avatarUrl} newRequests={newRequests} aftersales={!!aftersales} ticketCount={ticketCount} />
+          <Sidebar profile={profile} avatarUrl={avatarUrl} newRequests={newRequests} aftersales={!!aftersales} attendance={!!attendance} ticketCount={ticketCount} />
           <div className="flex min-w-0 flex-1 flex-col">
-            <MobileHeader profile={profile} avatarUrl={avatarUrl} />
+            <MobileHeader profile={profile} avatarUrl={avatarUrl} attendance={attendance ? { punchedIn } : null} />
             <TopBanner initial={banner} />
             <OfflineBanner />
             <main

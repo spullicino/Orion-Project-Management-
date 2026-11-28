@@ -5,6 +5,7 @@ import {
   Package,
   UserPen,
   CalendarClock,
+  Clock,
   ClipboardPenLine,
   FolderKanban,
   ListChecks,
@@ -37,6 +38,8 @@ import { normalizeLayout, type HomeCardId } from "@/lib/home-layout";
 import { MyTickets } from "@/components/aftersales/my-tickets";
 import { loadMyTickets } from "@/lib/data/aftersales";
 import { getModuleLevel } from "@/lib/modules";
+import { PunchPanel } from "@/components/attendance/punch-panel";
+import { myLastPunch } from "@/lib/data/attendance";
 
 const nowMs = () => Date.now();
 
@@ -79,6 +82,7 @@ export default async function HomePage({
     ticketAccess,
     overview,
     { data: authUser },
+    attendanceAccess,
   ] = await Promise.all([
     // If the latest database update hasn't been run yet, show Home without the task summary.
     getMyTasks().catch(() => [] as Awaited<ReturnType<typeof getMyTasks>>),
@@ -103,10 +107,13 @@ export default async function HomePage({
     isManager ? loadTeamOverview("compact") : Promise.resolve(null),
     // The person's own Home layout (kept on their account).
     supabase.auth.getUser(),
+    getModuleLevel(profile, "attendance"),
   ]);
+  const lastPunch = attendanceAccess ? await myLastPunch(supabase, profile.id) : null;
   const hasTickets = !!ticketAccess;
   const myTickets = hasTickets ? await loadMyTickets(supabase, profile.id) : [];
   const available: HomeCardId[] = [
+    ...(attendanceAccess ? (["attendance"] as const) : []),
     ...(isManager ? (["daily", "materials"] as const) : []),
     "tasks",
     ...(hasTickets ? (["tickets"] as const) : []),
@@ -249,6 +256,34 @@ export default async function HomePage({
       <HomeCards
         initial={layout}
         cards={[
+          ...(attendanceAccess
+            ? [
+                {
+                  id: "attendance" as const,
+                  node: (
+                    <Card>
+                      <CardContent className="grid gap-3 p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <h2 className="flex items-center gap-2 font-semibold">
+                            <Clock className="size-5 text-primary" aria-hidden /> Time &amp; Attendance
+                          </h2>
+                          <Link href="/attendance" className="inline-flex h-11 items-center text-sm text-primary hover:underline">
+                            My hours →
+                          </Link>
+                        </div>
+                        <PunchPanel
+                          compact
+                          userId={profile.id}
+                          last={lastPunch}
+                          nowMs={nowMs()}
+                          noticeSeen={!!authUser.user?.user_metadata?.attendance_notice_at}
+                        />
+                      </CardContent>
+                    </Card>
+                  ),
+                },
+              ]
+            : []),
           ...(isManager
             ? [
                 {

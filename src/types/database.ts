@@ -362,8 +362,8 @@ export type Database = {
         { user_id: string; type: string; title: string; body?: string | null; link?: string | null; project_id?: string | null; task_id?: string | null; actor_id?: string | null }
       >;
       module_access: Table<
-        { user_id: string; module: "aftersales"; level: "agent" | "manager"; granted_by: string | null; granted_at: string },
-        { user_id: string; module: "aftersales"; level: "agent" | "manager"; granted_by?: string }
+        { user_id: string; module: "aftersales" | "attendance"; level: "agent" | "manager"; granted_by: string | null; granted_at: string },
+        { user_id: string; module: "aftersales" | "attendance"; level: "agent" | "manager"; granted_by?: string }
       >;
       as_customers: Table<
         { id: string; name: string; kind: "company" | "person"; phone: string | null; address: string | null; notes: string | null; client_id: string | null; portal_shared: boolean; created_by: string | null; created_at: string; updated_at: string },
@@ -455,6 +455,20 @@ export type Database = {
           email_error?: string | null;
           created_at?: string;
         }
+      >;
+      ta_locations: Table<
+        { id: string; name: string; project_id: string | null; lat: number; lng: number; radius_m: number; active: boolean; created_by: string | null; created_at: string },
+        { id?: string; name: string; project_id?: string | null; lat: number; lng: number; radius_m?: number; active?: boolean }
+      >;
+      ta_punches: Table<
+        {
+          id: string; seq: number; user_id: string; kind: "in" | "out"; at: string; lat: number | null; lng: number | null; accuracy_m: number | null;
+          location_id: string | null; location_name: string | null; distance_m: number | null; place: "on_site" | "away" | "no_location";
+          project_id: string | null; note: string | null; source: "app" | "offline" | "manager"; client_ref: string | null; reminded_at: string | null;
+          created_by: string | null; created_at: string; edited_by: string | null; edited_at: string | null; edit_reason: string | null; original_at: string | null;
+        },
+        { user_id: string; kind: "in" | "out"; at?: string; source: "manager"; edit_reason: string; project_id?: string | null; note?: string | null },
+        { at?: string; kind?: "in" | "out"; edit_reason?: string; project_id?: string | null; note?: string | null }
       >;
       as_files: Table<
         { id: string; ticket_id: string; message_id: string | null; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string | null; created_at: string },
@@ -615,6 +629,12 @@ export type Database = {
       get_digest_recipients: { Args: Record<string, never>; Returns: Json };
       cleanup_old_data: { Args: Record<string, never>; Returns: undefined };
       get_unread_total: { Args: Record<string, never>; Returns: number };
+      ta_punch: {
+        Args: { p_kind: "in" | "out"; p_lat?: number | null; p_lng?: number | null; p_accuracy?: number | null; p_project?: string | null; p_note?: string | null; p_client_time?: string | null; p_client_ref?: string | null };
+        Returns: Database["public"]["Tables"]["ta_punches"]["Row"];
+      };
+      ta_last_punches: { Args: Record<string, never>; Returns: Database["public"]["Tables"]["ta_punches"]["Row"][] };
+      queue_attendance_reminders: { Args: Record<string, never>; Returns: number };
       move_daily_update_to_project: { Args: { p_update: string; p_project: string }; Returns: undefined };
       daily_comment_people: { Args: { p_update: string }; Returns: { user_id: string; first_name: string; last_name: string; email: string }[] };
       portal_me: { Args: Record<string, never>; Returns: Json };

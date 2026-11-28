@@ -1,0 +1,141 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import type { Result } from "@/app/(app)/projects/actions";
+import { maltaLocalToISO, type Punch } from "@/lib/attendance";
+import { getCurrentProfile } from "@/lib/auth/session";
+import { getModuleLevel, type ModuleLevel } from "@/lib/modules";
+import { createClient } from "@/lib/supabase/server";
+import { addPunchSchema, editPunchSchema, locationSchema, punchSchema } from "@/lib/validation/attendance";
+
+const fail = (error: string): Result<never> => ({ ok: false, error });
+const first = (e: z.ZodError) => e.issues[0]?.message ?? "Check the details";
+const friendly = (m: string) =>
+  /does not exist|schema cache|ta_punch/.test(m) && /function|relation|schema cache/.test(m)
+    ? "Run database update 0040 first."
+    : /row-level security|permission denied|don't have Time/.test(m)
+      ? "You don't have access to do that."
+      : m.replace(/^ERROR:\s*/, "");
+
+/** Signed in, active and allowed to use Time & Attendance (managers for some actions). */
+async function member(minimum: ModuleLevel = "agent") {
+  const me = await getCurrentProfile();
+  if (!me || me.status !== "active") return null;
+  const level = await getModuleLevel(me, "attendance");
+  if (!level || (minimum === "manager" && level !== "manager")) return null;
+  return me;
+}
+
+const refresh = () => {
+  revalidatePath("/attendance", "layout");
+  revalidatePath("/home");
+};
+
+/** Punch in or out. The time is the server's (or when it was tapped, if sent later). */
+export async function punch(raw: unknown): Promise<Result<Punch>> {
+  const me = await member();
+  if (!me) return fail("You don't have Time & Attendance.");
+  const parsed = punchSchema.safeParse(raw);
+  if (!parsed.success) return fail(first(parsed.error));
+  const v = parsed.data;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("ta_punch", {
+    p_kind: v.kind,
+    p_lat: v.lat,
+    p_lng: v.lng,
+    p_accuracy: v.accuracy,
+    p_project: v.project_id,
+    p_note: v.note,
+    p_client_time: v.client_time,
+    p_client_ref: v.client_ref,
+  });
+  if (error) return fail(friendly(error.message));
+  refresh();
+  return { ok: true, data: data as unknown as Punch };
+}
+
+/** Remembers that this person has read the location notice (on their account). */
+export async function acknowledgeAttendanceNotice(): Promise<Result> {
+  const me = await member();
+  if (!me) return fail("You don't have Time & Attendance.");
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ data: { attendance_notice_at: new Date().toISOString() } });
+  return error ? fail("Couldn't save — check your connection.") : { ok: true };
+}
+
+/** Managers: add a missed punch for someone (with a reason). */
+export async function addPunch(raw: unknown): Promise<Result> {
+  const me = await member("manager");
+  if (!me) return fail("Only Time & Attendance managers can do that.");
+  const parsed = addPunchSchema.safeParse(raw);
+  if (!parsed.success) return fail(first(parsed.error));
+  const at = maltaLocalToISO(parsed.data.local);
+  if (!at) return fail("Choose the date and time");
+  if (Date.parse(at) > Date.now() + 60_000) return fail("That time is in the future.");
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("ta_punches")
+    .insert({ user_id: parsed.data.user_id, kind: parsed.data.kind, at, source: "manager", edit_reason: parsed.data.reason });
+  if (error) return fail(friendly(error.message));
+  refresh();
+  return { ok: true };
+}
+
+/** Managers: correct a punch's time or in/out (with a reason; kept in the audit log). */
+export async function editPunch(raw: unknown): Promise<Result> {
+  const me = await member("manager");
+  if (!me) return fail("Only Time & Attendance managers can do that.");
+  const parsed = editPunchSchema.safeParse(raw);
+  if (!parsed.success) return fail(first(parsed.error));
+  const at = maltaLocalToISO(parsed.data.local);
+  if (!at) return fail("Choose the date and time");
+  if (Date.parse(at) > Date.now() + 60_000) return fail("That time is in the future.");
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("ta_punches")
+    .update({ at, kind: parsed.data.kind, edit_reason: parsed.data.reason })
+    .eq("id", parsed.data.id)
+    .select("id");
+  if (error) return fail(friendly(error.message));
+  if (!data?.length) return fail("Punch not found.");
+  refresh();
+  return { ok: true };
+}
+
+/** Managers: delete a punch made by mistake (kept in the audit log). */
+export async function deletePunch(id: string): Promise<Result> {
+  const me = await member("manager");
+  if (!me) return fail("Only Time & Attendance managers can do that.");
+  if (!z.string().uuid().safeParse(id).success) return fail("Invalid punch");
+  const supabase = await createClient();
+  const { error } = await supabase.from("ta_punches").delete().eq("id", id);
+  if (error) return fail(friendly(error.message));
+  refresh();
+  return { ok: true };
+}
+
+/** Managers: add or change a work location. */
+export async function saveLocation(raw: unknown): Promise<Result> {
+  const me = await member("manager");
+  if (!me) return fail("Only Time & Attendance managers can do that.");
+  const parsed = locationSchema.safeParse(raw);
+  if (!parsed.success) return fail(first(parsed.error));
+  const { id, ...row } = parsed.data;
+  const supabase = await createClient();
+  const { error } = id ? await supabase.from("ta_locations").update(row).eq("id", id) : await supabase.from("ta_locations").insert(row);
+  if (error) return fail(friendly(error.message));
+  refresh();
+  return { ok: true };
+}
+
+export async function deleteLocation(id: string): Promise<Result> {
+  const me = await member("manager");
+  if (!me) return fail("Only Time & Attendance managers can do that.");
+  if (!z.string().uuid().safeParse(id).success) return fail("Invalid location");
+  const supabase = await createClient();
+  const { error } = await supabase.from("ta_locations").delete().eq("id", id);
+  if (error) return fail(friendly(error.message));
+  refresh();
+  return { ok: true };
+}

@@ -1,8 +1,9 @@
 /** Home cards each person can put in their own order (and hide). Saved on their account. */
-export type HomeCardId = "daily" | "materials" | "tasks" | "tickets" | "attention" | "shortcuts";
+export type HomeCardId = "attendance" | "daily" | "materials" | "tasks" | "tickets" | "attention" | "shortcuts";
 export type HomeLayout = { order: HomeCardId[]; hidden: HomeCardId[] };
 
 export const HOME_CARD_LABEL: Record<HomeCardId, string> = {
+  attendance: "Punch in / out (Time & Attendance)",
   daily: "Daily updates today",
   materials: "Material requests",
   tasks: "My Tasks",
@@ -10,7 +11,7 @@ export const HOME_CARD_LABEL: Record<HomeCardId, string> = {
   attention: "Projects that need attention",
   shortcuts: "Shortcuts (Projects, Chats…)",
 };
-export const DEFAULT_ORDER: HomeCardId[] = ["daily", "materials", "tasks", "tickets", "attention", "shortcuts"];
+export const DEFAULT_ORDER: HomeCardId[] = ["attendance", "daily", "materials", "tasks", "tickets", "attention", "shortcuts"];
 
 const isId = (v: unknown): v is HomeCardId => typeof v === "string" && v in HOME_CARD_LABEL;
 

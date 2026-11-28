@@ -26,6 +26,7 @@ export const AUDIT_ENTITIES: { value: string; label: string }[] = [
   { value: "user", label: "People's details and levels" },
   { value: "banner", label: "Banner messages" },
   { value: "ticket", label: "Aftersales tickets" },
+  { value: "attendance", label: "Time & Attendance corrections" },
 ];
 
 const FIELD: Record<string, string> = {
@@ -153,6 +154,14 @@ export function describeAudit(e: Pick<AuditEntry, "action" | "entity" | "title" 
       return e.action === "updated" ? `changed ticket ${t}: ${changed}` : `${e.action === "created" ? "opened" : e.action} ticket ${t}`;
     case "daily_comment":
       return `deleted a comment by ${c.written_by ?? "someone"} on ${e.title?.replace(/^Comment on /, "") ?? "a daily update"}${c.comment ? `: “${value("comment", c.comment)}”` : ""}`;
+    case "attendance": {
+      const why = c.reason ? ` — “${value("reason", c.reason)}”` : "";
+      if (e.action === "created") return `added a missed punch: ${e.title}${why}`;
+      if (e.action === "deleted") return `deleted a punch: ${e.title}`;
+      const time = Array.isArray(c.time) ? ` (time ${c.time[0]} → ${c.time[1]})` : "";
+      const kind = Array.isArray(c.kind) ? ` (${c.kind[0]} → ${c.kind[1]})` : "";
+      return `corrected a punch: ${e.title}${time}${kind}${why}`;
+    }
     case "user":
       return `changed ${e.title}'s details: ${changed}`;
     default:

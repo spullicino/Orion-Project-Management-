@@ -799,6 +799,70 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "attendance",
+    title: "Time & Attendance (punch in / out)",
+    icon: "Clock",
+    summary: "Punching in and out from your phone, your hours, and timesheets for managers — only if an administrator gave you access.",
+    guides: [
+      {
+        title: "Who can use Time & Attendance",
+        steps: [
+          "It's a separate module. You only see it if an administrator gave you access in **Admin → Modules**.",
+          "**Employees** punch in and out and see their own hours. **Managers** also see who's in, timesheets for everyone, correct punches, set the work locations and download Excel. Administrators are always managers.",
+          "On phones it's the **clock** in the top bar (with a green dot while you're punched in) and the **Punch in / out** card at the top of Home. On computers it's in the menu.",
+        ],
+      },
+      {
+        title: "Punch in and out",
+        steps: [
+          "Tap **Punch in** when you start — on Home, or the clock at the top.",
+          "If you're working on a project, choose it first (optional — on the Time & Attendance page).",
+          "Tap **Punch out** when you finish. For a break, punch out and punch in again when you're back.",
+          "The first time, the app explains how your location is used and your phone asks to allow location. Tap **Allow**.",
+          "After each punch you see where it was recorded: **On site**, **Away** (and how far from the nearest work location), or **No location**.",
+        ],
+        tip: "No signal? Punch anyway — it's saved on your phone with the time you tapped and sends by itself when you're back online.",
+      },
+      {
+        title: "How your location is used",
+        steps: [
+          "Your location is taken **only when you tap** Punch in or Punch out — never in the background or between punches.",
+          "It's compared with the work locations (the office, sites) to mark the punch on site or away.",
+          "Only you, Time & Attendance managers and administrators can see it.",
+          "If you don't allow location, the punch is still saved, marked **No location**. To allow it later: iPhone **Settings → Privacy → Location Services → Safari Websites** (or the app); Android **Settings → Location → App permissions**.",
+        ],
+      },
+      {
+        title: "Your hours, and if you forgot to punch",
+        steps: [
+          "Open **Time & Attendance** to see this week and last week: when you came in and left, breaks and total hours.",
+          "Tap a day to see each punch.",
+          "Still punched in after 12 hours? You get a reminder: **Still punched in?**",
+          "Forgot to punch, or the time is wrong? Tell your manager — they can correct it.",
+        ],
+      },
+      {
+        title: "Managers: who's in, timesheets and corrections",
+        steps: [
+          "**Who's in** shows who is punched in now, since when and where — and anyone who probably forgot to punch out.",
+          "**Timesheets**: choose the period (This week, Last month…) and a person or everyone. Each day shows first in, last out, breaks and hours, with warnings like **Away from site**, **No location** or **No punch-out**.",
+          "Tap a day, then the pencil next to a punch to correct its time or in/out — or **Add a missed punch**. A reason is required, and it's kept in the audit log.",
+          "Tap **Excel** for a file with totals per person, one line per person per day, and every punch (with a map link).",
+        ],
+        tip: "Hours count from each punch-in to the next punch-out, so breaks taken by punching out and in again aren't counted.",
+      },
+      {
+        title: "Managers: work locations",
+        steps: [
+          "Open **Time & Attendance → Work locations** and tap **Add a work location**.",
+          "Give it a name (e.g. Head office), then stand there and tap **Use my current location** — or paste the coordinates from Google Maps (long-press the spot).",
+          "Choose how far counts as on site (150 m suits most places; GPS indoors can be 50–100 m out).",
+          "Optionally link it to a project. Switch it off when the site is finished.",
+        ],
+      },
+    ],
+  },
+  {
     id: "aftersales",
     title: "Aftersales (support tickets)",
     icon: "Headset",

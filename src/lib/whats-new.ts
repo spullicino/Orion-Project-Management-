@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-28-time-attendance",
+    date: "2026-11-28",
+    title: "Time & Attendance (punch in / out)",
+    body: "A new module for punching in and out from the phone, with where it was done. Administrators only for now — give people access in Admin → Modules (Employee or Manager). Managers get Who's in, Timesheets with corrections, Work locations and an Excel export.",
+    help: "/help#attendance",
+    minRole: "admin",
+  },
+  {
     id: "2026-11-28-daily-other-job",
     date: "2026-11-28",
     title: "Daily updates for jobs that aren't a project",

@@ -39,6 +39,7 @@ export function Sidebar({
   avatarUrl,
   newRequests = 0,
   aftersales = false,
+  attendance = false,
   ticketCount = 0,
 }: {
   profile: Profile;
@@ -46,6 +47,8 @@ export function Sidebar({
   newRequests?: number;
   /** Can use the Aftersales module. */
   aftersales?: boolean;
+  /** Can use Time & Attendance. */
+  attendance?: boolean;
   ticketCount?: number;
 }) {
   const pathname = usePathname();
@@ -58,7 +61,7 @@ export function Sidebar({
         </Link>
       </div>
       <nav aria-label="Main" className="flex flex-1 flex-col gap-1 px-3">
-        {sidebarNav(hasRole(profile.role, "manager"), aftersales).map((item) => (
+        {sidebarNav(hasRole(profile.role, "manager"), aftersales, attendance).map((item) => (
           <NavLink key={item.href} item={item} pathname={pathname} newRequests={newRequests} ticketCount={ticketCount} />
         ))}
         <NotificationBell withLabel />
