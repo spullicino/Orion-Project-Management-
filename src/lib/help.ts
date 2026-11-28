@@ -868,7 +868,10 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "Managers: work locations",
         steps: [
           "Open **Time & Attendance → Work locations** and tap **Add a work location**.",
-          "Give it a name (e.g. Head office), then stand there and tap **Use my current location** — or paste the coordinates from Google Maps (long-press the spot).",
+          "Give it a name (e.g. Head office).",
+          "Set where it is — no need to go there: in Google Maps find the site, tap **Share → Copy link** and paste the link into **Location**. The app reads the place from it.",
+          "Or paste the numbers (in Google Maps press and hold the spot; on a computer right-click it), or stand there and tap **Use my current location**.",
+          "Tap **Check it on the map** to make sure it's the right spot.",
           "Choose how far counts as on site (150 m suits most places; GPS indoors can be 50–100 m out).",
           "Optionally link it to a project. Switch it off when the site is finished.",
         ],

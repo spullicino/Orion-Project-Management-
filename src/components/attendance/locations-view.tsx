@@ -4,7 +4,7 @@ import { Crosshair, ExternalLink, Loader2, MapPin, Pencil, Plus, Trash2 } from "
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { deleteLocation, saveLocation } from "@/app/(app)/attendance/actions";
+import { deleteLocation, readMapsLink, saveLocation } from "@/app/(app)/attendance/actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -12,7 +12,7 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
-import { mapLink, parseCoords } from "@/lib/attendance";
+import { isShortMapsLink, mapLink, parseMapsLocation } from "@/lib/attendance";
 import type { TaLocation } from "@/lib/data/attendance";
 
 type Project = { id: string; name: string };
@@ -72,9 +72,28 @@ function LocationDialog({ location, projects, onClose }: { location: TaLocation 
   const [radius, setRadius] = useState(location?.radius_m ?? 150);
   const [project, setProject] = useState(location?.project_id ?? "");
   const [active, setActive] = useState(location?.active ?? true);
-  const [busy, setBusy] = useState<null | "gps" | "save" | "delete">(null);
+  const [busy, setBusy] = useState<null | "gps" | "link" | "save" | "delete">(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const parsed = parseCoords(coords);
+  const parsed = parseMapsLocation(coords);
+  const shortLink = !parsed && isShortMapsLink(coords);
+
+  // A Google Maps link becomes plain numbers (short share links are opened on the server).
+  const applyText = async (text: string) => {
+    setCoords(text);
+    const direct = parseMapsLocation(text);
+    if (direct && /^https?:/i.test(text.trim())) {
+      setCoords(`${direct.lat}, ${direct.lng}`);
+      toast.success("Location read from the Google Maps link");
+      return;
+    }
+    if (direct || !isShortMapsLink(text)) return;
+    setBusy("link");
+    const res = await readMapsLink(text.trim());
+    setBusy(null);
+    if (!res.ok) return void toast.error(res.error);
+    setCoords(`${res.data!.lat}, ${res.data!.lng}`);
+    toast.success("Location read from the Google Maps link");
+  };
 
   const here = () => {
     if (!navigator.geolocation) return void toast.error("This device can't give its location.");
@@ -100,8 +119,9 @@ function LocationDialog({ location, projects, onClose }: { location: TaLocation 
           className="grid gap-4"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (!parsed) return void toast.error("Set the location: tap “Use my current location” or paste coordinates.");
+            if (!parsed) return void toast.error("Set the location: tap “Use my current location”, or paste a Google Maps link or the numbers.");
             setBusy("save");
+            if (busy === "link") return;
             const res = await saveLocation({ id: location?.id, name, lat: parsed.lat, lng: parsed.lng, radius_m: radius, project_id: project || null, active });
             setBusy(null);
             if (!res.ok) return void toast.error(res.error);
@@ -114,13 +134,24 @@ function LocationDialog({ location, projects, onClose }: { location: TaLocation 
             <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="e.g. Head office, Mosta site" required />
           </FormField>
           <div className="grid gap-2">
-            <FormField id="loc-coords" label="Location" hint="Stand there and tap the button — or in Google Maps, long-press the spot and paste the numbers it shows.">
-              <Input value={coords} onChange={(e) => setCoords(e.target.value)} placeholder="35.8989, 14.5146" inputMode="decimal" />
+            <FormField
+              id="loc-coords"
+              label="Location"
+              hint="Paste a Google Maps link (Share → Copy link) or the numbers (press and hold the spot in Google Maps) — or stand there and tap the button."
+            >
+              <Input value={coords} onChange={(e) => void applyText(e.target.value)} placeholder="Google Maps link, or 35.8989, 14.5146" autoComplete="off" />
             </FormField>
             <Button type="button" variant="outline" onClick={here} disabled={busy === "gps"}>
               {busy === "gps" ? <Loader2 className="animate-spin" aria-hidden /> : <Crosshair aria-hidden />} Use my current location
             </Button>
-            {coords && !parsed && <p className="text-sm text-destructive">Those numbers don&apos;t look like a location.</p>}
+            {busy === "link" && (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" aria-hidden /> Reading the Google Maps link…
+              </p>
+            )}
+            {coords && !parsed && !shortLink && busy !== "link" && (
+              <p className="text-sm text-destructive">That doesn&apos;t look like a location. Paste a Google Maps link, or numbers like 35.8989, 14.5146.</p>
+            )}
             {parsed && (
               <a href={mapLink(parsed.lat, parsed.lng)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
                 Check it on the map <ExternalLink className="size-3.5" aria-hidden />

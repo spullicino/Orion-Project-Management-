@@ -187,3 +187,61 @@ export function addDaysISO(date: string, n: number) {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
+
+const num = "(-?\\d{1,3}(?:\\.\\d+)?)";
+const sep = "\\s*(?:,|%2C|\\s)\\s*\\+?";
+const pair = (a: string, b: string) => {
+  const lat = Number(a);
+  const lng = Number(b);
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0) ? { lat, lng } : null;
+};
+
+/**
+ * A place from what someone pasted: coordinates ("35.8989, 14.5146"), or a full
+ * Google Maps link (address bar or a place's link). Short share links
+ * (maps.app.goo.gl/…) have no position in them — see isShortMapsLink.
+ */
+export function parseMapsLocation(text: string): { lat: number; lng: number } | null {
+  const s = text.trim();
+  if (!s) return null;
+  const plain = parseCoords(s);
+  if (plain) return plain;
+  if (!/^https?:\/\//i.test(s)) return null;
+  let decoded = s;
+  try {
+    decoded = decodeURIComponent(s.replace(/\+/g, " "));
+  } catch {
+    /* keep as is */
+  }
+  // EU consent page: the real link is in ?continue=
+  const cont = /[?&]continue=([^&]+)/.exec(s);
+  if (cont) {
+    try {
+      const inner = parseMapsLocation(decodeURIComponent(cont[1]));
+      if (inner) return inner;
+    } catch {
+      /* ignore */
+    }
+  }
+  const patterns = [
+    // The pin itself (place links): …!3d35.8989!4d14.5146
+    new RegExp(`!3d${num}!4d${num}`),
+    // ?q=35.8989,14.5146 · query= · ll= · destination= · center=
+    new RegExp(`[?&](?:q|query|ll|sll|destination|daddr|center)=${num}${sep}${num}`),
+    // /maps/search/35.8989,+14.5146 · /maps/place/35.8989,14.5146 · /maps/dir//35.8,14.5
+    new RegExp(`/(?:search|place|dir)/+${num}${sep}${num}`),
+    // The map's centre: /@35.8989,14.5146,17z
+    new RegExp(`@${num},${num}`),
+  ];
+  for (const re of patterns) {
+    const m = re.exec(decoded) ?? re.exec(s);
+    if (m) {
+      const p = pair(m[1], m[2]);
+      if (p) return p;
+    }
+  }
+  return null;
+}
+
+/** Google Maps short share links, which must be opened to find the place. */
+export const isShortMapsLink = (text: string) => /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/kgs)\//i.test(text.trim());

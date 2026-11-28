@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { dayRows, hm, isoToMaltaLocal, maltaLocalToISO, pairShifts, parseCoords, placeLabel, weekStart, type Punch } from "@/lib/attendance";
+import { describe, expect, it, vi } from "vitest";
+import { dayRows, hm, isShortMapsLink, isoToMaltaLocal, maltaLocalToISO, pairShifts, parseCoords, parseMapsLocation, placeLabel, weekStart, type Punch } from "@/lib/attendance";
+import { resolveShortMapsLink } from "@/lib/maps-link";
+
+vi.mock("server-only", () => ({}));
 
 const p = (user: string, kind: "in" | "out", at: string, extra: Partial<Punch> = {}): Punch => ({
   id: `${user}-${kind}-${at}`, user_id: user, kind, at, place: "on_site", location_name: "Office", distance_m: 10, accuracy_m: 10, lat: null, lng: null,
@@ -57,5 +60,47 @@ describe("labels", () => {
     expect(parseCoords("35.8989, 14.5146")).toEqual({ lat: 35.8989, lng: 14.5146 });
     expect(parseCoords("35.8989 14.5146")).toEqual({ lat: 35.8989, lng: 14.5146 });
     expect(parseCoords("hello")).toBeNull();
+  });
+});
+
+describe("Google Maps links", () => {
+  it("reads the place from the kinds of link Google Maps gives", () => {
+    expect(parseMapsLocation("35.8989, 14.5146")).toEqual({ lat: 35.8989, lng: 14.5146 });
+    // A place: the pin (!3d/!4d) wins over the map's centre (@).
+    expect(parseMapsLocation("https://www.google.com/maps/place/Orion+Group/@35.8901,14.4802,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d35.8899!4d14.4811!16s")).toEqual({ lat: 35.8899, lng: 14.4811 });
+    expect(parseMapsLocation("https://www.google.com/maps/@35.9097,14.4256,18z")).toEqual({ lat: 35.9097, lng: 14.4256 });
+    expect(parseMapsLocation("https://www.google.com/maps/search/35.909700,+14.425600?entry=tts")).toEqual({ lat: 35.9097, lng: 14.4256 });
+    expect(parseMapsLocation("https://maps.google.com/?q=35.8989,14.5146")).toEqual({ lat: 35.8989, lng: 14.5146 });
+    expect(parseMapsLocation("https://www.google.com/maps/search/?api=1&query=35.8989%2C14.5146")).toEqual({ lat: 35.8989, lng: 14.5146 });
+    expect(parseMapsLocation("https://consent.google.com/m?continue=https://www.google.com/maps/place/X/data%3D!3d35.1!4d14.2&gl=MT")).toEqual({ lat: 35.1, lng: 14.2 });
+    expect(parseMapsLocation("https://www.google.com/maps/place/Valletta")).toBeNull();
+    expect(parseMapsLocation("Valletta")).toBeNull();
+  });
+
+  it("recognises short share links", () => {
+    expect(isShortMapsLink("https://maps.app.goo.gl/AbC123xyz")).toBe(true);
+    expect(isShortMapsLink("https://goo.gl/maps/AbC123")).toBe(true);
+    expect(isShortMapsLink("https://example.com/maps")).toBe(false);
+  });
+
+  it("opens a short link by following Google's redirects — and nothing that isn't Google", async () => {
+    const calls: string[] = [];
+    const fake = (async (url: string) => {
+      calls.push(url);
+      if (url.startsWith("https://maps.app.goo.gl/")) return new Response(null, { status: 302, headers: { location: "https://www.google.com/maps/place/Site/data=!3d35.91!4d14.43" } });
+      return new Response("", { status: 404 });
+    }) as unknown as typeof fetch;
+    expect(await resolveShortMapsLink("https://maps.app.goo.gl/AbC123", fake)).toEqual({ lat: 35.91, lng: 14.43 });
+    expect(calls).toEqual(["https://maps.app.goo.gl/AbC123"]);
+
+    const evil = (async () => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest" } })) as unknown as typeof fetch;
+    expect(await resolveShortMapsLink("https://maps.app.goo.gl/x", evil)).toBeNull();
+
+    const page = (async (url: string) =>
+      url.includes("goo.gl")
+        ? new Response(null, { status: 301, headers: { location: "https://www.google.com/maps/place/Site" } })
+        : new Response('<html>…"https://maps.google.com/maps/@35.912345,14.432100,17z"…</html>', { status: 200 })) as unknown as typeof fetch;
+    expect(await resolveShortMapsLink("https://maps.app.goo.gl/y", page)).toEqual({ lat: 35.912345, lng: 14.4321 });
+    expect(await resolveShortMapsLink("https://example.com/maps", page)).toBeNull();
   });
 });

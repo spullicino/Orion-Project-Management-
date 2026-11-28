@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Result } from "@/app/(app)/projects/actions";
-import { maltaLocalToISO, type Punch } from "@/lib/attendance";
+import { isShortMapsLink, maltaLocalToISO, parseMapsLocation, type Punch } from "@/lib/attendance";
+import { resolveShortMapsLink } from "@/lib/maps-link";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { getModuleLevel, type ModuleLevel } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
@@ -138,4 +139,20 @@ export async function deleteLocation(id: string): Promise<Result> {
   if (error) return fail(friendly(error.message));
   refresh();
   return { ok: true };
+}
+
+/** Managers: the place in a Google Maps share link (maps.app.goo.gl/…). */
+export async function readMapsLink(link: string): Promise<Result<{ lat: number; lng: number }>> {
+  const me = await member("manager");
+  if (!me) return fail("Only Time & Attendance managers can do that.");
+  if (typeof link !== "string" || link.length > 2000) return fail("That isn't a Google Maps link.");
+  const direct = parseMapsLocation(link);
+  if (direct) return { ok: true, data: direct };
+  if (!isShortMapsLink(link)) return fail("That isn't a Google Maps link.");
+  try {
+    const found = await resolveShortMapsLink(link);
+    return found ? { ok: true, data: found } : fail("Couldn't find the place in that link. In Google Maps, press and hold the spot and copy the numbers instead.");
+  } catch {
+    return fail("Couldn't open that link right now. Try again, or copy the numbers from Google Maps instead.");
+  }
 }

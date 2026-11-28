@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-28-attendance-maps-link",
+    date: "2026-11-28",
+    title: "Work locations from a Google Maps link",
+    body: "Adding a work location in Time & Attendance? Paste a Google Maps link (Share → Copy link) into Location — the app reads the place from it, so nobody needs to go to the site.",
+    help: "/help#attendance",
+    minRole: "admin",
+  },
+  {
     id: "2026-11-28-attendance-hr",
     date: "2026-11-28",
     title: "Time & Attendance: HR view & export only",
