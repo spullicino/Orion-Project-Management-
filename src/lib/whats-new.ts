@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-28-daily-other-job",
+    date: "2026-11-28",
+    title: "Daily updates for jobs that aren't a project",
+    body: "Went on a call-out or a small job that isn't in the app? In Daily Update choose “Other job (not a project)”, write the job and location (and the OGT ticket if there is one). Managers see it with everyone's updates and can move it into a project later.",
+    help: "/help#daily-update",
+    minRole: "technician",
+  },
+  {
     id: "2026-11-28-arrange-home",
     date: "2026-11-28",
     title: "Arrange your Home",

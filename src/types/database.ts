@@ -270,23 +270,38 @@ export type Database = {
       daily_updates: Table<
         {
           id: string;
-          project_id: string;
+          /** null = an other job (not a project). */
+          project_id: string | null;
           author_id: string;
           work_date: string;
           work_done: string;
           hours: number | null;
           issues: string | null;
           client_ref: string | null;
+          job_name: string | null;
+          job_location: string | null;
+          ticket_id: string | null;
           created_at: string;
           updated_at: string;
         },
-        { project_id: string; work_done: string; author_id?: string; work_date?: string; hours?: number | null; issues?: string | null; client_ref?: string | null }
+        {
+          project_id: string | null;
+          work_done: string;
+          author_id?: string;
+          work_date?: string;
+          hours?: number | null;
+          issues?: string | null;
+          client_ref?: string | null;
+          job_name?: string | null;
+          job_location?: string | null;
+          ticket_id?: string | null;
+        }
       >;
       daily_update_photos: Table<
         {
           id: string;
           daily_update_id: string;
-          project_id: string;
+          project_id: string | null;
           storage_path: string;
           width: number | null;
           height: number | null;
@@ -298,7 +313,7 @@ export type Database = {
         {
           id?: string;
           daily_update_id: string;
-          project_id: string;
+          project_id: string | null;
           storage_path: string;
           width?: number | null;
           height?: number | null;
@@ -476,8 +491,8 @@ export type Database = {
       }>;
       as_holidays: Table<{ day: string; name: string }>;
       daily_update_comments: Table<
-        { id: string; update_id: string; project_id: string; author_id: string | null; body: string; mentions: string[]; created_at: string; edited_at: string | null },
-        { id?: string; update_id: string; project_id: string; author_id?: string; body: string; mentions?: string[] }
+        { id: string; update_id: string; project_id: string | null; author_id: string | null; body: string; mentions: string[]; created_at: string; edited_at: string | null },
+        { id?: string; update_id: string; project_id: string | null; author_id?: string; body: string; mentions?: string[] }
       >;
       banner_messages: Table<
         {
@@ -600,6 +615,7 @@ export type Database = {
       get_digest_recipients: { Args: Record<string, never>; Returns: Json };
       cleanup_old_data: { Args: Record<string, never>; Returns: undefined };
       get_unread_total: { Args: Record<string, never>; Returns: number };
+      move_daily_update_to_project: { Args: { p_update: string; p_project: string }; Returns: undefined };
       daily_comment_people: { Args: { p_update: string }; Returns: { user_id: string; first_name: string; last_name: string; email: string }[] };
       portal_me: { Args: Record<string, never>; Returns: Json };
       portal_tickets: { Args: Record<string, never>; Returns: Json };

@@ -15,7 +15,11 @@ import { MAX_PHOTOS_PER_UPDATE } from "@/lib/validation/diary";
 import { useOutbox } from "./outbox-provider";
 
 type Project = { id: string; name: string; color: string };
+/** Open Aftersales tickets an other job can be linked to (people with Aftersales only). */
+export type TicketChoice = { id: string; ref: string; subject: string };
 const LAST_PROJECT = "orion:last-daily-project";
+/** "Other job (not a project)" in the project list. */
+const OTHER = "__other__";
 const DRAFT = "orion:daily-draft";
 
 function safeStorage<T>(fn: () => T, fallback: T): T {
@@ -26,7 +30,7 @@ function safeStorage<T>(fn: () => T, fallback: T): T {
   }
 }
 
-export function DailyUpdateForm({ projects, initialProject }: { projects: Project[]; initialProject?: string | null }) {
+export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { projects: Project[]; initialProject?: string | null; tickets?: TicketChoice[] }) {
   const { enqueue } = useOutbox();
   const today = todayISO();
   const [projectId, setProjectId] = useState(initialProject ?? "");
@@ -34,6 +38,9 @@ export function DailyUpdateForm({ projects, initialProject }: { projects: Projec
   const [workDone, setWorkDone] = useState("");
   const [hours, setHours] = useState("");
   const [issues, setIssues] = useState("");
+  const [jobName, setJobName] = useState("");
+  const [jobLocation, setJobLocation] = useState("");
+  const [ticketId, setTicketId] = useState("");
   const [showIssues, setShowIssues] = useState(false);
   const [photos, setPhotos] = useState<ProcessedPhoto[]>([]);
   const [processing, setProcessing] = useState(0);
@@ -47,7 +54,7 @@ export function DailyUpdateForm({ projects, initialProject }: { projects: Projec
     /* eslint-disable react-hooks/set-state-in-effect -- restoring saved state from this phone */
     if (!initialProject) {
       const last = safeStorage(() => localStorage.getItem(LAST_PROJECT), null);
-      if (last && projects.some((p) => p.id === last)) setProjectId(last);
+      if (last && (last === OTHER || projects.some((p) => p.id === last))) setProjectId(last);
       else if (projects.length === 1) setProjectId(projects[0].id);
     }
     const draft = safeStorage(() => JSON.parse(localStorage.getItem(DRAFT) ?? "null") as { workDone: string; hours: string; issues: string } | null, null);
@@ -93,8 +100,10 @@ export function DailyUpdateForm({ projects, initialProject }: { projects: Projec
 
   async function submit() {
     setError(null);
-    const project = projects.find((p) => p.id === projectId);
-    if (!project) return setError("Choose the project.");
+    const other = projectId === OTHER;
+    const project = other ? null : projects.find((p) => p.id === projectId);
+    if (!other && !project) return setError("Choose the project — or “Other job” if it isn't a project.");
+    if (other && !jobName.trim()) return setError("Write which job it was (e.g. Call-out – Mr Borg, leaking pipe).");
     if (!workDone.trim()) return setError("Write what you did today.");
     const h = hours.trim() === "" ? null : Number(hours);
     if (h !== null && (!Number.isFinite(h) || h < 0 || h > 24)) return setError("Hours must be between 0 and 24.");
@@ -104,15 +113,18 @@ export function DailyUpdateForm({ projects, initialProject }: { projects: Projec
     try {
       await enqueue({
         client_ref: crypto.randomUUID(),
-        project_id: project.id,
-        project_name: project.name,
+        project_id: project?.id ?? null,
+        project_name: project?.name ?? `Other job · ${jobName.trim()}`,
+        job_name: other ? jobName.trim() : null,
+        job_location: other ? jobLocation.trim() || null : null,
+        ticket_id: other ? ticketId || null : null,
         work_date: date,
         work_done: workDone.trim(),
         hours: h,
         issues: issues.trim() || null,
         photos: photos.map((p) => ({ id: p.id, full: p.full, thumb: p.thumb, width: p.width, height: p.height, uploaded: false })),
       });
-      safeStorage(() => localStorage.setItem(LAST_PROJECT, project.id), undefined);
+      safeStorage(() => localStorage.setItem(LAST_PROJECT, projectId), undefined);
       safeStorage(() => localStorage.removeItem(DRAFT), undefined);
       photos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
       setPhotos([]);
@@ -120,6 +132,9 @@ export function DailyUpdateForm({ projects, initialProject }: { projects: Projec
       setHours("");
       setIssues("");
       setShowIssues(false);
+      setJobName("");
+      setJobLocation("");
+      setTicketId("");
       setDate(today);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
@@ -129,9 +144,6 @@ export function DailyUpdateForm({ projects, initialProject }: { projects: Projec
     }
   }
 
-  if (!projects.length) {
-    return <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">You&apos;re not on any active project yet. Ask a manager to add you.</p>;
-  }
 
   return (
     <form
@@ -153,6 +165,7 @@ export function DailyUpdateForm({ projects, initialProject }: { projects: Projec
             <option value="" disabled>
               Choose a project…
             </option>
+            <option value={OTHER}>Other job (not a project)</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -164,6 +177,41 @@ export function DailyUpdateForm({ projects, initialProject }: { projects: Projec
           <Input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value || today)} />
         </FormField>
       </div>
+
+      {!projects.length && projectId !== OTHER && (
+        <p className="-mt-2 text-sm text-muted-foreground">You&apos;re not on any active project yet — for a call-out or visit, choose “Other job (not a project)”.</p>
+      )}
+
+      {projectId === OTHER && (
+        <div className="grid gap-4 rounded-xl border border-dashed p-4">
+          <p className="text-sm text-muted-foreground">For a call-out, visit or small job that isn&apos;t a project. Managers see it with everyone&apos;s updates.</p>
+          {tickets.length > 0 && (
+            <FormField id="d-ticket" label="Aftersales ticket (optional)">
+              <NativeSelect
+                value={ticketId}
+                onChange={(e) => {
+                  setTicketId(e.target.value);
+                  const t = tickets.find((x) => x.id === e.target.value);
+                  if (t && !jobName.trim()) setJobName(`${t.ref} – ${t.subject}`.slice(0, 200));
+                }}
+              >
+                <option value="">— Not an Aftersales ticket —</option>
+                {tickets.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.ref} – {t.subject}
+                  </option>
+                ))}
+              </NativeSelect>
+            </FormField>
+          )}
+          <FormField id="d-job" label="Job / customer">
+            <Input value={jobName} onChange={(e) => setJobName(e.target.value)} maxLength={200} placeholder="e.g. Call-out – Mr Borg, leaking pipe" />
+          </FormField>
+          <FormField id="d-where" label="Location (optional)">
+            <Input value={jobLocation} onChange={(e) => setJobLocation(e.target.value)} maxLength={200} placeholder="e.g. Sliema" />
+          </FormField>
+        </div>
+      )}
 
       <FormField id="d-work" label="What did you do today?">
         <Textarea value={workDone} onChange={(e) => setWorkDone(e.target.value)} maxLength={8000} className="min-h-32" placeholder="e.g. Finished boarding meeting room 2, started electrical containment on level 3." />

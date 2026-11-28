@@ -46,6 +46,9 @@ async function sendItem(item: OutboxItem, onProgress: (p: SyncProgress) => void)
       createDailyUpdate({
         client_ref: item.client_ref,
         project_id: item.project_id,
+        job_name: item.job_name ?? null,
+        job_location: item.job_location ?? null,
+        ticket_id: item.ticket_id ?? null,
         work_date: item.work_date,
         work_done: item.work_done,
         hours: item.hours,

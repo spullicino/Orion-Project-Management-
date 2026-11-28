@@ -11,8 +11,12 @@ export type OutboxPhoto = { id: string; full: Blob; thumb: Blob; width: number; 
 export type OutboxItem = {
   client_ref: string;
   user_id: string;
-  project_id: string;
+  /** null = an other job (not a project). */
+  project_id: string | null;
   project_name: string;
+  job_name?: string | null;
+  job_location?: string | null;
+  ticket_id?: string | null;
   work_date: string;
   work_done: string;
   hours: number | null;

@@ -115,15 +115,32 @@ export default async function TeamDiaryPage({ searchParams }: { searchParams: Pr
         {rows.map((r) => {
           const posted = r.people.filter((p) => p.posted).length;
           return (
-            <li key={r.project.id}>
+            <li key={r.project.id ?? "other-jobs"}>
               <Card className="h-full">
                 <CardContent className="grid gap-3 p-4">
-                  <Link href={`/projects/${r.project.id}/diary`} className="flex items-center gap-2 font-semibold hover:underline">
-                    <span className="size-3 rounded-full" style={{ background: r.project.color }} aria-hidden />
-                    <span className="min-w-0 flex-1 truncate">{r.project.name}</span>
-                    <span className="text-sm font-normal text-muted-foreground">{r.update_count} {r.update_count === 1 ? "update" : "updates"}</span>
-                  </Link>
-                  {r.people.length === 0 ? (
+                  {(() => {
+                    const head = (
+                      <>
+                        <span className="size-3 rounded-full" style={{ background: r.project.color }} aria-hidden />
+                        <span className="min-w-0 flex-1 truncate">{r.project.name}</span>
+                        <span className="text-sm font-normal text-muted-foreground">
+                          {r.update_count} {r.update_count === 1 ? "update" : "updates"}
+                        </span>
+                      </>
+                    );
+                    return r.project.id ? (
+                      <Link href={`/projects/${r.project.id}/diary`} className="flex items-center gap-2 font-semibold hover:underline">
+                        {head}
+                      </Link>
+                    ) : (
+                      <a href="#feed" className="flex items-center gap-2 font-semibold hover:underline">
+                        {head}
+                      </a>
+                    );
+                  })()}
+                  {!r.project.id ? (
+                    <p className="text-sm text-muted-foreground">Call-outs and visits that aren&apos;t a project. They&apos;re in the list below, marked “Other job”.</p>
+                  ) : r.people.length === 0 ? (
                     <p className="text-sm text-muted-foreground">No technicians on this project.</p>
                   ) : (
                     <>
@@ -152,7 +169,7 @@ export default async function TeamDiaryPage({ searchParams }: { searchParams: Pr
         })}
       </ul>
 
-      <h2 className="mb-3 text-lg font-semibold">Updates</h2>
+      <h2 id="feed" className="mb-3 scroll-mt-20 text-lg font-semibold">Updates</h2>
       <DiaryFeed
         key={date}
         initial={feed}

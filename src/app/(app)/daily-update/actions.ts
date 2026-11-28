@@ -20,7 +20,7 @@ const friendly = (m: string) =>
     ? "You can't post or change updates on this project (or the 24-hour editing window has passed)."
     : m;
 
-function refresh(projectId?: string) {
+function refresh(projectId?: string | null) {
   revalidatePath("/daily-update", "layout");
   if (projectId) revalidatePath(`/projects/${projectId}`, "layout");
 }
@@ -32,8 +32,9 @@ async function posterOrNull() {
   return me && me.status === "active" ? me : null;
 }
 
-const photoPaths = (projectId: string, updateId: string, photoId: string) => {
-  const full = `${projectId}/daily/${updateId}/${photoId}.jpg`;
+/** Project photos: <project>/daily/<update>/…; other jobs (no project): jobs/<author>/<update>/… */
+const photoPaths = (projectId: string | null, authorId: string, updateId: string, photoId: string) => {
+  const full = projectId ? `${projectId}/daily/${updateId}/${photoId}.jpg` : `jobs/${authorId}/${updateId}/${photoId}.jpg`;
   return { full, thumb: thumbPath(full) };
 };
 
@@ -42,7 +43,7 @@ const photoPaths = (projectId: string, updateId: string, photoId: string) => {
 // ---------------------------------------------------------------------------
 
 /** Creates the update, or returns the existing one if this phone already sent it (same client_ref). */
-export async function createDailyUpdate(input: unknown): Promise<Result<{ id: string; project_id: string }>> {
+export async function createDailyUpdate(input: unknown): Promise<Result<{ id: string; project_id: string | null }>> {
   const me = await posterOrNull();
   if (!me) return fail(SIGNED_OUT);
   if (!hasRole(me.role, "technician")) return fail("Your level can't post daily updates.");
@@ -70,10 +71,22 @@ export async function createDailyUpdate(input: unknown): Promise<Result<{ id: st
     .insert({ ...v, author_id: me.id })
     .select("id, project_id")
     .single();
-  if (error) return fail(friendly(error.message));
+  if (error) return fail(/project_or_job|ticket_id|job_name|schema cache/.test(error.message) ? "Run database update 0039 first." : friendly(error.message));
   refresh(data.project_id);
   queuePush();
   return { ok: true, data };
+}
+
+/** Managers: move an "other job" update into a project (its photos and comments come along). */
+export async function moveDailyUpdateToProject(updateId: string, projectId: string): Promise<Result> {
+  const me = await requireActiveProfile();
+  if (!hasRole(me.role, "manager")) return fail("Only managers can move updates into a project.");
+  if (!uuid.safeParse(updateId).success || !uuid.safeParse(projectId).success) return fail("Choose a project");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("move_daily_update_to_project", { p_update: updateId, p_project: projectId });
+  if (error) return fail(/Only managers/.test(error.message) ? "You can only move updates into projects you manage." : error.message);
+  refresh(projectId);
+  return { ok: true };
 }
 
 /** Signed upload URLs (valid 2 hours) for each photo's full-size and thumbnail versions. */
@@ -92,12 +105,12 @@ export async function createPhotoUploads(input: unknown): Promise<Result<{ id: s
 
   const tickets: { id: string; fullUrl: string; thumbUrl: string }[] = [];
   for (const p of parsed.data.photos) {
-    const paths = photoPaths(update.project_id, update.id, p.id);
+    const paths = photoPaths(update.project_id, update.author_id, update.id, p.id);
     const [full, thumb] = await Promise.all([
       supabase.storage.from("project-files").createSignedUploadUrl(paths.full, { upsert: true }),
       supabase.storage.from("project-files").createSignedUploadUrl(paths.thumb, { upsert: true }),
     ]);
-    if (full.error || thumb.error || !full.data || !thumb.data) return fail("You can't upload photos to this project.");
+    if (full.error || thumb.error || !full.data || !thumb.data) return fail(update.project_id ? "You can't upload photos to this project." : "Only the person who wrote this update can add photos to it.");
     tickets.push({ id: p.id, fullUrl: full.data.signedUrl, thumbUrl: thumb.data.signedUrl });
   }
   return { ok: true, data: tickets };
@@ -110,13 +123,13 @@ export async function registerPhotos(input: unknown): Promise<Result> {
   const parsed = photoRegisterSchema.safeParse(input);
   if (!parsed.success) return fail("Invalid photos");
   const supabase = await createClient();
-  const { data: update } = await supabase.from("daily_updates").select("id, project_id").eq("id", parsed.data.update_id).maybeSingle();
+  const { data: update } = await supabase.from("daily_updates").select("id, project_id, author_id").eq("id", parsed.data.update_id).maybeSingle();
   if (!update) return fail("Update not found");
   const rows = parsed.data.photos.map((p) => ({
     id: p.id,
     daily_update_id: update.id,
     project_id: update.project_id,
-    storage_path: photoPaths(update.project_id, update.id, p.id).full,
+    storage_path: photoPaths(update.project_id, update.author_id, update.id, p.id).full,
     width: p.width,
     height: p.height,
     size_bytes: p.size,

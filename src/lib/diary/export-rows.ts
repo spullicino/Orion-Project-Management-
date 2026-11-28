@@ -32,7 +32,7 @@ export function updateRows(updates: DailyUpdate[]): UpdateRow[] {
   return sortUpdates(updates).map((u) => ({
     date: u.work_date,
     person: fullName(u.author),
-    project: u.project.name,
+    project: u.job_location ? `${u.project.name} (${u.job_location})` : u.project.name,
     hours: u.hours === null || u.hours === undefined ? null : Number(u.hours),
     workDone: u.work_done,
     issues: u.issues ?? "",

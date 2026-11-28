@@ -2,7 +2,7 @@ import { Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DatabaseUpdateNotice } from "@/components/database-update-notice";
-import { DailyUpdateForm } from "@/components/diary/daily-update-form";
+import { DailyUpdateForm, type TicketChoice } from "@/components/diary/daily-update-form";
 import { DiaryDays } from "@/components/diary/diary-card";
 import { OutboxPanel } from "@/components/diary/outbox-provider";
 import { PageHeader } from "@/components/layout/page-header";
@@ -11,7 +11,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { can, hasRole } from "@/lib/auth/roles";
 import { requireActiveProfile } from "@/lib/auth/session";
 import { DatabaseUpdateNeeded } from "@/lib/data/db-errors";
+import { OPEN_STATUSES, ticketRef } from "@/lib/aftersales";
 import { getDailyFeed, getPostableProjects } from "@/lib/data/diary";
+import { getModuleLevel } from "@/lib/modules";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Daily Update" };
 
@@ -39,9 +42,9 @@ export default async function DailyUpdatePage({ searchParams }: { searchParams: 
     );
   }
 
-  let projects, recent;
+  let projects, recent, tickets: TicketChoice[];
   try {
-    [projects, recent] = await Promise.all([getPostableProjects(), getDailyFeed({ author: me.id, limit: 5 })]);
+    [projects, recent, tickets] = await Promise.all([getPostableProjects(), getDailyFeed({ author: me.id, limit: 5 }), openTickets(me)]);
   } catch (e) {
     if (e instanceof DatabaseUpdateNeeded) return <><PageHeader title="Daily Update" /><DatabaseUpdateNotice isAdmin={me.role === "admin"} /></>;
     throw e;
@@ -53,7 +56,7 @@ export default async function DailyUpdatePage({ searchParams }: { searchParams: 
       <OutboxPanel />
       <Card className="mb-8">
         <CardContent className="p-5 md:p-6">
-          <DailyUpdateForm projects={projects} initialProject={projects.some((p) => p.id === project) ? project : null} />
+          <DailyUpdateForm projects={projects} initialProject={projects.some((p) => p.id === project) ? project : null} tickets={tickets} />
         </CardContent>
       </Card>
       {recent.length > 0 && (
@@ -64,4 +67,15 @@ export default async function DailyUpdatePage({ searchParams }: { searchParams: 
       )}
     </>
   );
+}
+
+/** Open Aftersales tickets a call-out can be linked to — only for people with Aftersales. */
+async function openTickets(me: Parameters<typeof getModuleLevel>[0]): Promise<TicketChoice[]> {
+  if (!(await getModuleLevel(me, "aftersales"))) return [];
+  const supabase = await createClient();
+  const { data } = await supabase.from("as_tickets").select("id, number, subject, assigned_to").in("status", OPEN_STATUSES).order("number", { ascending: false }).limit(200);
+  // Mine first, then the rest (newest first).
+  return (data ?? [])
+    .sort((a, b) => Number(b.assigned_to === me.id) - Number(a.assigned_to === me.id))
+    .map((t) => ({ id: t.id, ref: ticketRef(t.number), subject: t.subject }));
 }

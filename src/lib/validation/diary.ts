@@ -6,9 +6,25 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date");
 export const PHOTO_MAX_BYTES = 8 * 1024 * 1024; // after compression photos are ~300–600 KB
 export const MAX_PHOTOS_PER_UPDATE = 20;
 
-export const dailyUpdateSchema = z.object({
+const baseUpdate = z.object({
   client_ref: uuid,
-  project_id: uuid,
+  /** null = "Other job (not a project)": then job_name is needed. */
+  project_id: uuid.nullable(),
+  job_name: z
+    .string()
+    .trim()
+    .max(200)
+    .nullable()
+    .optional()
+    .transform((v) => (v ? v : null)),
+  job_location: z
+    .string()
+    .trim()
+    .max(200)
+    .nullable()
+    .optional()
+    .transform((v) => (v ? v : null)),
+  ticket_id: uuid.nullable().optional(),
   work_date: isoDate,
   work_done: z.string().trim().min(1, "Write what you did today").max(8000),
   hours: z
@@ -25,8 +41,12 @@ export const dailyUpdateSchema = z.object({
     .optional()
     .transform((v) => (v ? v : null)),
 });
+export const dailyUpdateSchema = baseUpdate
+  .refine((v) => v.project_id || v.job_name, { message: "Choose a project, or write which job it was", path: ["job_name"] })
+  // A project update has no job details.
+  .transform((v) => (v.project_id ? { ...v, job_name: null, job_location: null, ticket_id: null } : v));
 
-export const dailyUpdateEditSchema = dailyUpdateSchema.pick({ work_done: true, hours: true, issues: true });
+export const dailyUpdateEditSchema = baseUpdate.pick({ work_done: true, hours: true, issues: true });
 
 export const photoTicketSchema = z.object({
   update_id: uuid,

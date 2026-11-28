@@ -13,7 +13,11 @@ export type DiaryPhoto = {
 
 export type DailyUpdate = {
   id: string;
-  project_id: string;
+  /** null = an other job (not a project): see job_name. */
+  project_id: string | null;
+  job_name?: string | null;
+  job_location?: string | null;
+  ticket?: { number: number; ref: string } | null;
   author_id: string;
   work_date: string;
   work_done: string;
@@ -21,7 +25,8 @@ export type DailyUpdate = {
   issues: string | null;
   created_at: string;
   updated_at: string;
-  project: { id: string; name: string; color: string };
+  /** For other jobs: { id: null, name: "Other job · …", color: grey }. */
+  project: { id: string | null; name: string; color: string };
   author: Person;
   author_avatar_src?: string | null;
   photos: DiaryPhoto[];
@@ -35,7 +40,8 @@ export type GalleryPhoto = DiaryPhoto & {
 };
 
 export type DailyStatus = {
-  project: { id: string; name: string; color: string };
+  /** id null = the "Other jobs (not a project)" line. */
+  project: { id: string | null; name: string; color: string };
   update_count: number;
   people: (Person & { user_id: string; posted: boolean; avatar_src?: string | null })[];
 }[];

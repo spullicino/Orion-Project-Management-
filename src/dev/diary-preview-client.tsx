@@ -27,7 +27,7 @@ export function DiaryPreviewClient({ view }: { view?: string }) {
       <OutboxPanel />
       <Card className="mb-8">
         <CardContent className="p-5">
-          <DailyUpdateForm projects={[{ id: "20000000-0000-4000-8000-000000000001", name: "Valletta Office Fit-out", color: "#2d57a3" }]} />
+          <DailyUpdateForm projects={[{ id: "20000000-0000-4000-8000-000000000001", name: "Valletta Office Fit-out", color: "#2d57a3" }]} tickets={[{ id: "30000000-0000-4000-8000-000000000001", ref: "OGT-1042", subject: "CCTV camera offline at gate" }]} />
         </CardContent>
       </Card>
       <div className="rounded-xl border bg-card p-4">

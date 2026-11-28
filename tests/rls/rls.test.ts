@@ -2345,3 +2345,81 @@ describe("comments on daily updates", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("daily updates for other jobs (not a project)", () => {
+  type Row = Record<string, unknown>;
+  const J = "90000000-0000-4000-8000-0000000000a1";
+  const job = `insert into public.daily_updates (id, project_id, author_id, work_date, work_done, job_name, job_location) values ('${J}', null, '${USERS.tech1}', public.malta_today(), 'Fixed leaking pipe', 'Call-out – Mr Borg', 'Sliema');`;
+  const upload = (u: string, path: string) => `insert into storage.objects (bucket_id, name, owner_id) values ('project-files', '${path}', '${u}')`;
+
+  it("technicians post them; the author, managers and administrators see them — nobody else", async () => {
+    await asUser(USERS.tech1, async (db) => {
+      await db.query(`insert into public.daily_updates (project_id, author_id, work_done, job_name) values (null, '${USERS.tech1}', 'Quote visit', 'Quote – Villa Rosa')`);
+      expect(await db.fails(`insert into public.daily_updates (project_id, author_id, work_done) values (null, '${USERS.tech1}', 'no job name')`)).toMatch(/project_or_job/);
+    });
+    await asUser(USERS.basic, async (db) => {
+      expect(await db.fails(`insert into public.daily_updates (project_id, author_id, work_done, job_name) values (null, '${USERS.basic}', 'x', 'y')`)).toMatch(/row-level security/);
+    });
+    for (const [u, n] of [[USERS.tech1, 1], [USERS.tech2, 0], [USERS.basic, 0], [USERS.manager, 1], [USERS.admin, 1]] as const) {
+      await withSetup(job, u, async (db) => expect(await count(db, `select 1 from public.daily_updates where id = '${J}'`)).toBe(n));
+    }
+    await withSetup(job, USERS.manager, async (db) => {
+      const feed = (await db.query<Row>("select public.get_daily_feed() as f"))[0].f as Row[];
+      const item = feed.find((i) => i.id === J)!;
+      expect(item).toMatchObject({ project_id: null, job_name: "Call-out – Mr Borg", job_location: "Sliema", project: { id: null, name: "Other job · Call-out – Mr Borg" } });
+    });
+  });
+
+  it("someone who logged an other job counts as posted; other jobs get their own line", async () => {
+    await withSetup(job, USERS.manager, async (db) => {
+      const status = (await db.query<Row>("select public.get_daily_status(public.malta_today()) as s"))[0].s as { project: { id: string | null; name: string }; update_count: number; people: { user_id: string; posted: boolean }[] }[];
+      const valletta = status.find((r) => r.project.id === PROJECTS.valletta)!;
+      expect(valletta.people.find((p) => p.user_id === USERS.tech1)?.posted).toBe(true);
+      expect(status.at(-1)).toMatchObject({ project: { id: null, name: "Other jobs (not a project)" }, update_count: 1 });
+    });
+  });
+
+  it("photos: the author uploads under jobs/<their id>; others can't read them, managers can", async () => {
+    const photo = `jobs/${USERS.tech1}/${J}/p1.jpg`;
+    await withSetup(job, USERS.tech1, async (db) => {
+      expect(await db.fails(upload(USERS.tech1, photo))).toBeNull();
+      expect(await db.fails(upload(USERS.tech1, `jobs/${USERS.tech2}/${J}/p2.jpg`))).toMatch(/row-level security/);
+      await db.query(`insert into public.daily_update_photos (daily_update_id, project_id, storage_path, uploaded_by) values ('${J}', null, '${photo}', '${USERS.tech1}')`);
+    });
+    const withPhoto = `${job} ${upload(USERS.tech1, photo)}; insert into public.daily_update_photos (daily_update_id, project_id, storage_path, uploaded_by) values ('${J}', null, '${photo}', '${USERS.tech1}');`;
+    await withSetup(withPhoto, USERS.tech2, async (db) => {
+      expect(await count(db, `select 1 from storage.objects where name = '${photo}'`)).toBe(0);
+      expect(await count(db, "select 1 from public.daily_update_photos")).toBe(0);
+    });
+    await withSetup(withPhoto, USERS.manager, async (db) => {
+      expect(await count(db, `select 1 from storage.objects where name = '${photo}'`)).toBe(1);
+    });
+  });
+
+  it("a manager of the project can move it into the project; then the project's people see it", async () => {
+    await withSetup(job, USERS.tech1, async (db) => {
+      expect(await db.fails(`select public.move_daily_update_to_project('${J}', '${PROJECTS.valletta}')`)).toMatch(/Only managers/);
+    });
+    await withSetup(`${job} set local role authenticated; select set_config('request.jwt.claims', '{"sub":"${USERS.manager}","role":"authenticated"}', true); select public.move_daily_update_to_project('${J}', '${PROJECTS.valletta}'); reset role;`, USERS.basic, async (db) => {
+      expect(await count(db, `select 1 from public.daily_updates where id = '${J}' and project_id = '${PROJECTS.valletta}'`)).toBe(1);
+    });
+  });
+
+  it("comments work on other jobs; the author is told", async () => {
+    await withSetup(
+      `${job} set local role authenticated; select set_config('request.jwt.claims', '{"sub":"${USERS.manager}","role":"authenticated"}', true);
+       insert into public.daily_update_comments (update_id, project_id, author_id, body) values ('${J}', null, '${USERS.manager}', 'Was the pipe copper?'); reset role;`,
+      USERS.tech1,
+      async (db) => {
+        expect(await count(db, "select 1 from public.daily_update_comments")).toBe(1);
+        const n = (await db.query<Row>("select title, link from public.notifications where type = 'daily.comment'"))[0];
+        expect(n.title).toMatch(/commented on your daily update · Other job · Call-out – Mr Borg/);
+        expect(n.link).toBe(`/daily-update?comments=${J}#update-${J}`);
+      },
+    );
+    await withSetup(job, USERS.tech2, async (db) => {
+      expect(await db.fails(`insert into public.daily_update_comments (update_id, project_id, author_id, body) values ('${J}', null, '${USERS.tech2}', 'x')`)).toMatch(/row-level security/);
+    });
+  });
+});

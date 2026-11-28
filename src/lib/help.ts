@@ -464,6 +464,18 @@ export const HELP_TOPICS: HelpTopic[] = [
         tip: "No signal on site? Post anyway. The update is saved on your phone and sends by itself when you're back online — a yellow bar shows what's waiting.",
       },
       {
+        title: "A job that isn't a project (call-out or visit)",
+        minRole: "technician",
+        steps: [
+          "Open **Daily Update** and, in **Project**, choose **Other job (not a project)**.",
+          "Write the **Job / customer** (e.g. *Call-out – Mr Borg, leaking pipe*) and, if you like, the **Location**.",
+          "If it was for an Aftersales ticket, pick the **OGT ticket** (only shown if you use Aftersales).",
+          "Write what you did, add hours and photos as usual, and tap **Post update**.",
+          "It counts as your update for the day, so you won't get the reminder.",
+        ],
+        tip: "Only you, managers and administrators see other-job updates. If it turns out to belong to a project, a manager can open the update's **⋯** menu and choose **Move to a project** — photos and comments move with it.",
+      },
+      {
         title: "Daily reminder to post",
         minRole: "technician",
         steps: [

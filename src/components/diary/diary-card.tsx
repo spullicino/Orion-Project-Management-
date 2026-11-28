@@ -1,11 +1,13 @@
 "use client";
 
-import { AlertTriangle, Clock, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { AlertTriangle, Clock, FolderInput, Loader2, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { deleteDailyUpdate, updateDailyUpdate } from "@/app/(app)/daily-update/actions";
+import { deleteDailyUpdate, moveDailyUpdateToProject, updateDailyUpdate } from "@/app/(app)/daily-update/actions";
+import { listSwitchableProjects, type SwitchProject } from "@/app/(app)/projects/switcher-actions";
+import { NativeSelect } from "@/components/ui/native-select";
 import { getDailyCommentCounts } from "@/app/(app)/daily-update/comment-actions";
 import { UserAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -42,6 +44,7 @@ export function DiaryCard({
   openComments?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [pending, start] = useTransition();
   const { confirm, dialog } = useConfirm();
   const editable = canModify(update, me);
@@ -53,11 +56,25 @@ export function DiaryCard({
         <UserAvatar person={update.author} src={update.author_avatar_src} size={40} />
         <div className="min-w-0 flex-1">
           <p className="font-semibold leading-tight">{name}</p>
-          {showProject && (
-            <Link href={`/projects/${update.project_id}/diary`} className="flex min-w-0 items-center gap-1.5 text-sm font-medium hover:underline">
-              <span className="size-2.5 shrink-0 rounded-full" style={{ background: update.project.color }} aria-hidden />
-              <span className="truncate">{update.project.name}</span>
-            </Link>
+          {update.project_id === null ? (
+            // Other job (not a project): the job, where, and its Aftersales ticket.
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm font-medium">
+              <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-muted px-2 text-xs font-semibold text-muted-foreground">Other job</span>
+              <span className="min-w-0 break-words">{update.job_name}</span>
+              {update.job_location && <span className="font-normal text-muted-foreground">· {update.job_location}</span>}
+              {update.ticket && (
+                <Link href={`/aftersales/tickets/${update.ticket.number}`} className="font-semibold text-primary hover:underline">
+                  · {update.ticket.ref}
+                </Link>
+              )}
+            </span>
+          ) : (
+            showProject && (
+              <Link href={`/projects/${update.project_id}/diary`} className="flex min-w-0 items-center gap-1.5 text-sm font-medium hover:underline">
+                <span className="size-2.5 shrink-0 rounded-full" style={{ background: update.project.color }} aria-hidden />
+                <span className="truncate">{update.project.name}</span>
+              </Link>
+            )
           )}
           <p className="text-sm text-muted-foreground">
             {formatDate(update.work_date)} · posted {timeOf(update.created_at)}
@@ -80,6 +97,11 @@ export function DiaryCard({
               <DropdownMenuItem onSelect={() => setEditing(true)}>
                 <Pencil /> Edit text
               </DropdownMenuItem>
+              {update.project_id === null && me.isManager && (
+                <DropdownMenuItem onSelect={() => setMoving(true)}>
+                  <FolderInput /> Move to a project
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem
                 destructive
                 onSelect={async () => {
@@ -112,6 +134,7 @@ export function DiaryCard({
         </div>
       )}
 
+      {moving && <MoveToProjectDialog updateId={update.id} jobName={update.job_name ?? ""} onClose={() => setMoving(false)} />}
       <DiaryComments updateId={update.id} count={commentCount} me={me} startOpen={openComments} />
 
       <Dialog open={editing} onOpenChange={setEditing}>
@@ -151,6 +174,56 @@ export function DiaryCard({
       </Dialog>
       {dialog}
     </article>
+  );
+}
+
+/** Managers: put an "other job" update into a project (e.g. when the job becomes one). */
+function MoveToProjectDialog({ updateId, jobName, onClose }: { updateId: string; jobName: string; onClose: () => void }) {
+  const [projects, setProjects] = useState<SwitchProject[] | null>(null);
+  const [choice, setChoice] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    listSwitchableProjects()
+      .then((p) => alive && setProjects(p.filter((x) => x.status === "active")))
+      .catch(() => alive && setProjects([]));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent title="Move to a project" description={`“${jobName}” becomes a daily update of the project you choose — with its photos and comments. Its people will see it.`}>
+        <div className="grid gap-3">
+          <NativeSelect value={choice} onChange={(e) => setChoice(e.target.value)} aria-label="Project" disabled={!projects}>
+            <option value="">{projects ? "Choose a project" : "Loading…"}</option>
+            {(projects ?? []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </NativeSelect>
+          <div className="grid grid-cols-2 gap-2">
+            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              disabled={!choice || busy}
+              onClick={async () => {
+                setBusy(true);
+                const res = await moveDailyUpdateToProject(updateId, choice);
+                setBusy(false);
+                if (!res.ok) return void toast.error(res.error);
+                toast.success("Moved to the project");
+                onClose();
+              }}
+            >
+              {busy ? <Loader2 className="animate-spin" aria-hidden /> : <FolderInput aria-hidden />} Move
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
