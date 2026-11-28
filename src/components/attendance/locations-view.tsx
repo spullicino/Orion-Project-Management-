@@ -17,6 +17,8 @@ import type { TaLocation } from "@/lib/data/attendance";
 
 type Project = { id: string; name: string };
 const RADII = [50, 100, 150, 250, 500, 1000];
+/** Malta and Gozo (roughly). Locations outside get a warning, in case a link was read wrongly. */
+const inMalta = (p: { lat: number; lng: number }) => p.lat >= 35.75 && p.lat <= 36.1 && p.lng >= 14.15 && p.lng <= 14.6;
 
 /** Managers: places where punches count as "on site" (office, project sites…). */
 export function LocationsView({ locations, projects }: { locations: TaLocation[]; projects: Project[] }) {
@@ -46,6 +48,7 @@ export function LocationsView({ locations, projects }: { locations: TaLocation[]
                       Within {l.radius_m >= 1000 ? `${l.radius_m / 1000} km` : `${l.radius_m} m`}
                       {l.project_id && projectName.get(l.project_id) ? ` · ${projectName.get(l.project_id)}` : ""}
                       {!l.active && " · switched off"}
+                      {!inMalta(l) && <span className="text-amber-700 dark:text-amber-300"> · outside Malta — check it</span>}
                     </span>
                     <a href={mapLink(l.lat, l.lng)} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-1 text-sm text-primary hover:underline">
                       See on map <ExternalLink className="size-3.5" aria-hidden />
@@ -151,6 +154,11 @@ function LocationDialog({ location, projects, onClose }: { location: TaLocation 
             )}
             {coords && !parsed && !shortLink && busy !== "link" && (
               <p className="text-sm text-destructive">That doesn&apos;t look like a location. Paste a Google Maps link, or numbers like 35.8989, 14.5146.</p>
+            )}
+            {parsed && !inMalta(parsed) && (
+              <p className="rounded-lg bg-warning/15 px-3 py-2 text-sm">
+                This spot is <b>outside Malta</b>. If that&apos;s not right, check it on the map — or in Google Maps press and hold the exact spot and paste the numbers.
+              </p>
             )}
             {parsed && (
               <a href={mapLink(parsed.lat, parsed.lng)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-primary hover:underline">

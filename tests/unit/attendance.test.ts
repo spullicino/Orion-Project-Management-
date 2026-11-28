@@ -75,6 +75,10 @@ describe("Google Maps links", () => {
     expect(parseMapsLocation("https://consent.google.com/m?continue=https://www.google.com/maps/place/X/data%3D!3d35.1!4d14.2&gl=MT")).toEqual({ lat: 35.1, lng: 14.2 });
     expect(parseMapsLocation("https://www.google.com/maps/place/Valletta")).toBeNull();
     expect(parseMapsLocation("Valletta")).toBeNull();
+    // Degrees, minutes, seconds — as Google Maps sometimes shows a pin.
+    expect(parseMapsLocation(`35°53'56.0"N 14°30'52.6"E`)).toEqual({ lat: 35.898889, lng: 14.514611 });
+    expect(parseMapsLocation(`33°51'35.9"S 151°12'40.0"E`)).toEqual({ lat: -33.859972, lng: 151.211111 });
+    expect(parseMapsLocation("https://www.google.com/maps/place/35%C2%B053'56.0%22N+14%C2%B030'52.6%22E/@35.8989,14.5146,17z")).toEqual({ lat: 35.8989, lng: 14.5146 });
   });
 
   it("recognises short share links", () => {
@@ -96,11 +100,12 @@ describe("Google Maps links", () => {
     const evil = (async () => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest" } })) as unknown as typeof fetch;
     expect(await resolveShortMapsLink("https://maps.app.goo.gl/x", evil)).toBeNull();
 
+    // No position in the address: never guess from the page (it can be centred on the server's country).
     const page = (async (url: string) =>
       url.includes("goo.gl")
-        ? new Response(null, { status: 301, headers: { location: "https://www.google.com/maps/place/Site" } })
-        : new Response('<html>…"https://maps.google.com/maps/@35.912345,14.432100,17z"…</html>', { status: 200 })) as unknown as typeof fetch;
-    expect(await resolveShortMapsLink("https://maps.app.goo.gl/y", page)).toEqual({ lat: 35.912345, lng: 14.4321 });
+        ? new Response(null, { status: 301, headers: { location: "https://www.google.com/maps/place/Site?ftid=0x1" } })
+        : new Response('<html>…"https://maps.google.com/maps/@38.897700,-77.036500,17z"…</html>', { status: 200 })) as unknown as typeof fetch;
+    expect(await resolveShortMapsLink("https://maps.app.goo.gl/y", page)).toBeNull();
     expect(await resolveShortMapsLink("https://example.com/maps", page)).toBeNull();
   });
 });

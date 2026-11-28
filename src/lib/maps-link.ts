@@ -6,8 +6,8 @@ const ALLOWED = /^(maps\.app\.goo\.gl|goo\.gl|g\.co|(?:www\.|maps\.|consent\.)?g
 
 /**
  * Opens a Google Maps short link (maps.app.goo.gl/…) and finds the place:
- * follows Google's redirects (max 6) and reads the position from the address,
- * or from the page if the address doesn't have it.
+ * follows Google's redirects (max 6) and reads the position from the address.
+ * null when the address has no position (then the person copies the numbers).
  */
 export async function resolveShortMapsLink(link: string, fetcher: typeof fetch = fetch): Promise<{ lat: number; lng: number } | null> {
   if (!isShortMapsLink(link)) return null;
@@ -33,14 +33,9 @@ export async function resolveShortMapsLink(link: string, fetcher: typeof fetch =
       url = new URL(next, u).toString();
       continue;
     }
-    if (!res.ok) return null;
-    // Last resort: the position is often in the page itself.
-    const html = (await res.text()).slice(0, 2_000_000);
-    const inPage =
-      /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/.exec(html) ??
-      /@(-?\d{1,2}\.\d{3,}),(-?\d{1,3}\.\d{3,})/.exec(html) ??
-      /center=(-?\d{1,2}\.\d+)%2C(-?\d{1,3}\.\d+)/.exec(html);
-    return inPage ? parseMapsLocation(`${inPage[1]}, ${inPage[2]}`) : null;
+    // No position in the link itself. Don't guess from Google's page: it can be
+    // centred on the server's own country rather than the pin.
+    return null;
   }
   return null;
 }

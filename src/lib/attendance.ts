@@ -204,7 +204,7 @@ const pair = (a: string, b: string) => {
 export function parseMapsLocation(text: string): { lat: number; lng: number } | null {
   const s = text.trim();
   if (!s) return null;
-  const plain = parseCoords(s);
+  const plain = parseCoords(s) ?? parseDms(s);
   if (plain) return plain;
   if (!/^https?:\/\//i.test(s)) return null;
   let decoded = s;
@@ -245,3 +245,21 @@ export function parseMapsLocation(text: string): { lat: number; lng: number } | 
 
 /** Google Maps short share links, which must be opened to find the place. */
 export const isShortMapsLink = (text: string) => /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/kgs)\//i.test(text.trim());
+
+/** 35°53'56.0"N 14°30'52.6"E (how Google Maps sometimes shows a pin) → numbers. */
+export function parseDms(text: string): { lat: number; lng: number } | null {
+  const part = `(\\d{1,3})\\s*°\\s*(?:(\\d{1,2}(?:\\.\\d+)?)\\s*['′’]\\s*)?(?:(\\d{1,2}(?:\\.\\d+)?)\\s*(?:"|″|”|'')\\s*)?([NSEW])`;
+  const m = new RegExp(`^\\s*${part}[\\s,+]+${part}\\s*$`, "i").exec(text.replace(/%C2%B0/gi, "°"));
+  if (!m) return null;
+  const val = (d: string, mi?: string, se?: string, h?: string) => {
+    const v = Number(d) + Number(mi ?? 0) / 60 + Number(se ?? 0) / 3600;
+    return /[SW]/i.test(h ?? "") ? -v : v;
+  };
+  const a = { v: val(m[1], m[2], m[3], m[4]), h: m[4].toUpperCase() };
+  const b = { v: val(m[5], m[6], m[7], m[8]), h: m[8].toUpperCase() };
+  const [la, lo] = "NS".includes(a.h) && "EW".includes(b.h) ? [a, b] : "EW".includes(a.h) && "NS".includes(b.h) ? [b, a] : [null, null];
+  if (!la || !lo) return null;
+  const lat = Math.round(la.v * 1e6) / 1e6;
+  const lng = Math.round(lo.v * 1e6) / 1e6;
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+}

@@ -151,7 +151,7 @@ export async function readMapsLink(link: string): Promise<Result<{ lat: number; 
   if (!isShortMapsLink(link)) return fail("That isn't a Google Maps link.");
   try {
     const found = await resolveShortMapsLink(link);
-    return found ? { ok: true, data: found } : fail("Couldn't find the place in that link. In Google Maps, press and hold the spot and copy the numbers instead.");
+    return found ? { ok: true, data: found } : fail("That link doesn't include the exact spot. In Google Maps, press and hold the spot (on a computer, right-click it) and copy the numbers instead.");
   } catch {
     return fail("Couldn't open that link right now. Try again, or copy the numbers from Google Maps instead.");
   }
