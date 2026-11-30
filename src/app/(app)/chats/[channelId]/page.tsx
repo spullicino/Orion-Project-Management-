@@ -39,7 +39,8 @@ export default async function ChannelPage({ params }: { params: Promise<{ channe
         last_name: me.last_name,
         email: me.email,
         avatar_src: avatar,
-        isAdmin: hasRole(me.role, "admin"),
+        // Administrators can't delete others' messages in private chats.
+        isAdmin: hasRole(me.role, "admin") && channel.type !== "direct",
         isManager: hasRole(me.role, "manager"),
       }}
     />

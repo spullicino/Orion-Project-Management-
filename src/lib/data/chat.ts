@@ -33,7 +33,14 @@ export const listChannels = cache(async (): Promise<ChannelSummary[]> => {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("list_my_channels");
   if (error) throw dbError("Could not load chats", error);
-  return (data ?? []) as unknown as ChannelSummary[];
+  const list = (data ?? []) as unknown as ChannelSummary[];
+  // Photos of the people in private chats.
+  const direct = list.filter((c) => c.other);
+  if (direct.length) {
+    const urls = await resolveAvatarUrls(supabase, direct.map((c) => c.other!.avatar_url));
+    direct.forEach((c, i) => (c.other!.avatar_src = urls[i]));
+  }
+  return list;
 });
 
 export async function getMessages(channelId: string, before?: string | null): Promise<ChatMessage[]> {

@@ -2568,3 +2568,85 @@ describe("Time & Attendance: HR (view & export only)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("one-to-one (private) chats", () => {
+  type Row = Record<string, unknown>;
+  const open = (u: string) => `select public.open_direct_chat('${u}') as id`;
+  const send = (ch: string, body: string) =>
+    `select public.send_chat_message(gen_random_uuid(), '${ch}', '${body}')`;
+
+  it("anyone active can start one; the same pair always gets the same chat", async () => {
+    await asUser(USERS.basic, async (db) => {
+      const [a] = await db.query<Row>(open(USERS.tech1));
+      const [b] = await db.query<Row>(open(USERS.tech1));
+      expect(a.id).toBe(b.id);
+      expect(await db.fails(open(USERS.basic))).toMatch(/someone else/);
+      expect(await db.fails(open(USERS.pending))).toMatch(/isn't active/);
+      // Nobody makes one by hand.
+      expect(await db.fails(`insert into public.channels (type, name, dm_user_a, dm_user_b) values ('direct', 'x', '${USERS.admin}', '${USERS.basic}')`)).toMatch(/row-level security/);
+    });
+    await asUser(USERS.pending, async (db) => {
+      expect(await db.fails(open(USERS.tech1))).toMatch(/Not allowed/);
+    });
+  });
+
+  it("only the two people can read it — not managers, not administrators", async () => {
+    await asUser(USERS.tech1, async (db) => {
+      const [{ id }] = await db.query<Row>(open(USERS.tech2));
+      await db.query(send(String(id), "Can you bring the ladder tomorrow?"));
+      const mine = ((await db.query<Row>("select public.list_my_channels() as l"))[0].l as Row[]).find((c) => c.id === id)!;
+      expect(mine).toMatchObject({ type: "direct", can_post: true, other: { user_id: USERS.tech2, active: true } });
+      expect(String(mine.name)).not.toBe("Private chat");
+      // Everyone else, in the same transaction:
+      for (const u of [USERS.manager, USERS.admin, USERS.basic]) {
+        await db.query(`select set_config('request.jwt.claims', '{"sub":"${u}","role":"authenticated"}', true)`);
+        expect(await count(db, `select 1 from public.channels where id = '${id}'`)).toBe(0);
+        expect(await count(db, `select 1 from public.messages where channel_id = '${id}'`)).toBe(0);
+        expect(await db.fails(send(String(id), "hi"))).toMatch(/row-level security/);
+        await db.query(`delete from public.messages where channel_id = '${id}'`);
+        await db.query(`update public.channels set archived = true where id = '${id}'`);
+      }
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.tech2}","role":"authenticated"}', true)`);
+      expect(await count(db, `select 1 from public.messages where channel_id = '${id}'`)).toBe(1);
+      expect(await count(db, `select 1 from public.channels where id = '${id}' and not archived`)).toBe(1);
+      const theirs = ((await db.query<Row>("select public.list_my_channels() as l"))[0].l as Row[]).find((c) => c.id === id)!;
+      expect(theirs).toMatchObject({ unread: 1, other: { user_id: USERS.tech1 } });
+      const people = (await db.query<Row>(`select public.get_channel_people('${id}') as p`))[0].p as Row[];
+      expect(people.map((p) => p.user_id).sort()).toEqual([USERS.tech1, USERS.tech2].sort());
+    });
+  });
+
+  it("shows up for the other person only once there's a message", async () => {
+    await asUser(USERS.tech1, async (db) => {
+      const [{ id }] = await db.query<Row>(open(USERS.manager));
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.manager}","role":"authenticated"}', true)`);
+      const list = async () => ((await db.query<Row>("select public.list_my_channels() as l"))[0].l as Row[]).some((c) => c.id === id);
+      expect(await list()).toBe(false);
+      await db.query(send(String(id), "Morning"));
+      expect(await list()).toBe(true);
+    });
+  });
+
+  it("if one of them is deactivated, the other can read but not write; phone notifications go to the other person", async () => {
+    const C = "c0000000-0000-4000-8000-0000000000d1";
+    const [a, b] = [USERS.tech1, USERS.tech2].sort();
+    const chat = `insert into public.channels (id, type, name, dm_user_a, dm_user_b, created_by) values ('${C}', 'direct', 'Private chat', '${a}', '${b}', '${USERS.tech1}');
+      insert into public.messages (channel_id, author_id, body) values ('${C}', '${USERS.tech2}', 'Old message');`;
+    await withSetup(`${chat} update public.profiles set status = 'deactivated' where id = '${USERS.tech2}';`, USERS.tech1, async (db) => {
+      expect(await count(db, `select 1 from public.messages where channel_id = '${C}'`)).toBe(1);
+      expect(await db.fails(send(C, "hello?"))).toMatch(/row-level security/);
+    });
+    await withSetup(`${chat} insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values ('${USERS.tech1}', 'https://push.example/1', 'k', 'a'), ('${USERS.manager}', 'https://push.example/2', 'k', 'a');`, USERS.tech2, async (db) => {
+      await db.query(send(C, "On my way"));
+      await db.query("set constraints all immediate");
+      await db.query("reset role");
+      const out = await db.query<Row>("select user_id, title, body, sender from public.push_outbox");
+      expect(out.length).toBeGreaterThan(0);
+      expect(out.every((r) => r.user_id === USERS.tech1)).toBe(true); // the other person only — never the manager
+      const mine = out.find((r) => r.body === "On my way")!;
+      expect(mine.sender).toBeNull();
+      expect(String(mine.title)).not.toBe("Private chat"); // titled with the sender's name
+    });
+  });
+});

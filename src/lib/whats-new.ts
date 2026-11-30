@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-30-private-chats",
+    date: "2026-11-30",
+    title: "Private one-to-one chats",
+    body: "In Chats, tap New message and choose a person to chat privately — only the two of you can read it, with photos, files and replies like any chat. You'll get a phone notification when someone writes to you.",
+    help: "/help#chats",
+  },
+  {
     id: "2026-11-28-attendance-maps-link",
     date: "2026-11-28",
     title: "Work locations from a Google Maps link",

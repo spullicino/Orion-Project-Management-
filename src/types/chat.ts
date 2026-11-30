@@ -1,4 +1,4 @@
-export type ChannelType = "project" | "management" | "general";
+export type ChannelType = "project" | "management" | "general" | "direct";
 
 export type ChannelSummary = {
   id: string;
@@ -12,6 +12,8 @@ export type ChannelSummary = {
   muted: boolean;
   unread: number;
   last: { body: string; created_at: string; deleted: boolean; has_attachments: boolean; author: string } | null;
+  /** Private (one-to-one) chats: the other person. */
+  other?: (ChatPerson & { active: boolean }) | null;
 };
 
 export type ChatPerson = { user_id: string; first_name: string | null; last_name: string | null; email: string | null; avatar_url: string | null; avatar_src?: string | null };

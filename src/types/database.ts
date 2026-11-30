@@ -323,7 +323,7 @@ export type Database = {
         }
       >;
       channels: Table<
-        { id: string; type: "project" | "management" | "general"; project_id: string | null; name: string; description: string | null; archived: boolean; created_by: string | null; created_at: string },
+        { id: string; type: "project" | "management" | "general" | "direct"; project_id: string | null; name: string; description: string | null; archived: boolean; created_by: string | null; created_at: string; dm_user_a: string | null; dm_user_b: string | null },
         { type: "management" | "general"; name: string; description?: string | null; created_by?: string | null; archived?: boolean }
       >;
       channel_members: Table<{ channel_id: string; user_id: string; last_read_at: string; muted: boolean }, { channel_id: string; user_id?: string; last_read_at?: string; muted?: boolean }>;
@@ -635,6 +635,7 @@ export type Database = {
       };
       ta_last_punches: { Args: Record<string, never>; Returns: Database["public"]["Tables"]["ta_punches"]["Row"][] };
       queue_attendance_reminders: { Args: Record<string, never>; Returns: number };
+      open_direct_chat: { Args: { p_user: string }; Returns: string };
       move_daily_update_to_project: { Args: { p_update: string; p_project: string }; Returns: undefined };
       daily_comment_people: { Args: { p_update: string }; Returns: { user_id: string; first_name: string; last_name: string; email: string }[] };
       portal_me: { Args: Record<string, never>; Returns: Json };

@@ -3,7 +3,7 @@
 import { ChatMedia } from "./chat-media";
 import { Lightbox, type LightboxPhoto } from "@/components/diary/lightbox";
 
-import { ArrowDown, ArrowLeft, Bell, BellOff, FolderOpen, Loader2, MoreVertical, Archive, Users, Images } from "lucide-react";
+import { ArrowDown, ArrowLeft, Bell, BellOff, FolderOpen, Loader2, MoreVertical, Archive, Users, Images, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -18,6 +18,7 @@ import {
   loadSince,
   loadThread,
   markRead,
+  openDirectChat,
   sendMessage,
   setMuted,
   toggleReaction,
@@ -390,7 +391,16 @@ export function Conversation({ channel, initial, people, me }: { channel: Channe
     );
   }
 
-  const typeLabel = channel.type === "project" ? "Project chat" : channel.type === "management" ? "Managers & administrators only" : "Company announcements";
+  const typeLabel =
+    channel.type === "direct"
+      ? channel.other && !channel.other.active
+        ? "No longer active — you can read but not reply"
+        : "Private — only the two of you can read this"
+      : channel.type === "project"
+        ? "Project chat"
+        : channel.type === "management"
+          ? "Managers & administrators only"
+          : "Company announcements";
 
   return (
     <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] top-14 z-20 flex flex-col bg-background md:static md:inset-auto md:z-auto md:h-full md:min-h-0">
@@ -410,11 +420,32 @@ export function Conversation({ channel, initial, people, me }: { channel: Channe
             </Button>
           </PopoverTrigger>
           <PopoverContent align="end" className="w-72 p-1">
-            <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Who can read this chat</p>
+            <p className="px-3 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Who can read this chat</p>
+            {channel.type !== "direct" && <p className="px-3 pb-2 text-xs text-muted-foreground">Tap someone to message them privately.</p>}
             <ul className="max-h-72 overflow-y-auto">
               {people.map((p) => (
-                <li key={p.user_id} className="flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm">
-                  <UserAvatar person={p} src={p.avatar_src} size={28} /> {personName(p)}
+                <li key={p.user_id}>
+                  {p.user_id === me.id || channel.type === "direct" ? (
+                    <span className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-1.5 text-sm">
+                      <UserAvatar person={p} src={p.avatar_src} size={28} /> {personName(p)}
+                      {p.user_id === me.id && <span className="text-xs text-muted-foreground">(you)</span>}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-1.5 text-left text-sm hover:bg-accent"
+                      aria-label={`Message ${personName(p)} privately`}
+                      onClick={async () => {
+                        const res = await openDirectChat(p.user_id);
+                        if (!res.ok) return void toast.error(res.error);
+                        router.push(`/chats/${res.data!.id}`);
+                      }}
+                    >
+                      <UserAvatar person={p} src={p.avatar_src} size={28} />
+                      <span className="min-w-0 flex-1 truncate">{personName(p)}</span>
+                      <MessageCircle className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -446,7 +477,7 @@ export function Conversation({ channel, initial, people, me }: { channel: Channe
             >
               {muted ? <Bell /> : <BellOff />} {muted ? "Unmute" : "Mute"}
             </DropdownMenuItem>
-            {me.isManager && channel.type !== "project" && (
+            {me.isManager && channel.type !== "project" && channel.type !== "direct" && (
               <DropdownMenuItem
                 destructive
                 onSelect={async () => {
@@ -501,7 +532,11 @@ export function Conversation({ channel, initial, people, me }: { channel: Channe
         <Composer people={people.filter((p) => p.user_id !== me.id)} projectId={channel.project_id} placeholder={`Message ${channel.name}`} onSend={(d) => void send(d, null)} />
       ) : (
         <p className="border-t bg-muted/50 p-4 text-center text-sm text-muted-foreground">
-          {channel.type === "general" ? "Only managers can post announcements here." : "You can read this chat but not write in it."}
+          {channel.type === "general"
+            ? "Only managers can post announcements here."
+            : channel.type === "direct"
+              ? "This person is no longer active in the app, so you can't reply."
+              : "You can read this chat but not write in it."}
         </p>
       )}
 

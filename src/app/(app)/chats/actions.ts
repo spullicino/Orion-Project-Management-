@@ -3,11 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Result } from "@/app/(app)/projects/actions";
-import { hasRole } from "@/lib/auth/roles";
+import { hasRole, ROLE_LABEL } from "@/lib/auth/roles";
 import { getCurrentProfile, requireActiveProfile, requireRole } from "@/lib/auth/session";
 import { decorateMessages, getChannelPeople, getMessages, listChannels } from "@/lib/data/chat";
 import { rateLimit } from "@/lib/rate-limit";
 import { queuePush } from "@/lib/notify/queue";
+import { resolveAvatarUrls } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
 import { chatThumbPath, type ChannelSummary, type ChatMediaItem, type ChatMessage, type ChatPerson } from "@/types/chat";
 
@@ -338,4 +339,42 @@ export async function loadChannelMedia(channelId: string, kind: "photos" | "file
       thumb_url: kind === "photos" ? (urls.get(chatThumbPath(a.storage_path)) ?? null) : null,
     })),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Private (one-to-one) chats
+// ---------------------------------------------------------------------------
+
+/** Everyone active I can message (not me), with photos, for "New message". */
+export async function loadMessageablePeople(): Promise<Result<{ id: string; name: string; role: string; avatar_src: string | null; first_name: string; last_name: string; email: string }[]>> {
+  const me = await quietUser();
+  if (!me) return fail("SIGNED_OUT");
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("profiles").select("id, first_name, last_name, email, role, avatar_url").eq("status", "active").neq("id", me.id).order("first_name").limit(2000);
+  if (error) return fail(error.message);
+  const people = data ?? [];
+  const urls = await resolveAvatarUrls(supabase, people.map((p) => p.avatar_url));
+  return {
+    ok: true,
+    data: people.map((p, i) => ({
+      id: p.id,
+      name: `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || p.email,
+      role: ROLE_LABEL[p.role],
+      avatar_src: urls[i],
+      first_name: p.first_name,
+      last_name: p.last_name,
+      email: p.email,
+    })),
+  };
+}
+
+/** Opens my private chat with someone (made the first time). */
+export async function openDirectChat(userId: string): Promise<Result<{ id: string }>> {
+  const me = await requireActiveProfile();
+  if (!uuid.safeParse(userId).success || userId === me.id) return fail("Choose someone else to message");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("open_direct_chat", { p_user: userId });
+  if (error) return fail(/open_direct_chat|schema cache|does not exist/.test(error.message) ? "Run database update 0042 first." : error.message);
+  revalidatePath("/chats", "layout");
+  return { ok: true, data: { id: data as string } };
 }

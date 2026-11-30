@@ -1,11 +1,12 @@
 "use client";
 
-import { BellOff, Building2, Megaphone, Plus, ShieldCheck } from "lucide-react";
+import { BellOff, Building2, Loader2, Megaphone, PenSquare, Plus, Search, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { createChannel } from "@/app/(app)/chats/actions";
+import { createChannel, loadMessageablePeople, openDirectChat } from "@/app/(app)/chats/actions";
+import { UserAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
@@ -17,12 +18,19 @@ import { readableTextOn } from "@/lib/utils";
 import type { ChannelSummary } from "@/types/chat";
 
 const SECTIONS: { type: ChannelSummary["type"]; label: string }[] = [
+  { type: "direct", label: "Private" },
   { type: "general", label: "Company" },
   { type: "management", label: "Management" },
   { type: "project", label: "Projects" },
 ];
 
 function ChannelIcon({ c }: { c: ChannelSummary }) {
+  if (c.type === "direct" && c.other)
+    return (
+      <span className={cn("shrink-0", !c.other.active && "opacity-50 grayscale")}>
+        <UserAvatar person={c.other} src={c.other.avatar_src} size={44} />
+      </span>
+    );
   if (c.type === "project")
     return (
       <span
@@ -45,6 +53,7 @@ function preview(c: ChannelSummary) {
   if (!c.last) return "No messages yet";
   if (c.last.deleted) return "Message deleted";
   const text = c.last.body || (c.last.has_attachments ? "📎 Photo or file" : "");
+  if (c.type === "direct") return c.last.author && c.other && c.last.author !== `${c.other.first_name ?? ""} ${c.other.last_name ?? ""}`.trim() ? `You: ${text}` : text;
   return c.last.author ? `${c.last.author.split(" ")[0]}: ${text}` : text;
 }
 
@@ -53,12 +62,13 @@ export function ChannelList({ channels, activeId, canCreate }: { channels: Chann
     <nav aria-label="Chats" className="grid min-w-0 gap-5">
       {SECTIONS.map((s) => {
         const items = channels.filter((c) => c.type === s.type);
-        if (!items.length && !(canCreate && s.type === "management")) return null;
+        if (!items.length && !(canCreate && s.type === "management") && s.type !== "direct") return null;
         return (
           <section key={s.type} className="min-w-0">
             <div className="mb-1 flex items-center justify-between px-2">
               <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{s.label}</h2>
               {canCreate && s.type === "management" && <NewChannelButton />}
+              {s.type === "direct" && <NewMessageButton />}
             </div>
             <ul className="grid min-w-0 gap-0.5">
               {items.map((c) => (
@@ -87,12 +97,16 @@ export function ChannelList({ channels, activeId, canCreate }: { channels: Chann
                   </Link>
                 </li>
               ))}
-              {!items.length && <li className="px-2 py-2 text-sm text-muted-foreground">No chats yet.</li>}
+              {!items.length && (
+                <li className="px-2 py-2 text-sm text-muted-foreground">
+                  {s.type === "direct" ? "Tap New message to chat privately with someone." : "No chats yet."}
+                </li>
+              )}
             </ul>
           </section>
         );
       })}
-      {!channels.length && (
+      {!channels.some((c) => c.type !== "direct") && (
         <p className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
           <Building2 className="size-4" aria-hidden /> You&apos;ll see chats here once you&apos;re added to a project.
         </p>
@@ -145,6 +159,76 @@ function NewChannelButton() {
                 </Button>
               </div>
             </form>
+          </DialogContent>
+        )}
+      </Dialog>
+    </>
+  );
+}
+
+type Person = { id: string; name: string; role: string; avatar_src: string | null; first_name: string; last_name: string; email: string };
+
+/** Start (or reopen) a private chat with someone. */
+function NewMessageButton() {
+  const [open, setOpen] = useState(false);
+  const [people, setPeople] = useState<Person[] | null>(null);
+  const [q, setQ] = useState("");
+  const [opening, setOpening] = useState<string | null>(null);
+  const router = useRouter();
+  const show = async () => {
+    setOpen(true);
+    if (people) return;
+    const res = await loadMessageablePeople();
+    if (!res.ok) return void toast.error(res.error);
+    setPeople(res.data ?? []);
+  };
+  const shown = (people ?? []).filter((p) => !q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={show}>
+        <PenSquare aria-hidden /> New message
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        {open && (
+          <DialogContent title="New message" description="A private chat — only the two of you can read it.">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a person" aria-label="Find a person" className="pl-9" />
+            </div>
+            {!people ? (
+              <p className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" aria-hidden /> Loading people…
+              </p>
+            ) : (
+              <ul className="-mx-2 grid max-h-[50dvh] gap-0.5 overflow-y-auto">
+                {shown.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      disabled={!!opening}
+                      className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-accent disabled:opacity-60"
+                      onClick={async () => {
+                        setOpening(p.id);
+                        const res = await openDirectChat(p.id);
+                        setOpening(null);
+                        if (!res.ok) return void toast.error(res.error);
+                        setOpen(false);
+                        setQ("");
+                        router.push(`/chats/${res.data!.id}`);
+                      }}
+                    >
+                      <UserAvatar person={p} src={p.avatar_src} size={40} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">{p.name}</span>
+                        <span className="block text-xs text-muted-foreground">{p.role}</span>
+                      </span>
+                      {opening === p.id && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden />}
+                    </button>
+                  </li>
+                ))}
+                {!shown.length && <li className="px-2 py-4 text-center text-sm text-muted-foreground">Nobody found.</li>}
+              </ul>
+            )}
           </DialogContent>
         )}
       </Dialog>

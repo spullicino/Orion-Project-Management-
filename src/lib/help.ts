@@ -618,13 +618,23 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: "chats",
     title: "Chats",
     icon: "MessagesSquare",
-    summary: "Company, management and project conversations.",
+    summary: "Private one-to-one chats, and company, management and project conversations.",
     where: "Chats",
     guides: [
       {
+        title: "Message someone privately (one-to-one)",
+        steps: [
+          "Open **Chats** and tap **New message** (top of the list, under **Private**).",
+          "Find the person and tap their name. Your private chat opens — if you've written to them before, you carry on in the same chat.",
+          "Write, send photos and files, reply and react just like in other chats.",
+          "Shortcut: in any chat, tap the **people** button at the top and tap someone to message them privately.",
+        ],
+        tip: "Only the two of you can read a private chat — not managers, and not administrators. If someone leaves the company and their account is switched off, you can still read your chat but can't reply.",
+      },
+      {
         title: "Send a message",
         steps: [
-          "Tap **Chats** and choose a conversation: Company, Management (managers only) or a project.",
+          "Tap **Chats** and choose a conversation: Private, Company, Management (managers only) or a project.",
           "Type at the bottom and tap **Send**.",
           "Type @ followed by a name to mention someone — they get notified.",
           "Tap the paperclip to attach photos or files, or the link button to attach a task.",
