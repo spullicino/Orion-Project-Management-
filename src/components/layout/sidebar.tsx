@@ -55,12 +55,13 @@ export function Sidebar({
   const secondary = SECONDARY_NAV.filter((i) => !i.minRole || hasRole(profile.role, i.minRole));
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r bg-card md:flex">
-      <div className="px-5 py-5">
+      <div className="shrink-0 px-5 py-5">
         <Link href="/home" className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <Logo />
         </Link>
       </div>
-      <nav aria-label="Main" className="flex flex-1 flex-col gap-1 px-3">
+      {/* Scrolls on its own when the window is shorter than the menu (logo and name stay put). */}
+      <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 pb-2 [&>*]:shrink-0">
         {sidebarNav(hasRole(profile.role, "manager"), aftersales, attendance).map((item) => (
           <NavLink key={item.href} item={item} pathname={pathname} newRequests={newRequests} ticketCount={ticketCount} />
         ))}
@@ -71,7 +72,7 @@ export function Sidebar({
           <NavLink key={item.href} item={item} pathname={pathname} />
         ))}
       </nav>
-      <Link href="/profile" className="m-3 flex items-center gap-3 rounded-lg p-2 hover:bg-accent">
+      <Link href="/profile" className="m-3 flex shrink-0 items-center gap-3 rounded-lg p-2 hover:bg-accent">
         <UserAvatar person={profile} src={avatarUrl} />
         <span className="min-w-0">
           <span className="block truncate text-sm font-medium">{fullName(profile)}</span>
