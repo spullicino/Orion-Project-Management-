@@ -122,3 +122,18 @@ describe("the chosen project's site", () => {
     expect(r.flags.offProject).toBe(1);
   });
 });
+
+describe("leave", () => {
+  it("skips non-working days and public holidays, like the database", async () => {
+    const { leaveDays, hoursPerDay, hoursAndDays, datesLabel, canCancelOwn } = await import("@/lib/leave");
+    expect(leaveDays("2026-12-07", "2026-12-13", [1, 2, 3, 4, 5], new Set(["2026-12-08"]))).toEqual(["2026-12-07", "2026-12-09", "2026-12-10", "2026-12-11"]);
+    expect(leaveDays("2026-12-12", "2026-12-13", [1, 2, 3, 4, 5], new Set())).toEqual([]);
+    expect(leaveDays("2026-12-12", "2026-12-13", [6], new Set())).toEqual(["2026-12-12"]);
+    expect(hoursPerDay("half_am", 8)).toBe(4);
+    expect(hoursPerDay("hours", 8, 2.5)).toBe(2.5);
+    expect(hoursAndDays(36, 8)).toBe("36 h (4.5 days)");
+    expect(datesLabel("2026-12-07", "2026-12-09")).toBe("7 Dec – 9 Dec 2026");
+    expect(canCancelOwn({ status: "approved", start_date: "2026-12-07" }, "2026-12-01")).toBe(true);
+    expect(canCancelOwn({ status: "approved", start_date: "2026-12-07" }, "2026-12-07")).toBe(false);
+  });
+});

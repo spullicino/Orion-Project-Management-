@@ -27,6 +27,8 @@ export const AUDIT_ENTITIES: { value: string; label: string }[] = [
   { value: "banner", label: "Banner messages" },
   { value: "ticket", label: "Aftersales tickets" },
   { value: "attendance", label: "Time & Attendance corrections" },
+  { value: "leave", label: "Leave (approvals and balances)" },
+  { value: "employee", label: "Employee details" },
 ];
 
 const FIELD: Record<string, string> = {
@@ -162,6 +164,15 @@ export function describeAudit(e: Pick<AuditEntry, "action" | "entity" | "title" 
       const kind = Array.isArray(c.kind) ? ` (${c.kind[0]} → ${c.kind[1]})` : "";
       return `corrected a punch: ${e.title}${time}${kind}${why}`;
     }
+    case "leave": {
+      const why = c.reason ? ` — “${value("reason", c.reason)}”` : c.note ? ` — “${value("note", c.note)}”` : "";
+      if (e.action === "approved") return `approved leave: ${e.title}${typeof c.days === "number" && c.days_approved !== c.days ? ` (${c.days_approved} of ${c.days} days)` : ""}${why}`;
+      if (e.action === "rejected") return `didn't approve leave: ${e.title}${why}`;
+      if (e.action === "cancelled") return `cancelled leave: ${e.title}`;
+      return `changed ${e.title}${why}`;
+    }
+    case "employee":
+      return `changed ${e.title}: ${Object.keys(c).map((k) => k.replace(/_/g, " ")).join(", ")}`;
     case "user":
       return `changed ${e.title}'s details: ${changed}`;
     default:

@@ -79,3 +79,38 @@ export const otSettingsSchema = z.object({
 });
 
 export const projectBudgetSchema = z.object({ project_id: z.string().uuid(), budget_hours: z.number().min(0).max(10_000_000).nullable() });
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the dates");
+export const leaveRequestSchema = z
+  .object({
+    user_id: z.string().uuid().nullable().default(null),
+    type_id: z.string().uuid("Choose the type of leave"),
+    from: isoDate,
+    to: isoDate,
+    unit: z.enum(["day", "half_am", "half_pm", "hours"]),
+    hours: z.number().gt(0).max(24).nullable().default(null),
+    note: z.string().trim().max(1000).nullable().default(null),
+  })
+  .refine((v) => v.to >= v.from, { message: "The end date is before the start date", path: ["to"] })
+  .refine((v) => v.unit === "day" || v.from === v.to, { message: "A half day or hours is for one date", path: ["to"] })
+  .refine((v) => v.unit !== "hours" || v.hours, { message: "Enter the hours", path: ["hours"] });
+
+export const leaveDecisionSchema = z.object({
+  request_id: z.string().uuid(),
+  approve: z.array(isoDate).max(400),
+  note: z.string().trim().max(1000).nullable().default(null),
+});
+
+export const leaveAdjustmentSchema = z.object({
+  user_id: z.string().uuid(),
+  year: z.number().int().min(2000).max(2100),
+  hours: z.number().min(-1000).max(1000).refine((n) => n !== 0, "Enter the hours to add or take off"),
+  reason: z.string().trim().min(3, "Write the reason").max(300),
+});
+
+export const certificateSchema = z.object({
+  request_id: z.string().uuid(),
+  file_name: z.string().trim().min(1).max(255),
+  mime_type: z.enum(["application/pdf", "image/jpeg", "image/png", "image/heic", "image/webp"], { message: "Use a PDF or a photo" }),
+  size: z.number().int().positive().max(10 * 1024 * 1024, "Max 10 MB"),
+});

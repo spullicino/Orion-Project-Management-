@@ -866,6 +866,35 @@ export const HELP_TOPICS: HelpTopic[] = [
         tip: "Hours count from each punch-in to the next punch-out, so breaks taken by punching out and in again aren't counted.",
       },
       {
+        title: "Apply for leave",
+        steps: [
+          "Open **Time & Attendance → Leave** and tap **Apply for leave**.",
+          "Choose the **type** (Annual, Sick, Unpaid…), then **full days**, a **half day** (morning or afternoon) or **some hours**, and the dates.",
+          "The app shows how many working days and hours it is — weekends and Malta public holidays are skipped — and, for annual leave, how much you'll have left.",
+          "Tap **Send for approval**. A manager approves it and you get a notification.",
+          "For sick leave and other types that need one, tap **Add certificate** on the request (a PDF or a photo).",
+        ],
+        tip: "Changed your mind? **Cancel leave** on the request — any time while it's waiting, or before it starts once approved. After that, ask your manager.",
+      },
+      {
+        title: "Approve leave (managers and administrators)",
+        steps: [
+          "You get a notification when someone asks for leave. Open **Time & Attendance → Leave**: requests are under **Waiting for approval**.",
+          "All the days are ticked. Untick any you can't give, add a comment if you like, and tap **Approve** — or **Don't approve**.",
+          "The person is told straight away. Managers can also apply for leave for someone (choose the person in **For**).",
+          "**Leave calendar** shows who's off each day (solid = approved, striped = waiting) and the public holidays.",
+        ],
+        tip: "HR (view only) sees everyone's leave and balances but doesn't approve.",
+      },
+      {
+        title: "Leave balances (administrators and HR)",
+        steps: [
+          "Each person's annual leave is their allowance (in **Employees**, 192 hours by default) minus approved annual leave in the year.",
+          "Starting to use the app part-way through the year? Open the person in **Employees** and, under **Adjust the balance**, **take off** the hours already taken this year, with a reason.",
+          "You can also **add** hours, e.g. leave carried over from last year. Every change is in the audit log.",
+        ],
+      },
+      {
         title: "Employee details (administrators and HR)",
         steps: [
           "Open **Time & Attendance → Employees** and tap a person (or, for administrators, the card icon next to them in **Admin → Users**).",

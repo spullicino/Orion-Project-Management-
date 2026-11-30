@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-30-leave",
+    date: "2026-11-30",
+    title: "Leave: apply, approve and see who's off",
+    body: "In Time & Attendance → Leave, apply for annual, sick or other leave — full days, half days or hours, with weekends and Malta public holidays skipped and your balance shown. Managers approve all or some of the days, and the Leave calendar shows who's off.",
+    help: "/help#attendance",
+  },
+  {
     id: "2026-11-30-attendance-employees",
     date: "2026-11-30",
     title: "Time & Attendance: employee details and settings",

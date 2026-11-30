@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { UnreadProvider } from "@/components/chat/unread-provider";
 import { AttendanceSettings } from "@/components/attendance/attendance-settings";
+import { LeaveCalendar } from "@/components/attendance/leave-calendar";
+import { LeaveView } from "@/components/attendance/leave-view";
 import { DayRows } from "@/components/attendance/day-rows";
 import { EmployeeForm } from "@/components/attendance/employee-form";
 import { LocationsView } from "@/components/attendance/locations-view";
@@ -85,6 +87,46 @@ export default async function AttendancePreview({ searchParams }: { searchParams
               </CardContent>
             </Card>
           )}
+          {(view === "leave" || view === "calendar") && (() => {
+            const types = [
+              { id: "t1", name: "Annual leave", paid: true, deducts_annual: true, needs_certificate: false, color: "#2d57a3", position: 1, active: true },
+              { id: "t2", name: "Sick leave", paid: true, deducts_annual: false, needs_certificate: true, color: "#dc2626", position: 2, active: true },
+            ];
+            const req = (id: string, user: string, type: string, from: string, to: string, status: "pending" | "approved" | "partly_approved", days: string[], note: string | null = null) => ({
+              id, user_id: user, type_id: type, start_date: from, end_date: to, unit: "day" as const, note, status, requested_by: user, decided_by: null, decided_at: null,
+              decision_note: null, certificate_path: null, certificate_name: null, created_at: from,
+              days: days.map((d) => ({ day: d, hours: 8, status: (status === "pending" ? "pending" : "approved") as "pending" | "approved" })),
+            });
+            const names = { a: "Joseph Borg", b: "Maria Camilleri", me: "Sarah Pullicino" };
+            if (view === "calendar")
+              return (
+                <LeaveCalendar
+                  month="2026-12" today="2026-12-01" names={names} person="" people={[{ id: "a", name: names.a }, { id: "b", name: names.b }]}
+                  holidays={[{ day: "2026-12-08", name: "Immaculate Conception" }, { day: "2026-12-13", name: "Republic Day" }, { day: "2026-12-25", name: "Christmas Day" }]}
+                  entries={[
+                    ...["2026-12-07", "2026-12-09"].map((d) => ({ user_id: "a", day: d, hours: 8, status: "approved" as const, type: "Annual leave", color: "#2d57a3" })),
+                    ...["2026-12-09", "2026-12-10", "2026-12-11"].map((d) => ({ user_id: "b", day: d, hours: 8, status: "pending" as const, type: "Annual leave", color: "#2d57a3" })),
+                    { user_id: "me", day: "2026-12-14", hours: 8, status: "approved" as const, type: "Sick leave", color: "#dc2626" },
+                  ]}
+                />
+              );
+            return (
+              <LeaveView
+                me={{ id: "me", name: names.me, daily_hours: 8, work_days: [1, 2, 3, 4, 5] }}
+                isManager today="2026-12-01"
+                balance={{ year: 2026, allowance: 192, adjustments: -96, taken: 40, booked: 16, pending: 8, remaining: 40, daily_hours: 8 }}
+                balances={{}}
+                mine={[req("r3", "me", "t1", "2026-12-21", "2026-12-24", "approved", ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"])]}
+                pending={[req("r1", "b", "t1", "2026-12-09", "2026-12-11", "pending", ["2026-12-09", "2026-12-10", "2026-12-11"], "Family wedding in Gozo")]}
+                others={[req("r2", "a", "t2", "2026-11-23", "2026-11-23", "approved", ["2026-11-23"])]}
+                types={types}
+                holidays={[{ day: "2026-12-08", name: "Immaculate Conception" }]}
+                people={[{ id: "me", name: names.me, daily_hours: 8, work_days: [1, 2, 3, 4, 5] }]}
+                names={names}
+                reviewId={null}
+              />
+            );
+          })()}
           {view === "settings" && (
             <AttendanceSettings
               settings={{ ot_after_daily_hours: 8, ot_saturday: true, ot_sunday: true, ot_public_holidays: true }}

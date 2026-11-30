@@ -31,6 +31,8 @@ const TYPES: { key: string; label: string }[] = [
   { key: "ticket.new", label: "Aftersales: a new ticket nobody has yet (Aftersales managers)" },
   { key: "ticket.sla", label: "Aftersales: a reply or fix is due soon, or overdue" },
   { key: "attendance.punch_out", label: "Time & Attendance: still punched in after 12 hours" },
+  { key: "leave.request", label: "Leave: someone asked for leave (approvers)" },
+  { key: "leave.decision", label: "Leave: my leave was approved, not approved or cancelled" },
 ];
 
 export function NotificationSettings({ initial, pushAvailable }: { initial: NotificationPrefs; pushAvailable: boolean }) {

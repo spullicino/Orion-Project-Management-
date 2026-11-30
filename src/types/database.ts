@@ -489,6 +489,19 @@ export type Database = {
         { id: boolean; ot_after_daily_hours: number; ot_saturday: boolean; ot_sunday: boolean; ot_public_holidays: boolean; updated_by: string | null; updated_at: string },
         { id?: boolean; ot_after_daily_hours?: number; ot_saturday?: boolean; ot_sunday?: boolean; ot_public_holidays?: boolean; updated_by?: string | null }
       >;
+      ta_leave_requests: Table<
+        {
+          id: string; user_id: string; type_id: string; start_date: string; end_date: string; unit: "day" | "half_am" | "half_pm" | "hours"; note: string | null;
+          status: "pending" | "approved" | "partly_approved" | "rejected" | "cancelled"; requested_by: string | null; decided_by: string | null; decided_at: string | null;
+          decision_note: string | null; certificate_path: string | null; certificate_name: string | null; created_at: string;
+        },
+        never
+      >;
+      ta_leave_days: Table<{ request_id: string; user_id: string; day: string; hours: number; status: "pending" | "approved" | "rejected" | "cancelled" }, never>;
+      ta_leave_adjustments: Table<
+        { id: string; user_id: string; year: number; hours: number; reason: string; created_by: string | null; created_at: string },
+        { user_id: string; year: number; hours: number; reason: string; created_by: string }
+      >;
       as_files: Table<
         { id: string; ticket_id: string; message_id: string | null; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string | null; created_at: string },
         { id: string; ticket_id: string; message_id?: string | null; storage_path: string; file_name: string; mime_type?: string | null; size_bytes?: number | null; uploaded_by?: string | null }
@@ -655,6 +668,12 @@ export type Database = {
       ta_last_punches: { Args: Record<string, never>; Returns: Database["public"]["Tables"]["ta_punches"]["Row"][] };
       queue_attendance_reminders: { Args: Record<string, never>; Returns: number };
       my_id_card_no: { Args: Record<string, never>; Returns: string | null };
+      ta_request_leave: { Args: { p_user: string; p_type: string; p_from: string; p_to: string; p_unit: string; p_hours: number | null; p_note: string | null }; Returns: string };
+      ta_decide_leave: { Args: { p_request: string; p_approve: string[]; p_note: string | null }; Returns: string };
+      ta_cancel_leave: { Args: { p_request: string }; Returns: undefined };
+      ta_attach_certificate: { Args: { p_request: string; p_path: string; p_name: string }; Returns: undefined };
+      ta_leave_balance: { Args: { p_user: string; p_year: number }; Returns: unknown };
+      ta_on_leave: { Args: { p_day?: string | null }; Returns: { user_id: string; type_name: string; color: string; hours: number }[] };
       open_direct_chat: { Args: { p_user: string }; Returns: string };
       move_daily_update_to_project: { Args: { p_update: string; p_project: string }; Returns: undefined };
       daily_comment_people: { Args: { p_update: string }; Returns: { user_id: string; first_name: string; last_name: string; email: string }[] };

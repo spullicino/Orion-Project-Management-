@@ -7,11 +7,14 @@ import { DatabaseUpdateNotice } from "@/components/database-update-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { UserAvatar } from "@/components/ui/avatar";
 import { Card, CardContent } from "@/components/ui/card";
-import { EMPLOYEE_DEFAULTS, loadEmployeePrivate, loadEmployees, loadTaPeople } from "@/lib/data/attendance";
+import { EMPLOYEE_DEFAULTS, loadEmployeePrivate, loadEmployees, loadLeaveAdjustments, loadLeaveBalance, loadTaPeople } from "@/lib/data/attendance";
+import { LeaveAdjustCard } from "@/components/attendance/leave-adjust-card";
+import { maltaDate } from "@/lib/attendance";
 import { requireModule } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Employee details" };
+const nowMs = () => Date.now();
 
 export default async function EmployeePage({ params }: { params: Promise<{ userId: string }> }) {
   const { userId } = await params;
@@ -34,6 +37,10 @@ export default async function EmployeePage({ params }: { params: Promise<{ userI
   }
   if (!person) notFound();
   const e = employees.find((x) => x.user_id === userId);
+  const [balance, adjustments] = await Promise.all([
+    loadLeaveBalance(supabase, userId, Number(maltaDate(nowMs()).slice(0, 4))),
+    loadLeaveAdjustments(supabase, userId),
+  ]);
   const pr = priv.find((x) => x.user_id === userId) ?? null;
   return (
     <>
@@ -53,7 +60,8 @@ export default async function EmployeePage({ params }: { params: Promise<{ userI
           {person.name} doesn&apos;t have Time &amp; Attendance yet, so they can&apos;t punch in or see these details. Give access in <b>Admin → Modules</b>.
         </p>
       )}
-      <Card className="max-w-3xl">
+      <div className="grid max-w-3xl gap-5">
+      <Card>
         <CardContent className="p-5">
           <EmployeeForm
             key={JSON.stringify([e, pr])}
@@ -65,6 +73,8 @@ export default async function EmployeePage({ params }: { params: Promise<{ userI
           />
         </CardContent>
       </Card>
+      {balance && <LeaveAdjustCard key={JSON.stringify(balance)} userId={userId} balance={balance} adjustments={adjustments} canAdjust={isHr} />}
+      </div>
     </>
   );
 }

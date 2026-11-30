@@ -2760,3 +2760,102 @@ describe("Time & Attendance: employee details, leave types and overtime rules", 
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Time & Attendance: leave", () => {
+  type Row = Record<string, unknown>;
+  const grant = (u: string, level: string) =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', 'attendance', '${level}', '${USERS.admin}');`;
+  const setup = `${grant(USERS.tech1, "agent")} ${grant(USERS.tech2, "agent")} ${grant(USERS.manager, "manager")} ${grant(USERS.basic, "viewer")}`;
+  const annual = "(select id from public.ta_leave_types where name = 'Annual leave')";
+  const sick = "(select id from public.ta_leave_types where name = 'Sick leave')";
+  // Mon 7 – Wed 9 Dec 2026: Tue 8 Dec is a public holiday → 2 days.
+  const ask = (who: string, from = "2026-12-07", to = "2026-12-09", unit = "day", hours = "null", type = annual) =>
+    `select public.ta_request_leave('${who}', ${type}, '${from}', '${to}', '${unit}', ${hours}, 'Family trip') as id`;
+  const days = async (db: { query: <T>(s: string) => Promise<T[]> }, id: unknown) =>
+    (await db.query<Row>(`select day::text as day, hours, status from public.ta_leave_days where request_id = '${id}' order by day`)).map((r) => `${r.day} ${Number(r.hours)} ${r.status}`);
+
+  it("weekends and Malta public holidays are skipped; the approvers are told", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      const [{ id }] = await db.query<Row>(ask(USERS.tech1));
+      expect(await days(db, id)).toEqual(["2026-12-07 8 pending", "2026-12-09 8 pending"]);
+      expect(await db.fails(ask(USERS.tech1, "2026-12-09", "2026-12-09"))).toMatch(/already leave on 9 Dec/);
+      expect(await db.fails(ask(USERS.tech1, "2026-12-12", "2026-12-13"))).toMatch(/no working days/);
+      expect(await db.fails(ask(USERS.tech2))).toMatch(/Only managers/);
+      const [{ id: half }] = await db.query<Row>(ask(USERS.tech1, "2026-12-10", "2026-12-10", "half_pm"));
+      expect(await days(db, half)).toEqual(["2026-12-10 4 pending"]);
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.manager}","role":"authenticated"}', true)`);
+      expect(await count(db, "select 1 from public.notifications where type = 'leave.request'")).toBe(2);
+    });
+  });
+
+  it("managers approve some days; the employee is told; balance goes down only for annual leave", async () => {
+    await withSetup(setup, USERS.manager, async (db) => {
+      const [{ id }] = await db.query<Row>(ask(USERS.tech1)); // on behalf of tech1
+      expect(await db.query<Row>(`select public.ta_decide_leave('${id}', array['2026-12-07']::date[], 'Only Monday please') as s`)).toEqual([{ s: "partly_approved" }]);
+      expect(await days(db, id)).toEqual(["2026-12-07 8 approved", "2026-12-09 8 rejected"]);
+      expect(await db.fails(`select public.ta_decide_leave('${id}', '{}', null)`)).toMatch(/already been dealt with/);
+      const [{ id: s }] = await db.query<Row>(ask(USERS.tech1, "2026-12-14", "2026-12-14", "day", "null", sick));
+      await db.query(`select public.ta_decide_leave('${s}', array['2026-12-14']::date[], null)`);
+      const b = (await db.query<Row>(`select public.ta_leave_balance('${USERS.tech1}', 2026) as b`))[0].b as Row;
+      expect(b).toMatchObject({ allowance: 192, adjustments: 0, remaining: 184 });
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.tech1}","role":"authenticated"}', true)`);
+      expect((await db.query<Row>("select title from public.notifications where type = 'leave.decision' order by created_at"))[0].title).toMatch(/approved for 1 of 2 days/);
+    });
+    await withSetup(setup, USERS.tech1, async (db) => {
+      const [{ id }] = await db.query<Row>(ask(USERS.tech1));
+      expect(await db.fails(`select public.ta_decide_leave('${id}', array['2026-12-07']::date[], null)`)).toMatch(/Only Time & Attendance managers/);
+    });
+    await withSetup(setup, USERS.basic, async (db) => {
+      // HR (view only) sees requests and balances but doesn't approve.
+      expect(await db.fails(`select public.ta_decide_leave(gen_random_uuid(), '{}', null)`)).toMatch(/Only Time & Attendance managers/);
+    });
+  });
+
+  it("each person sees only their own leave; managers and HR see everyone's; nobody writes directly", async () => {
+    await withSetup(`${setup}`, USERS.tech1, async (db) => {
+      await db.query(ask(USERS.tech1));
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.tech2}","role":"authenticated"}', true)`);
+      expect(await count(db, "select 1 from public.ta_leave_requests")).toBe(0);
+      expect((await db.query<Row>(`select public.ta_leave_balance('${USERS.tech1}', 2026) as b`))[0].b).toBeNull();
+      expect(await db.fails(`insert into public.ta_leave_requests (user_id, type_id, start_date, end_date) values ('${USERS.tech2}', ${annual}, '2026-12-07', '2026-12-07')`)).toMatch(/permission denied/);
+      for (const u of [USERS.basic, USERS.manager]) {
+        await db.query(`select set_config('request.jwt.claims', '{"sub":"${u}","role":"authenticated"}', true)`);
+        expect(await count(db, "select 1 from public.ta_leave_requests")).toBe(1);
+        expect(await count(db, "select 1 from public.ta_leave_days")).toBe(2);
+      }
+    });
+  });
+
+  it("the employee cancels while pending or before it starts; balance adjustments by HR, with a reason, in the audit log", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      const [{ id }] = await db.query<Row>(ask(USERS.tech1));
+      await db.query(`select public.ta_cancel_leave('${id}')`);
+      expect(await days(db, id)).toEqual(["2026-12-07 8 cancelled", "2026-12-09 8 cancelled"]);
+      // A past one that was approved can't be cancelled by the employee.
+      const [{ id: past }] = await db.query<Row>(ask(USERS.tech1, "2026-11-02", "2026-11-02"));
+      await db.query("reset role");
+      await db.query(`update public.ta_leave_requests set status = 'approved' where id = '${past}'; update public.ta_leave_days set status = 'approved' where request_id = '${past}'`);
+      await db.query("set local role authenticated");
+      expect(await db.fails(`select public.ta_cancel_leave('${past}')`)).toMatch(/already started/);
+      expect(await db.fails(`insert into public.ta_leave_adjustments (user_id, year, hours, reason, created_by) values ('${USERS.tech1}', 2026, 40, 'Opening', '${USERS.tech1}')`)).toMatch(/row-level security/);
+    });
+    await withSetup(setup, USERS.basic, async (db) => {
+      await db.query(`insert into public.ta_leave_adjustments (user_id, year, hours, reason, created_by) values ('${USERS.tech1}', 2026, -96, 'Already taken before the app', '${USERS.basic}')`);
+      expect(((await db.query<Row>(`select public.ta_leave_balance('${USERS.tech1}', 2026) as b`))[0].b as Row).remaining).toBe(96);
+      await db.query("reset role");
+      expect((await db.query<Row>("select changes from public.audit_log where entity = 'leave' order by id desc limit 1"))[0].changes).toEqual({ reason: "Already taken before the app" });
+    });
+  });
+
+  it("no daily update reminder on a day of approved leave", async () => {
+    const at = (local: string) => `'${local}'::timestamp at time zone 'Europe/Malta'`;
+    const leave = `
+      insert into public.ta_leave_requests (id, user_id, type_id, start_date, end_date, status) values ('b0000000-0000-4000-8000-000000000001', '${USERS.tech1}', ${annual}, '2030-01-09', '2030-01-09', 'approved');
+      insert into public.ta_leave_days (request_id, user_id, day, hours, status) values ('b0000000-0000-4000-8000-000000000001', '${USERS.tech1}', '2030-01-09', 8, 'approved');
+      select public.queue_daily_update_reminders(${at("2030-01-09 16:30")});`;
+    await withSetup(leave, USERS.tech1, async (db) => {
+      expect(await count(db, "select 1 from public.notifications where type = 'daily.reminder'")).toBe(0);
+    });
+  });
+});

@@ -9,7 +9,21 @@ import { hasRole } from "@/lib/auth/roles";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { getModuleLevel, type ModuleLevel } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
-import { addPunchSchema, editPunchSchema, employeeSchema, leaveTypeSchema, locationSchema, otSettingsSchema, projectBudgetSchema, punchSchema } from "@/lib/validation/attendance";
+import {
+  addPunchSchema,
+  certificateSchema,
+  editPunchSchema,
+  employeeSchema,
+  leaveAdjustmentSchema,
+  leaveDecisionSchema,
+  leaveRequestSchema,
+  leaveTypeSchema,
+  locationSchema,
+  otSettingsSchema,
+  projectBudgetSchema,
+  punchSchema,
+} from "@/lib/validation/attendance";
+import { queuePush } from "@/lib/notify/queue";
 
 const fail = (error: string): Result<never> => ({ ok: false, error });
 const first = (e: z.ZodError) => e.issues[0]?.message ?? "Check the details";
@@ -269,4 +283,112 @@ export async function saveProjectBudget(raw: unknown): Promise<Result> {
   if (!data?.length) return fail("Only this project's managers can change it.");
   revalidatePath(`/projects/${parsed.data.project_id}/settings`);
   return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Stage 2: leave
+// ---------------------------------------------------------------------------
+const need0045 = (m: string) => (/does not exist|schema cache|ta_request_leave|ta_leave/.test(m) && /function|relation|schema cache/.test(m) ? "Run database update 0045 first." : friendly(m));
+const refreshLeave = () => {
+  revalidatePath("/attendance", "layout");
+  revalidatePath("/home");
+};
+
+/** Apply for leave (for yourself; managers can apply for someone). */
+export async function requestLeave(raw: unknown): Promise<Result<{ id: string }>> {
+  const me = await member();
+  if (!me) return fail("You don't have Time & Attendance.");
+  const parsed = leaveRequestSchema.safeParse(raw);
+  if (!parsed.success) return fail(first(parsed.error));
+  const v = parsed.data;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("ta_request_leave", {
+    p_user: v.user_id ?? me.id,
+    p_type: v.type_id,
+    p_from: v.from,
+    p_to: v.to,
+    p_unit: v.unit,
+    p_hours: v.unit === "hours" ? v.hours : null,
+    p_note: v.note,
+  });
+  if (error) return fail(need0045(error.message));
+  await queuePush();
+  refreshLeave();
+  return { ok: true, data: { id: data as string } };
+}
+
+/** Managers: approve some or all days (the rest are not approved). */
+export async function decideLeave(raw: unknown): Promise<Result<{ status: string }>> {
+  const me = await member("manager");
+  if (!me) return fail("Only Time & Attendance managers and administrators approve leave.");
+  const parsed = leaveDecisionSchema.safeParse(raw);
+  if (!parsed.success) return fail(first(parsed.error));
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("ta_decide_leave", { p_request: parsed.data.request_id, p_approve: parsed.data.approve, p_note: parsed.data.note });
+  if (error) return fail(need0045(error.message));
+  await queuePush();
+  refreshLeave();
+  return { ok: true, data: { status: data as string } };
+}
+
+export async function cancelLeave(requestId: string): Promise<Result> {
+  const me = await member();
+  if (!me) return fail("You don't have Time & Attendance.");
+  if (!z.string().uuid().safeParse(requestId).success) return fail("Invalid request");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("ta_cancel_leave", { p_request: requestId });
+  if (error) return fail(need0045(error.message));
+  await queuePush();
+  refreshLeave();
+  return { ok: true };
+}
+
+/** Administrators and HR: add or take off hours (e.g. leave already taken before using the app). */
+export async function adjustLeave(raw: unknown): Promise<Result> {
+  const me = await hr();
+  if (!me) return fail("Only administrators and HR can change leave balances.");
+  const parsed = leaveAdjustmentSchema.safeParse(raw);
+  if (!parsed.success) return fail(first(parsed.error));
+  const supabase = await createClient();
+  const { error } = await supabase.from("ta_leave_adjustments").insert({ ...parsed.data, created_by: me.id });
+  if (error) return fail(need0045(error.message));
+  refreshLeave();
+  return { ok: true };
+}
+
+/** Where to upload a certificate for a request (the browser uploads it straight to storage). */
+export async function certificateUpload(raw: unknown): Promise<Result<{ path: string; token: string }>> {
+  const me = await member();
+  if (!me) return fail("You don't have Time & Attendance.");
+  const parsed = certificateSchema.safeParse(raw);
+  if (!parsed.success) return fail(first(parsed.error));
+  const supabase = await createClient();
+  const { data: req } = await supabase.from("ta_leave_requests").select("id, user_id").eq("id", parsed.data.request_id).maybeSingle();
+  if (!req) return fail("Request not found");
+  const ext = parsed.data.file_name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "pdf";
+  const path = `${req.user_id}/${req.id}/certificate-${Date.now()}.${ext}`;
+  const { data, error } = await supabase.storage.from("leave-files").createSignedUploadUrl(path);
+  if (error || !data) return fail("Couldn't prepare the upload. " + (error?.message ?? ""));
+  return { ok: true, data: { path, token: data.token } };
+}
+
+export async function attachCertificate(requestId: string, path: string, fileName: string): Promise<Result> {
+  const me = await member();
+  if (!me) return fail("You don't have Time & Attendance.");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("ta_attach_certificate", { p_request: requestId, p_path: path, p_name: fileName.slice(0, 255) });
+  if (error) return fail(need0045(error.message));
+  refreshLeave();
+  return { ok: true };
+}
+
+export async function certificateLink(requestId: string): Promise<Result<{ url: string }>> {
+  const me = await member();
+  if (!me) return fail("You don't have Time & Attendance.");
+  const supabase = await createClient();
+  const { data: req } = await supabase.from("ta_leave_requests").select("certificate_path").eq("id", requestId).maybeSingle();
+  if (!req?.certificate_path) return fail("No certificate");
+  const { data, error } = await supabase.storage.from("leave-files").createSignedUrl(req.certificate_path, 300);
+  if (error || !data) return fail("Couldn't open the file");
+  return { ok: true, data: { url: data.signedUrl } };
 }

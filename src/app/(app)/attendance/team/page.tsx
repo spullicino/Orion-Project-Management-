@@ -5,7 +5,7 @@ import { UserAvatar } from "@/components/ui/avatar";
 import { Card, CardContent } from "@/components/ui/card";
 import { hm, maltaDate, maltaTime, mapLink, OPEN_SHIFT_LIMIT_H, placeLabel, projectPlaceLabel, type Punch } from "@/lib/attendance";
 import { listProjects } from "@/lib/data/projects";
-import { loadLastPunches, loadTaPeople, type TaPerson } from "@/lib/data/attendance";
+import { loadLastPunches, loadOnLeave, loadTaPeople, type TaPerson } from "@/lib/data/attendance";
 import { requireModule } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
@@ -23,7 +23,8 @@ export default async function WhosInPage() {
   } catch {
     return <DatabaseUpdateNotice isAdmin={profile.role === "admin"} />;
   }
-  const projects = await listProjects().catch(() => []);
+  const [projects, onLeave] = await Promise.all([listProjects().catch(() => []), loadOnLeave(supabase)]);
+  const leaveOf = new Map(onLeave.map((l) => [l.user_id, l]));
   const projectName = new Map(projects.map((p) => [p.id, p.name]));
   const now = nowMs();
   const today = maltaDate(now);
@@ -32,7 +33,8 @@ export default async function WhosInPage() {
   const inNow = people.filter((p) => isIn(byUser.get(p.id))).sort((a, b) => byUser.get(a.id)!.at.localeCompare(byUser.get(b.id)!.at));
   const forgot = people.filter((p) => byUser.get(p.id)?.kind === "in" && !isIn(byUser.get(p.id)));
   const outToday = people.filter((p) => byUser.get(p.id)?.kind === "out" && maltaDate(byUser.get(p.id)!.at) === today);
-  const notToday = people.filter((p) => !inNow.includes(p) && !forgot.includes(p) && !outToday.includes(p));
+  const away = people.filter((p) => leaveOf.has(p.id) && !inNow.includes(p));
+  const notToday = people.filter((p) => !inNow.includes(p) && !forgot.includes(p) && !outToday.includes(p) && !leaveOf.has(p.id));
 
   const Person = ({ p, children }: { p: TaPerson; children?: React.ReactNode }) => (
     <li className="flex items-center gap-3 p-3">
@@ -106,6 +108,27 @@ export default async function WhosInPage() {
                         </span>
                       </Person>
                     ))}
+                  </ul>
+                </CardContent>
+              </Card>
+            </section>
+          )}
+          {away.length > 0 && (
+            <section>
+              <h2 className="mb-2 text-base font-semibold">On leave today ({away.length})</h2>
+              <Card>
+                <CardContent className="p-0">
+                  <ul className="divide-y">
+                    {away.map((p) => {
+                      const l = leaveOf.get(p.id)!;
+                      return (
+                        <Person key={p.id} p={p}>
+                          <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                            <span className="size-2.5 rounded-full" style={{ background: l.color }} aria-hidden /> {l.type_name} · {l.hours} h
+                          </span>
+                        </Person>
+                      );
+                    })}
                   </ul>
                 </CardContent>
               </Card>

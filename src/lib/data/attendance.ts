@@ -1,4 +1,5 @@
 import "server-only";
+import type { LeaveBalance, LeaveRequest } from "@/lib/leave";
 import { addDaysISO, maltaLocalToISO, type Punch } from "@/lib/attendance";
 import { resolveAvatarUrls } from "@/lib/storage";
 import type { createClient } from "@/lib/supabase/server";
@@ -109,4 +110,55 @@ export async function loadTaSettings(supabase: Db): Promise<TaSettings> {
   return data
     ? { ...data, ot_after_daily_hours: Number(data.ot_after_daily_hours) }
     : { ot_after_daily_hours: 8, ot_saturday: true, ot_sunday: true, ot_public_holidays: true };
+}
+
+// ---------------------------------------------------------------------------
+// Leave (stage 2)
+// ---------------------------------------------------------------------------
+
+/** Leave requests (RLS: my own, or everyone's for managers/HR), newest first, with their days. */
+export async function loadLeaveRequests(supabase: Db, opts: { user?: string | null; from?: string; to?: string; limit?: number } = {}): Promise<LeaveRequest[]> {
+  let q = supabase
+    .from("ta_leave_requests")
+    .select("id, user_id, type_id, start_date, end_date, unit, note, status, requested_by, decided_by, decided_at, decision_note, certificate_path, certificate_name, created_at")
+    .order("start_date", { ascending: false })
+    .limit(opts.limit ?? 300);
+  if (opts.user) q = q.eq("user_id", opts.user);
+  if (opts.from) q = q.gte("end_date", opts.from);
+  if (opts.to) q = q.lte("start_date", opts.to);
+  const { data, error } = await q;
+  if (error) throw error;
+  const reqs = data ?? [];
+  if (!reqs.length) return [];
+  const { data: days } = await supabase.from("ta_leave_days").select("request_id, day, hours, status").in("request_id", reqs.map((r) => r.id)).order("day");
+  const byReq = new Map<string, LeaveRequest["days"]>();
+  for (const d of days ?? []) byReq.set(d.request_id, [...(byReq.get(d.request_id) ?? []), { day: d.day, hours: Number(d.hours), status: d.status }]);
+  return reqs.map((r) => ({ ...r, days: byReq.get(r.id) ?? [] }));
+}
+
+export async function loadLeaveBalance(supabase: Db, user: string, year: number): Promise<LeaveBalance | null> {
+  const { data, error } = await supabase.rpc("ta_leave_balance", { p_user: user, p_year: year });
+  if (error || !data) return null;
+  const b = data as Record<string, unknown>;
+  return {
+    year: Number(b.year), allowance: Number(b.allowance), adjustments: Number(b.adjustments), taken: Number(b.taken), booked: Number(b.booked),
+    pending: Number(b.pending), remaining: Number(b.remaining), daily_hours: Number(b.daily_hours),
+  };
+}
+
+/** Malta public holidays between two dates. */
+export async function loadHolidays(supabase: Db, from: string, to: string): Promise<{ day: string; name: string }[]> {
+  const { data } = await supabase.from("as_holidays").select("day, name").gte("day", from).lte("day", to).order("day");
+  return data ?? [];
+}
+
+export async function loadOnLeave(supabase: Db, day?: string): Promise<{ user_id: string; type_name: string; color: string; hours: number }[]> {
+  const { data, error } = await supabase.rpc("ta_on_leave", { p_day: day ?? null });
+  if (error) return [];
+  return (data ?? []).map((r) => ({ ...r, hours: Number(r.hours) }));
+}
+
+export async function loadLeaveAdjustments(supabase: Db, user: string): Promise<{ id: string; year: number; hours: number; reason: string; created_at: string }[]> {
+  const { data } = await supabase.from("ta_leave_adjustments").select("id, year, hours, reason, created_at").eq("user_id", user).order("created_at", { ascending: false }).limit(50);
+  return (data ?? []).map((a) => ({ ...a, hours: Number(a.hours) }));
 }
