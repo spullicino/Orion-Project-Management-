@@ -914,6 +914,18 @@ export const HELP_TOPICS: HelpTopic[] = [
         ],
       },
       {
+        title: "Overview, overtime, costs and monthly reports",
+        steps: [
+          "**Overview** (managers and HR): who's in, on leave, leave and corrections waiting, yesterday's days to approve, forgotten punch-outs — and this month's hours per project against its budget.",
+          "**Reports**: choose the month. **Projects** (normal and overtime hours, cost, budget used to date), **Employees** (days, hours, overtime, leave by type, absences, missing punches) and **Missing punches** (past working days with no complete punches, no approved day and no leave).",
+          "Tap **Excel** for a file with all of it plus every day, or **Print / Save as PDF**.",
+          "Hours come from approved days (Daily hours); days not approved yet use the punches.",
+          "**Overtime** follows Settings: over 8 hours on a working day, and all hours on Saturdays, Sundays and public holidays, unless changed.",
+          "**Cost** = hours × the person's hourly cost, and overtime × their overtime rate. Only administrators and HR see costs.",
+        ],
+        tip: "Budget used compares a project's **approved** hours to date with its **Budget hours** (project Settings).",
+      },
+      {
         title: "Employee details (administrators and HR)",
         steps: [
           "Open **Time & Attendance → Employees** and tap a person (or, for administrators, the card icon next to them in **Admin → Users**).",

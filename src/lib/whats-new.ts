@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-30-attendance-reports",
+    date: "2026-11-30",
+    title: "Time & Attendance: Overview and monthly reports",
+    body: "New Overview tab (who's in, what's waiting, this month's hours per project against budget) and Reports: hours and overtime per project and per person, leave, absences and missing punches — with costs for administrators and HR — as Excel or PDF.",
+    help: "/help#attendance",
+    minRole: "manager",
+  },
+  {
     id: "2026-11-30-daily-hours",
     date: "2026-11-30",
     title: "Daily hours per project, approved by managers",

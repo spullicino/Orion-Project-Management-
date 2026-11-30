@@ -158,3 +158,40 @@ describe("daily hours from punches", () => {
     expect(punchesComplete([p("a", "in", "2026-11-27T05:30:00Z")], "2026-11-27", now)).toBe(false);
   });
 });
+
+describe("overtime and costing", () => {
+  const rules = { ot_after_daily_hours: 8, ot_saturday: true, ot_sunday: true, ot_public_holidays: true };
+  it("normal hours fill up first; weekends and public holidays are all overtime", async () => {
+    const { splitOvertime } = await import("@/lib/costing");
+    expect(splitOvertime([300, 300], "2026-11-27", rules, new Set())).toEqual([{ normal: 300, ot: 0 }, { normal: 180, ot: 120 }]);
+    expect(splitOvertime([240], "2026-11-28", rules, new Set())).toEqual([{ normal: 0, ot: 240 }]); // Saturday
+    expect(splitOvertime([240], "2026-12-08", rules, new Set(["2026-12-08"]))).toEqual([{ normal: 0, ot: 240 }]);
+    expect(splitOvertime([240], "2026-11-28", { ...rules, ot_saturday: false }, new Set())).toEqual([{ normal: 240, ot: 0 }]);
+  });
+
+  it("costs projects from approved days and punches, and finds missing punch days", async () => {
+    const { computeCosting } = await import("@/lib/costing");
+    const out = computeCosting({
+      from: "2026-11-23", to: "2026-11-30", today: "2026-11-28", nowMs: Date.parse("2026-11-28T12:00:00Z"),
+      people: [{ id: "a", name: "Joseph" }],
+      schedules: { a: { daily_hours: 8, work_days: [1, 2, 3, 4, 5], ot_multiplier: 1.5 } },
+      rates: { a: 10 },
+      rules,
+      holidays: new Set(),
+      // Mon 23: approved, 10 h on P1. Tue 24: punched 07:00–16:00 (no project), not approved. Thu 26: on leave. Wed 25 & Fri 27: nothing.
+      days: [{ user_id: "a", day: "2026-11-23", status: "working", note: null, approved_by: "m", approved_at: "x", lines: [{ kind: "project", project_id: "P1", ticket_id: null, label: null, start: "07:00", end: "17:00", break_min: 0, minutes: 600 }] }],
+      punches: [p("a", "in", "2026-11-24T06:00:00Z"), p("a", "out", "2026-11-24T15:00:00Z")],
+      leave: [{ user_id: "a", day: "2026-11-26", hours: 8, type_id: "AL" }],
+      leaveTypes: { AL: { name: "Annual leave", paid: true } },
+      projects: { P1: { name: "Valletta", budget_hours: 500 } },
+      tickets: {},
+    });
+    const [e] = out.employees;
+    expect(e).toMatchObject({ daysWorked: 2, normalMin: 960, otMin: 180, leave: { "Annual leave": 8 }, missingDays: ["2026-11-25", "2026-11-27"], unapprovedDays: 1 });
+    expect(e.cost).toBeCloseTo(160 + 3 * 15, 5); // 16 h × €10 + 3 h OT × €15
+    expect(out.projects.map((r) => [r.name, r.normalMin, r.otMin, Math.round(r.cost!)])).toEqual([
+      ["Valletta", 480, 120, 110],
+      ["Other jobs (office, call-outs…)", 480, 60, 95],
+    ]);
+  });
+});

@@ -1,4 +1,5 @@
 import "server-only";
+import { computeCosting, type LeaveDay } from "@/lib/costing";
 import type { SavedDay } from "@/lib/day-plan";
 import type { LeaveBalance, LeaveRequest } from "@/lib/leave";
 import { addDaysISO, maltaLocalToISO, type Punch } from "@/lib/attendance";
@@ -202,4 +203,60 @@ export async function loadTicketChoices(supabase: Db): Promise<{ id: string; ref
   const { data, error } = await supabase.from("as_tickets").select("id, number, subject").order("number", { ascending: false }).limit(300);
   if (error) return [];
   return (data ?? []).map((t) => ({ id: t.id, ref: `OGT-${t.number}`, subject: t.subject }));
+}
+
+// ---------------------------------------------------------------------------
+// Costing and reports (stage 4)
+// ---------------------------------------------------------------------------
+
+/** Everything for a period's costing, computed. Costs only when the viewer is an administrator or HR. */
+export async function loadCosting(supabase: Db, from: string, to: string, opts: { today: string; nowMs: number; withCost: boolean }) {
+  const [people, employees, priv, settings, holidays, punches, days, types, tickets] = await Promise.all([
+    loadTaPeople(supabase),
+    loadEmployees(supabase),
+    opts.withCost ? loadEmployeePrivate(supabase) : Promise.resolve([] as TaEmployeePrivate[]),
+    loadTaSettings(supabase),
+    loadHolidays(supabase, from, to),
+    loadPunches(supabase, from, to),
+    loadDays(supabase, from, to),
+    loadLeaveTypes(supabase),
+    loadTicketChoices(supabase),
+  ]);
+  // Approved leave days in the period, with their type.
+  const { data: ld } = await supabase.from("ta_leave_days").select("request_id, user_id, day, hours").eq("status", "approved").gte("day", from).lte("day", to).limit(20000);
+  const reqIds = [...new Set((ld ?? []).map((d) => d.request_id))];
+  const { data: reqs } = reqIds.length ? await supabase.from("ta_leave_requests").select("id, type_id").in("id", reqIds) : { data: [] as { id: string; type_id: string }[] };
+  const typeOf = new Map((reqs ?? []).map((r) => [r.id, r.type_id]));
+  const leave: LeaveDay[] = (ld ?? []).map((d) => ({ user_id: d.user_id, day: d.day, hours: Number(d.hours), type_id: typeOf.get(d.request_id) ?? "" }));
+
+  // Projects (name and budget hours) that appear, and approved hours to date for the budget.
+  const { data: projectRows } = await supabase.from("projects").select("id, name, budget_hours").eq("is_template", false).limit(2000);
+  const projects = Object.fromEntries((projectRows ?? []).map((p) => [p.id, { name: p.name, budget_hours: p.budget_hours == null ? null : Number(p.budget_hours) }]));
+
+  const result = computeCosting({
+    from,
+    to,
+    today: opts.today,
+    nowMs: opts.nowMs,
+    people: people.map((p) => ({ id: p.id, name: p.name })),
+    schedules: Object.fromEntries(employees.map((e) => [e.user_id, { daily_hours: e.daily_hours, work_days: e.work_days, ot_multiplier: e.ot_multiplier }])),
+    rates: opts.withCost ? Object.fromEntries(priv.filter((x) => x.hourly_cost != null).map((x) => [x.user_id, Number(x.hourly_cost)])) : {},
+    rules: settings,
+    holidays: new Set(holidays.map((h) => h.day)),
+    punches,
+    days,
+    leave,
+    leaveTypes: Object.fromEntries(types.map((t) => [t.id, { name: t.name, paid: t.paid }])),
+    projects,
+    tickets: Object.fromEntries(tickets.map((t) => [t.id, `${t.ref} – ${t.subject}`])),
+  });
+
+  const ids = result.projects.filter((r) => r.kind === "project" && r.id).map((r) => r.id!);
+  const toDate: Record<string, number> = {};
+  if (ids.length) {
+    const { data: lines } = await supabase.from("ta_day_lines").select("project_id, minutes").in("project_id", ids).limit(100000);
+    for (const l of lines ?? []) if (l.project_id) toDate[l.project_id] = (toDate[l.project_id] ?? 0) + l.minutes;
+  }
+  const missingCostFor = opts.withCost ? people.filter((p) => !priv.some((x) => x.user_id === p.id && x.hourly_cost != null)).map((p) => p.name) : [];
+  return { ...result, people, holidays, toDate, leaveTypeNames: types.map((t) => t.name), missingCostFor };
 }

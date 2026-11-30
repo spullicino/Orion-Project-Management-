@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { UnreadProvider } from "@/components/chat/unread-provider";
 import { AttendanceSettings } from "@/components/attendance/attendance-settings";
+import { EmployeeTable, ProjectTable } from "@/components/attendance/report-tables";
+import { computeCosting } from "@/lib/costing";
 import { DayEditor } from "@/components/attendance/day-editor";
 import { DaysList } from "@/components/attendance/days-list";
 import { LeaveCalendar } from "@/components/attendance/leave-calendar";
@@ -151,6 +153,25 @@ export default async function AttendancePreview({ searchParams }: { searchParams
               tickets={[{ id: "t1", label: "OGT-1042 – CCTV camera offline" }]}
             />
           )}
+          {view === "report" && (() => {
+            const c = computeCosting({
+              from: "2026-11-23", to: "2026-11-27", today: "2026-11-30", nowMs: now,
+              people: [{ id: "a", name: "Joseph Borg" }, { id: "b", name: "Maria Camilleri" }],
+              schedules: {}, rates: { a: 14.5, b: 16 }, rules: { ot_after_daily_hours: 8, ot_saturday: true, ot_sunday: true, ot_public_holidays: true },
+              holidays: new Set(), punches: [], leave: [{ user_id: "b", day: "2026-11-26", hours: 8, type_id: "AL" }], leaveTypes: { AL: { name: "Annual leave", paid: true } },
+              projects: { p1: { name: "Valletta Office Fit-out", budget_hours: 500 }, p2: { name: "Mosta Solar", budget_hours: 120 } }, tickets: {},
+              days: ["2026-11-23", "2026-11-24", "2026-11-25"].flatMap((day) => [
+                { user_id: "a", day, status: "working" as const, note: null, approved_by: "m", approved_at: "x", lines: [{ kind: "project" as const, project_id: "p1", ticket_id: null, label: null, start: "07:00", end: "17:30", break_min: 30, minutes: 600 }] },
+                { user_id: "b", day, status: "working" as const, note: null, approved_by: "m", approved_at: "x", lines: [{ kind: "project" as const, project_id: "p2", ticket_id: null, label: null, start: "07:30", end: "13:00", break_min: 0, minutes: 330 }, { kind: "other" as const, project_id: null, ticket_id: null, label: "Service call", start: "13:30", end: "16:00", break_min: 0, minutes: 150 }] },
+              ]),
+            });
+            return (
+              <div className="grid gap-6">
+                <ProjectTable rows={c.projects} toDate={{ p1: 412 * 60, p2: 131 * 60 }} showCost />
+                <EmployeeTable rows={c.employees} leaveTypes={["Annual leave", "Sick leave"]} showCost />
+              </div>
+            );
+          })()}
           {view === "settings" && (
             <AttendanceSettings
               settings={{ ot_after_daily_hours: 8, ot_saturday: true, ot_sunday: true, ot_public_holidays: true }}
