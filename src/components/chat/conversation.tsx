@@ -222,6 +222,7 @@ export function Conversation({ channel, initial, people, me }: { channel: Channe
     const m = res.data;
     if (!m) {
       setMessages((ms) => ms.filter((x) => x.id !== id));
+      setThread((t) => (t ? { ...t, replies: t.replies.filter((r) => r.id !== id) } : t));
       return;
     }
     if (m.parent_id) {

@@ -9,6 +9,7 @@ import { decorateMessages, getChannelPeople, getMessages, listChannels } from "@
 import { rateLimit } from "@/lib/rate-limit";
 import { queuePush } from "@/lib/notify/queue";
 import { resolveAvatarUrls } from "@/lib/storage";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { chatThumbPath, type ChannelSummary, type ChatMediaItem, type ChatMessage, type ChatPerson } from "@/types/chat";
 
@@ -248,8 +249,15 @@ export async function deleteMessage(id: string): Promise<Result> {
     if (error) return fail(friendly(error.message));
     await supabase.from("message_attachments").delete().eq("message_id", id);
   } else if (hasRole(me.role, "admin")) {
-    const { error } = await supabase.from("messages").delete().eq("id", id);
+    // Administrators remove others' messages the same way as authors ("Message deleted"),
+    // so everyone's open chat updates straight away. The message was found above with
+    // the administrator's own access, so they can see this chat (never someone's private chat).
+    const admin = createAdminClient();
+    const { error } = await admin.from("messages").update({ body: "", deleted_at: new Date().toISOString() }).eq("id", id);
     if (error) return fail(friendly(error.message));
+    await admin.from("message_attachments").delete().eq("message_id", id);
+    if (paths.length) await admin.storage.from("chat-files").remove(paths);
+    return { ok: true };
   } else {
     return fail("You can only delete your own messages.");
   }
