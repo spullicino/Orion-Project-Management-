@@ -502,6 +502,15 @@ export type Database = {
         { id: string; user_id: string; year: number; hours: number; reason: string; created_by: string | null; created_at: string },
         { user_id: string; year: number; hours: number; reason: string; created_by: string }
       >;
+      ta_days: Table<{ user_id: string; day: string; status: "working" | "absent" | "holiday"; note: string | null; approved_by: string | null; approved_at: string | null }, never>;
+      ta_day_lines: Table<
+        { id: string; user_id: string; day: string; kind: "project" | "ticket" | "other"; project_id: string | null; ticket_id: string | null; label: string | null; start_time: string; end_time: string; break_min: number; minutes: number; position: number },
+        never
+      >;
+      ta_punch_requests: Table<
+        { id: string; user_id: string; kind: "in" | "out"; at: string; reason: string; status: "pending" | "approved" | "rejected" | "cancelled"; decided_by: string | null; decided_at: string | null; decision_note: string | null; punch_id: string | null; created_at: string },
+        never
+      >;
       as_files: Table<
         { id: string; ticket_id: string; message_id: string | null; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string | null; created_at: string },
         { id: string; ticket_id: string; message_id?: string | null; storage_path: string; file_name: string; mime_type?: string | null; size_bytes?: number | null; uploaded_by?: string | null }
@@ -674,6 +683,11 @@ export type Database = {
       ta_attach_certificate: { Args: { p_request: string; p_path: string; p_name: string }; Returns: undefined };
       ta_leave_balance: { Args: { p_user: string; p_year: number }; Returns: unknown };
       ta_on_leave: { Args: { p_day?: string | null }; Returns: { user_id: string; type_name: string; color: string; hours: number }[] };
+      ta_approve_day: { Args: { p_user: string; p_day: string; p_status: string; p_lines: unknown; p_note: string | null; p_reason: string | null }; Returns: number };
+      ta_reopen_day: { Args: { p_user: string; p_day: string; p_reason: string }; Returns: undefined };
+      ta_request_punch_fix: { Args: { p_kind: string; p_at: string; p_reason: string }; Returns: string };
+      ta_decide_punch_fix: { Args: { p_request: string; p_approve: boolean; p_note: string | null }; Returns: undefined };
+      ta_cancel_punch_fix: { Args: { p_request: string }; Returns: undefined };
       open_direct_chat: { Args: { p_user: string }; Returns: string };
       move_daily_update_to_project: { Args: { p_update: string; p_project: string }; Returns: undefined };
       daily_comment_people: { Args: { p_update: string }; Returns: { user_id: string; first_name: string; last_name: string; email: string }[] };

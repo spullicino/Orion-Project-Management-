@@ -29,6 +29,7 @@ export const AUDIT_ENTITIES: { value: string; label: string }[] = [
   { value: "attendance", label: "Time & Attendance corrections" },
   { value: "leave", label: "Leave (approvals and balances)" },
   { value: "employee", label: "Employee details" },
+  { value: "hours", label: "Approved daily hours changed" },
 ];
 
 const FIELD: Record<string, string> = {
@@ -171,6 +172,8 @@ export function describeAudit(e: Pick<AuditEntry, "action" | "entity" | "title" 
       if (e.action === "cancelled") return `cancelled leave: ${e.title}`;
       return `changed ${e.title}${why}`;
     }
+    case "hours":
+      return `${e.title}${c.reason ? ` — “${value("reason", c.reason)}”` : ""}`;
     case "employee":
       return `changed ${e.title}: ${Object.keys(c).map((k) => k.replace(/_/g, " ")).join(", ")}`;
     case "user":

@@ -11,6 +11,8 @@ import { getModuleLevel, type ModuleLevel } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 import {
   addPunchSchema,
+  approveDaySchema,
+  punchFixSchema,
   certificateSchema,
   editPunchSchema,
   employeeSchema,
@@ -391,4 +393,97 @@ export async function certificateLink(requestId: string): Promise<Result<{ url: 
   const { data, error } = await supabase.storage.from("leave-files").createSignedUrl(req.certificate_path, 300);
   if (error || !data) return fail("Couldn't open the file");
   return { ok: true, data: { url: data.signedUrl } };
+}
+
+// ---------------------------------------------------------------------------
+// Stage 3: daily hours and correction requests
+// ---------------------------------------------------------------------------
+const need0046 = (m: string) => (/does not exist|schema cache/.test(m) && /ta_approve_day|ta_days|ta_punch_requests|ta_request_punch_fix|function|relation/.test(m) ? "Run database update 0046 first." : friendly(m));
+
+/** Managers: save and approve a person's day (lines per project / ticket / other job). */
+export async function approveDay(raw: unknown): Promise<Result<{ minutes: number }>> {
+  const me = await member("manager");
+  if (!me) return fail("Only Time & Attendance managers and administrators approve hours.");
+  const parsed = approveDaySchema.safeParse(raw);
+  if (!parsed.success) return fail(first(parsed.error));
+  const v = parsed.data;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("ta_approve_day", {
+    p_user: v.user_id,
+    p_day: v.day,
+    p_status: v.status,
+    p_lines: v.lines.map((l) => ({ ...l, label: l.label || null })),
+    p_note: v.note,
+    p_reason: v.reason,
+  });
+  if (error) return fail(need0046(error.message));
+  revalidatePath("/attendance", "layout");
+  return { ok: true, data: { minutes: Number(data) } };
+}
+
+/** Managers: approve several people's days as drafted from their punches. */
+export async function approveDrafted(items: unknown): Promise<Result<{ approved: number; failed: string[] }>> {
+  const me = await member("manager");
+  if (!me) return fail("Only Time & Attendance managers and administrators approve hours.");
+  const parsed = z.array(approveDaySchema).max(300).safeParse(items);
+  if (!parsed.success) return fail(first(parsed.error));
+  const supabase = await createClient();
+  let approved = 0;
+  const failed: string[] = [];
+  for (const v of parsed.data) {
+    const { error } = await supabase.rpc("ta_approve_day", { p_user: v.user_id, p_day: v.day, p_status: v.status, p_lines: v.lines, p_note: v.note, p_reason: null });
+    if (error) failed.push(v.user_id);
+    else approved++;
+  }
+  revalidatePath("/attendance", "layout");
+  return { ok: true, data: { approved, failed } };
+}
+
+export async function reopenDay(userId: string, day: string, reason: string): Promise<Result> {
+  const me = await member("manager");
+  if (!me) return fail("Only Time & Attendance managers and administrators approve hours.");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("ta_reopen_day", { p_user: userId, p_day: day, p_reason: reason });
+  if (error) return fail(need0046(error.message));
+  revalidatePath("/attendance", "layout");
+  return { ok: true };
+}
+
+/** Employees: ask a manager to correct a punch. */
+export async function requestPunchFix(raw: unknown): Promise<Result> {
+  const me = await member();
+  if (!me) return fail("You don't have Time & Attendance.");
+  const parsed = punchFixSchema.safeParse(raw);
+  if (!parsed.success) return fail(first(parsed.error));
+  const at = maltaLocalToISO(parsed.data.local);
+  if (!at) return fail("Choose the date and time");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("ta_request_punch_fix", { p_kind: parsed.data.kind, p_at: at, p_reason: parsed.data.reason });
+  if (error) return fail(need0046(error.message));
+  await queuePush();
+  revalidatePath("/attendance", "layout");
+  return { ok: true };
+}
+
+export async function decidePunchFix(id: string, approve: boolean, note: string | null): Promise<Result> {
+  const me = await member("manager");
+  if (!me) return fail("Only Time & Attendance managers and administrators approve corrections.");
+  if (!z.string().uuid().safeParse(id).success) return fail("Invalid request");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("ta_decide_punch_fix", { p_request: id, p_approve: approve, p_note: note?.slice(0, 300) || null });
+  if (error) return fail(need0046(error.message));
+  await queuePush();
+  revalidatePath("/attendance", "layout");
+  return { ok: true };
+}
+
+export async function cancelPunchFix(id: string): Promise<Result> {
+  const me = await member();
+  if (!me) return fail("You don't have Time & Attendance.");
+  if (!z.string().uuid().safeParse(id).success) return fail("Invalid request");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("ta_cancel_punch_fix", { p_request: id });
+  if (error) return fail(need0046(error.message));
+  revalidatePath("/attendance", "layout");
+  return { ok: true };
 }

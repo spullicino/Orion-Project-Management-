@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-30-daily-hours",
+    date: "2026-11-30",
+    title: "Daily hours per project, approved by managers",
+    body: "Time & Attendance → Daily hours drafts each person's day from their punches. Managers split it across projects, Aftersales tickets or other jobs and approve it — or approve all complete days at once. Forgot to punch? Ask for a correction from the Punch page.",
+    help: "/help#attendance",
+  },
+  {
     id: "2026-11-30-leave",
     date: "2026-11-30",
     title: "Leave: apply, approve and see who's off",

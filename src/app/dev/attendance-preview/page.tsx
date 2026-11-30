@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { UnreadProvider } from "@/components/chat/unread-provider";
 import { AttendanceSettings } from "@/components/attendance/attendance-settings";
+import { DayEditor } from "@/components/attendance/day-editor";
+import { DaysList } from "@/components/attendance/days-list";
 import { LeaveCalendar } from "@/components/attendance/leave-calendar";
 import { LeaveView } from "@/components/attendance/leave-view";
 import { DayRows } from "@/components/attendance/day-rows";
@@ -127,6 +129,28 @@ export default async function AttendancePreview({ searchParams }: { searchParams
               />
             );
           })()}
+          {view === "days" && (
+            <DaysList
+              date="2026-11-27" today="2026-11-30" label="Friday 27 November" prev="2026-11-26" next="2026-11-28" canApprove
+              rows={[
+                { user: { id: "a", name: "Joseph Borg", first_name: "Joseph", last_name: "Borg", email: "j@x", avatar_src: null }, punchedMin: 510, approvedMin: null, approved: false, status: null, complete: true, hasPunches: true, leave: null, draft: [] },
+                { user: { id: "b", name: "Maria Camilleri", first_name: "Maria", last_name: "Camilleri", email: "m@x", avatar_src: null }, punchedMin: 240, approvedMin: null, approved: false, status: null, complete: false, hasPunches: true, leave: null, draft: [] },
+                { user: { id: "c", name: "Karl Vella", first_name: "Karl", last_name: "Vella", email: "k@x", avatar_src: null }, punchedMin: 480, approvedMin: 480, approved: true, status: "working", complete: true, hasPunches: true, leave: null, draft: [] },
+                { user: { id: "d", name: "Ruth Grech", first_name: "Ruth", last_name: "Grech", email: "r@x", avatar_src: null }, punchedMin: 0, approvedMin: null, approved: false, status: null, complete: false, hasPunches: false, leave: "Annual leave (8 h)", draft: [] },
+              ]}
+            />
+          )}
+          {view === "day" && (
+            <DayEditor
+              userId="a" day="2026-11-27" initialStatus="working" initialNote={null} approved={null} canEdit punchedMin={510} onLeave={null}
+              initialLines={[
+                { kind: "project", project_id: "p1", ticket_id: null, label: null, start: "07:30", end: "13:00", break_min: 30 },
+                { kind: "other", project_id: null, ticket_id: null, label: "Service call – Mosta", start: "13:30", end: "16:30", break_min: 0 },
+              ]}
+              projects={[{ id: "p1", label: "Valletta Office Fit-out" }, { id: "p2", label: "Mosta Solar" }]}
+              tickets={[{ id: "t1", label: "OGT-1042 – CCTV camera offline" }]}
+            />
+          )}
           {view === "settings" && (
             <AttendanceSettings
               settings={{ ot_after_daily_hours: 8, ot_saturday: true, ot_sunday: true, ot_public_holidays: true }}

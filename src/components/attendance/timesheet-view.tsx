@@ -25,6 +25,7 @@ export function TimesheetView({
   nowLocal,
   canEdit = true,
   projectNames = {},
+  approved = [],
 }: {
   rows: DayRow[];
   people: Person[];
@@ -36,6 +37,7 @@ export function TimesheetView({
   /** Managers correct and add punches; HR (view only) doesn't. */
   canEdit?: boolean;
   projectNames?: Record<string, string>;
+  approved?: string[];
 }) {
   const router = useRouter();
   const [f, setF] = useState(from);
@@ -158,7 +160,7 @@ export function TimesheetView({
         </Card>
       )}
 
-      <DayRows rows={rows} names={names} showPerson={!person} canEdit={canEdit} projectNames={projectNames} />
+      <DayRows rows={rows} names={names} showPerson={!person} canEdit={canEdit} projectNames={projectNames} approved={approved} />
       {adding && <AddPunchDialog userId={person || null} people={people} defaultLocal={nowLocal} onClose={() => setAdding(false)} />}
     </div>
   );

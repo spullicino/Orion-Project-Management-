@@ -51,11 +51,14 @@ export function DayRows({
   showPerson = false,
   empty = "No punches in this period.",
   projectNames = {},
+  approved = [],
 }: {
   rows: DayRow[];
   names?: Record<string, string>;
   /** Project id → name, for "Project · at the site". */
   projectNames?: Record<string, string>;
+  /** "userId|YYYY-MM-DD" of days a manager has approved. */
+  approved?: string[];
   canEdit?: boolean;
   showPerson?: boolean;
   empty?: string;
@@ -80,6 +83,9 @@ export function DayRows({
                     {r.breakMin > 0 && ` · Breaks ${hm(r.breakMin)}`}
                   </span>
                   <span className="mt-1 flex flex-wrap gap-1">
+                    {approved.includes(`${r.userId}|${r.date}`) && (
+                      <span className="inline-flex items-center rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium text-success">Approved</span>
+                    )}
                     <DayFlags row={r} />
                   </span>
                 </span>

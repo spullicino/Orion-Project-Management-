@@ -1,4 +1,5 @@
 import "server-only";
+import type { SavedDay } from "@/lib/day-plan";
 import type { LeaveBalance, LeaveRequest } from "@/lib/leave";
 import { addDaysISO, maltaLocalToISO, type Punch } from "@/lib/attendance";
 import { resolveAvatarUrls } from "@/lib/storage";
@@ -161,4 +162,44 @@ export async function loadOnLeave(supabase: Db, day?: string): Promise<{ user_id
 export async function loadLeaveAdjustments(supabase: Db, user: string): Promise<{ id: string; year: number; hours: number; reason: string; created_at: string }[]> {
   const { data } = await supabase.from("ta_leave_adjustments").select("id, year, hours, reason, created_at").eq("user_id", user).order("created_at", { ascending: false }).limit(50);
   return (data ?? []).map((a) => ({ ...a, hours: Number(a.hours) }));
+}
+
+// ---------------------------------------------------------------------------
+// Daily hours (stage 3)
+// ---------------------------------------------------------------------------
+
+/** Approved days (with their lines) between two dates. Empty before database update 0046. */
+export async function loadDays(supabase: Db, from: string, to: string, user?: string | null): Promise<SavedDay[]> {
+  let q = supabase.from("ta_days").select("user_id, day, status, note, approved_by, approved_at").gte("day", from).lte("day", to).limit(5000);
+  if (user) q = q.eq("user_id", user);
+  const { data, error } = await q;
+  if (error || !data?.length) return [];
+  let lq = supabase.from("ta_day_lines").select("user_id, day, kind, project_id, ticket_id, label, start_time, end_time, break_min, minutes, position").gte("day", from).lte("day", to).order("position").limit(20000);
+  if (user) lq = lq.eq("user_id", user);
+  const { data: lines } = await lq;
+  const key = (u: string, d: string) => `${u}|${d}`;
+  const byDay = new Map<string, SavedDay["lines"]>();
+  for (const l of lines ?? [])
+    byDay.set(key(l.user_id, l.day), [
+      ...(byDay.get(key(l.user_id, l.day)) ?? []),
+      { kind: l.kind, project_id: l.project_id, ticket_id: l.ticket_id, label: l.label, start: l.start_time.slice(0, 5), end: l.end_time.slice(0, 5), break_min: l.break_min, minutes: l.minutes },
+    ]);
+  return data.map((d) => ({ ...d, lines: byDay.get(key(d.user_id, d.day)) ?? [] }));
+}
+
+export type PunchFixRequest = { id: string; user_id: string; kind: "in" | "out"; at: string; reason: string; status: "pending" | "approved" | "rejected" | "cancelled"; decision_note: string | null; created_at: string };
+
+export async function loadPunchFixes(supabase: Db, opts: { user?: string | null; pendingOnly?: boolean } = {}): Promise<PunchFixRequest[]> {
+  let q = supabase.from("ta_punch_requests").select("id, user_id, kind, at, reason, status, decision_note, created_at").order("created_at", { ascending: false }).limit(100);
+  if (opts.user) q = q.eq("user_id", opts.user);
+  if (opts.pendingOnly) q = q.eq("status", "pending");
+  const { data, error } = await q;
+  return error ? [] : (data ?? []);
+}
+
+/** Open and recent Aftersales tickets for "ticket" lines (only for people with Aftersales; otherwise none). */
+export async function loadTicketChoices(supabase: Db): Promise<{ id: string; ref: string; subject: string }[]> {
+  const { data, error } = await supabase.from("as_tickets").select("id, number, subject").order("number", { ascending: false }).limit(300);
+  if (error) return [];
+  return (data ?? []).map((t) => ({ id: t.id, ref: `OGT-${t.number}`, subject: t.subject }));
 }

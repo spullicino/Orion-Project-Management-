@@ -5,7 +5,9 @@ import { DatabaseUpdateNotice } from "@/components/database-update-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { addDaysISO, dayRows, hm, maltaDate, pairShifts, weekStart } from "@/lib/attendance";
-import { loadPunches, myLastPunch } from "@/lib/data/attendance";
+import { loadDays, loadPunches, loadPunchFixes, myLastPunch } from "@/lib/data/attendance";
+import { AskForFix } from "@/components/attendance/punch-fixes";
+import { isoToMaltaLocal } from "@/lib/attendance";
 import { getPostableProjects } from "@/lib/data/diary";
 import { requireModule } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
@@ -32,7 +34,13 @@ export default async function AttendancePage() {
       </>
     );
   }
-  const [projects, { data: auth }] = await Promise.all([getPostableProjects().catch(() => []), supabase.auth.getUser()]);
+  const [projects, { data: auth }, days, fixes] = await Promise.all([
+    getPostableProjects().catch(() => []),
+    supabase.auth.getUser(),
+    loadDays(supabase, from, today, profile.id),
+    loadPunchFixes(supabase, { user: profile.id }),
+  ]);
+  const approved = days.filter((d) => d.approved_at).map((d) => `${d.user_id}|${d.day}`);
   const rows = dayRows(pairShifts(punches, now)).filter((r) => r.date >= from && r.date <= today);
   const thisWeek = rows.filter((r) => r.date >= weekStart(today));
   const lastWeek = rows.filter((r) => r.date < weekStart(today));
@@ -58,17 +66,19 @@ export default async function AttendancePage() {
         <h2 className="mb-3 flex items-baseline justify-between text-lg font-semibold">
           This week <span className="text-base font-medium tabular-nums text-muted-foreground">{hm(total(thisWeek))}</span>
         </h2>
-        <DayRows rows={thisWeek} empty="No punches yet this week." projectNames={projectNames} />
+        <DayRows rows={thisWeek} empty="No punches yet this week." projectNames={projectNames} approved={approved} />
       </section>
       {lastWeek.length > 0 && (
         <section>
           <h2 className="mb-3 flex items-baseline justify-between text-lg font-semibold">
             Last week <span className="text-base font-medium tabular-nums text-muted-foreground">{hm(total(lastWeek))}</span>
           </h2>
-          <DayRows rows={lastWeek} projectNames={projectNames} />
+          <DayRows rows={lastWeek} projectNames={projectNames} approved={approved} />
         </section>
       )}
-      <p className="mt-6 text-sm text-muted-foreground">Something wrong — forgot to punch, or the wrong time? Tell your manager; they can correct it.</p>
+      <div className="mt-6">
+        <AskForFix requests={fixes} nowLocal={isoToMaltaLocal(new Date(now).toISOString())} />
+      </div>
     </>
   );
 }

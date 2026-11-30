@@ -895,6 +895,25 @@ export const HELP_TOPICS: HelpTopic[] = [
         ],
       },
       {
+        title: "Daily hours per project, and approving them (managers)",
+        steps: [
+          "Open **Time & Attendance → Daily hours**. Each person's day is drafted from their punches: one line per project they punched for (or **Office / general work**), with the gaps as the break.",
+          "Tap a person to check it: split the day across **projects**, **Aftersales tickets** or **other jobs** (e.g. a service call), with start, finish and break for each, or mark the day **Absent** / **Public holiday**. Then tap **Approve day**.",
+          "Days with complete punches can all be approved at once: **Approve all as punched**.",
+          "Approved days are locked. To change one, write why — it's kept in the audit log. **Un-approve** puts it back to draft.",
+          "Use the arrows to go back to earlier days. HR can see everything here but doesn't approve.",
+        ],
+        tip: "The allocated hours turn orange when they're more than 15 minutes away from the punched hours — worth a second look.",
+      },
+      {
+        title: "Forgot to punch? Ask for a correction",
+        steps: [
+          "On **Time & Attendance → Punch**, tap **Forgot to punch? Ask for a correction**.",
+          "Choose **punch in** or **punch out**, the date and time, write what happened and tap **Send**.",
+          "Managers see it at the top of **Daily hours** and tap **Add the punch** or **Don't approve**. You get a notification either way.",
+        ],
+      },
+      {
         title: "Employee details (administrators and HR)",
         steps: [
           "Open **Time & Attendance → Employees** and tap a person (or, for administrators, the card icon next to them in **Admin → Users**).",

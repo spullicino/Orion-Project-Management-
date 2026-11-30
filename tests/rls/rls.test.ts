@@ -2859,3 +2859,68 @@ describe("Time & Attendance: leave", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Time & Attendance: daily hours per project, approval and correction requests", () => {
+  type Row = Record<string, unknown>;
+  const grant = (u: string, level: string) =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', 'attendance', '${level}', '${USERS.admin}');`;
+  const setup = `${grant(USERS.tech1, "agent")} ${grant(USERS.tech2, "agent")} ${grant(USERS.manager, "manager")} ${grant(USERS.basic, "viewer")}`;
+  const lines = JSON.stringify([
+    { kind: "project", project_id: PROJECTS.valletta, start: "07:30", end: "12:00", break_min: 0 },
+    { kind: "other", label: "Call-out – Mr Borg", start: "12:30", end: "16:30", break_min: 30 },
+  ]);
+  const approve = (status = "working", ls = lines, reason = "null") =>
+    `select public.ta_approve_day('${USERS.tech1}', '2026-11-27', '${status}', '${ls}'::jsonb, null, ${reason}) as m`;
+
+  it("managers approve a day split across jobs; changing it later needs a reason (audit log)", async () => {
+    await withSetup(setup, USERS.manager, async (db) => {
+      expect((await db.query<Row>(approve()))[0].m).toBe(270 + 210);
+      expect((await db.query<Row>(`select kind, minutes from public.ta_day_lines where user_id = '${USERS.tech1}' order by position`)).map((r) => `${r.kind} ${r.minutes}`)).toEqual(["project 270", "other 210"]);
+      expect(await db.fails(approve("absent", "[]"))).toMatch(/already approved/);
+      await db.query(approve("absent", "[]", "'Was actually off sick'"));
+      expect(await count(db, `select 1 from public.ta_day_lines where user_id = '${USERS.tech1}'`)).toBe(0);
+      expect(await db.fails(approve("working", JSON.stringify([{ kind: "project", start: "08:00", end: "09:00" }]), "'x'"))).toMatch(/Choose the project/);
+      expect(await db.fails(`select public.ta_approve_day('${USERS.tech1}', '2099-01-01', 'working', '[]'::jsonb, null, null)`)).toMatch(/hasn't happened/);
+      // Past midnight counts.
+      await db.query(`select public.ta_reopen_day('${USERS.tech1}', '2026-11-27', 'Redo')`);
+      expect((await db.query<Row>(approve("working", JSON.stringify([{ kind: "other", label: "Night job", start: "22:00", end: "02:00" }]))))[0].m).toBe(240);
+      await db.query("reset role");
+      expect(await count(db, "select 1 from public.audit_log where entity = 'hours'")).toBe(2);
+    });
+  });
+
+  it("employees and HR can't approve; employees see only their own days", async () => {
+    for (const u of [USERS.tech1, USERS.basic]) {
+      await withSetup(setup, u, async (db) => {
+        expect(await db.fails(approve())).toMatch(/Only Time & Attendance managers/);
+        expect(await db.fails(`insert into public.ta_days (user_id, day) values ('${USERS.tech1}', '2026-11-27')`)).toMatch(/permission denied/);
+      });
+    }
+    await withSetup(`${setup} select set_config('request.jwt.claims', '{"sub":"${USERS.manager}","role":"authenticated"}', true); set local role authenticated; ${approve()}; reset role;`, USERS.tech2, async (db) => {
+      expect(await count(db, "select 1 from public.ta_days")).toBe(0);
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.tech1}","role":"authenticated"}', true)`);
+      expect(await count(db, "select 1 from public.ta_day_lines")).toBe(2);
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.basic}","role":"authenticated"}', true)`);
+      expect(await count(db, "select 1 from public.ta_days")).toBe(1);
+    });
+  });
+
+  it("an employee asks for a punch correction; a manager approves it and the punch is added", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      const [{ id }] = await db.query<Row>("select public.ta_request_punch_fix('out', now() - interval '3 hours', 'Forgot to punch out, left at 17:00') as id");
+      expect(await db.fails("select public.ta_request_punch_fix('out', now() + interval '1 day', 'future')")).toMatch(/last two months/);
+      expect(await db.fails(`select public.ta_decide_punch_fix('${id}', true, null)`)).toMatch(/Only Time & Attendance managers/);
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.manager}","role":"authenticated"}', true)`);
+      expect(await count(db, "select 1 from public.notifications where type = 'attendance.fix'")).toBe(1);
+      await db.query(`select public.ta_decide_punch_fix('${id}', true, 'OK')`);
+      expect((await db.query<Row>(`select kind, source, edit_reason, edited_by from public.ta_punches where user_id = '${USERS.tech1}'`))[0]).toMatchObject({
+        kind: "out", source: "manager", edit_reason: "Asked for: Forgot to punch out, left at 17:00", edited_by: USERS.manager,
+      });
+      expect(await db.fails(`select public.ta_decide_punch_fix('${id}', false, null)`)).toMatch(/already been dealt with/);
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.tech1}","role":"authenticated"}', true)`);
+      expect((await db.query<Row>("select title from public.notifications where type = 'attendance.fix'"))[0].title).toMatch(/was approved/);
+      expect(await db.fails(`update public.ta_punch_requests set status = 'approved'`)).toMatch(/permission denied/);
+    });
+  });
+});

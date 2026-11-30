@@ -114,3 +114,27 @@ export const certificateSchema = z.object({
   mime_type: z.enum(["application/pdf", "image/jpeg", "image/png", "image/heic", "image/webp"], { message: "Use a PDF or a photo" }),
   size: z.number().int().positive().max(10 * 1024 * 1024, "Max 10 MB"),
 });
+
+const hhmm = z.string().regex(/^\d{2}:\d{2}$/, "Use hh:mm");
+export const dayLineSchema = z.object({
+  kind: z.enum(["project", "ticket", "other"]),
+  project_id: z.string().uuid().nullable().default(null),
+  ticket_id: z.string().uuid().nullable().default(null),
+  label: z.string().trim().max(200).nullable().default(null),
+  start: hhmm,
+  end: hhmm,
+  break_min: z.number().int().min(0).max(600).default(0),
+});
+export const approveDaySchema = z.object({
+  user_id: z.string().uuid(),
+  day: isoDate,
+  status: z.enum(["working", "absent", "holiday"]),
+  lines: z.array(dayLineSchema).max(30),
+  note: z.string().trim().max(1000).nullable().default(null),
+  reason: z.string().trim().max(300).nullable().default(null),
+});
+export const punchFixSchema = z.object({
+  kind: z.enum(["in", "out"]),
+  local: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Choose the date and time"),
+  reason: z.string().trim().min(3, "Write what happened").max(300),
+});

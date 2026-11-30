@@ -137,3 +137,24 @@ describe("leave", () => {
     expect(canCancelOwn({ status: "approved", start_date: "2026-12-07" }, "2026-12-07")).toBe(false);
   });
 });
+
+describe("daily hours from punches", () => {
+  it("one line per run of the same project, gaps as the break", async () => {
+    const { draftLines, lineMinutes, punchesComplete } = await import("@/lib/day-plan");
+    const now = Date.parse("2026-11-28T20:00:00Z");
+    const punches = [
+      p("a", "in", "2026-11-27T05:30:00Z", { project_id: "P1" }), p("a", "out", "2026-11-27T10:00:00Z", { project_id: "P1" }),
+      p("a", "in", "2026-11-27T10:30:00Z", { project_id: "P1" }), p("a", "out", "2026-11-27T12:00:00Z", { project_id: "P1" }),
+      p("a", "in", "2026-11-27T12:15:00Z"), p("a", "out", "2026-11-27T15:00:00Z"),
+    ];
+    const lines = draftLines(punches, "2026-11-27", now);
+    expect(lines).toEqual([
+      { kind: "project", project_id: "P1", ticket_id: null, label: null, start: "06:30", end: "13:00", break_min: 30 },
+      { kind: "other", project_id: null, ticket_id: null, label: "Office / general work", start: "13:15", end: "16:00", break_min: 0 },
+    ]);
+    expect(lineMinutes(lines[0])).toBe(360);
+    expect(lineMinutes({ start: "22:00", end: "02:00", break_min: 0 })).toBe(240);
+    expect(punchesComplete(punches, "2026-11-27", now)).toBe(true);
+    expect(punchesComplete([p("a", "in", "2026-11-27T05:30:00Z")], "2026-11-27", now)).toBe(false);
+  });
+});
