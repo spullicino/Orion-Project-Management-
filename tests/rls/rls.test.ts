@@ -2650,3 +2650,50 @@ describe("one-to-one (private) chats", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Time & Attendance: punch matched to the chosen project's site", () => {
+  type Row = Record<string, unknown>;
+  const grant = `insert into public.module_access (user_id, module, level, granted_by) values ('${USERS.tech1}', 'attendance', 'agent', '${USERS.admin}');`;
+  // Office in Valletta; the Valletta project's site ~1 km north of it.
+  const sites = `
+    insert into public.ta_locations (name, lat, lng, radius_m) values ('Head office', 35.8989, 14.5146, 150);
+    insert into public.ta_locations (name, lat, lng, radius_m, project_id) values ('Valletta site', 35.9079, 14.5146, 150, '${PROJECTS.valletta}');`;
+  const punch = (kind: string, lat: string, lng: string, project = "null") =>
+    `select * from public.ta_punch('${kind}', ${lat}, ${lng}, 10, ${project})`;
+
+  it("at the chosen project's site, or away from it (with the distance) — even when at the office", async () => {
+    await withSetup(`${grant} ${sites}`, USERS.tech1, async (db) => {
+      const [atOffice] = await db.query<Row>(punch("in", "35.8990", "14.5147", `'${PROJECTS.valletta}'`));
+      expect(atOffice).toMatchObject({ place: "on_site", location_name: "Head office", project_place: "away_from_project", project_location_name: "Valletta site" });
+      expect(Number(atOffice.project_distance_m)).toBeGreaterThan(900);
+      // Punching out uses the same project, at the site this time.
+      const [out] = await db.query<Row>(punch("out", "35.9080", "14.5147"));
+      expect(out).toMatchObject({ project_id: PROJECTS.valletta, project_place: "at_project", project_location_name: "Valletta site" });
+    });
+  });
+
+  it("a project with no site set says so; no project chosen works as before", async () => {
+    await withSetup(`${grant} insert into public.ta_locations (name, lat, lng) values ('Head office', 35.8989, 14.5146);`, USERS.tech1, async (db) => {
+      expect((await db.query<Row>(punch("in", "35.8990", "14.5147", `'${PROJECTS.valletta}'`)))[0]).toMatchObject({ place: "on_site", project_place: "no_project_location" });
+      expect((await db.query<Row>(punch("out", "35.8990", "14.5147")))[0]).toMatchObject({ project_place: "no_project_location" });
+      expect((await db.query<Row>(punch("in", "35.8990", "14.5147")))[0]).toMatchObject({ place: "on_site", project_place: null, project_id: null });
+    });
+  });
+
+  it("project managers set their own project's site; others can't", async () => {
+    const add = (p: string) => `insert into public.ta_locations (name, lat, lng, project_id) values ('Site', 35.9, 14.5, '${p}')`;
+    await asUser(USERS.manager, async (db) => {
+      const mine = await db.query<Row>(`select project_id from public.project_members where user_id = '${USERS.manager}' limit 1`);
+      const own = (mine[0]?.project_id as string) ?? null;
+      if (own) {
+        await db.query(add(own));
+        expect(await count(db, `select 1 from public.ta_locations where project_id = '${own}'`)).toBe(1);
+      }
+      expect(await db.fails(`insert into public.ta_locations (name, lat, lng) values ('Office', 35.9, 14.5)`)).toMatch(/row-level security/);
+    });
+    await asUser(USERS.tech1, async (db) => {
+      expect(await db.fails(add(PROJECTS.valletta))).toMatch(/row-level security/);
+    });
+  });
+});

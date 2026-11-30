@@ -831,6 +831,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Tap **Punch in** when you start — on Home, or in the **Attendance** tab.",
           "If you're working on a project, choose it first (optional — on the Time & Attendance page).",
           "Tap **Punch out** when you finish. For a break, punch out and punch in again when you're back.",
+          "If you chose a project, the app checks you're **at that project's site** when you punch in and out. Being somewhere else is still allowed — your manager just sees it.",
           "The first time, the app explains how your location is used and your phone asks to allow location. Tap **Allow**.",
           "After each punch you see where it was recorded: **On site**, **Away** (and how far from the nearest work location), or **No location**.",
         ],
@@ -873,6 +874,16 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Tap **Excel**. The file has **Totals** per person, **Days** (one line per person per day, with a **Check** column) and every **Punch** with a map link.",
         ],
         tip: "Before sending it to payroll, look for “no punch-out” in the Check column and ask a Time & Attendance manager to correct those days.",
+      },
+      {
+        title: "Managers: set a project's site location",
+        steps: [
+          "Open the project, then **Settings → Site location**.",
+          "Paste a Google Maps link (Share → Copy link) or the numbers — or stand on site and tap **Use my current location**.",
+          "Choose how far counts as at the site (150 m suits most sites) and tap **Save site location**.",
+          "From then on, punches for this project show **At the project site** or **Not at the project site · 3.2 km from …** in Who's in, Timesheets and the Excel.",
+        ],
+        tip: "A project without a site shows “The project has no site location set” on its punches — a reminder to add one.",
       },
       {
         title: "Managers: work locations",

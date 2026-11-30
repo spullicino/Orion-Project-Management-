@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { Result } from "@/app/(app)/projects/actions";
 import { isShortMapsLink, maltaLocalToISO, parseMapsLocation, type Punch } from "@/lib/attendance";
 import { resolveShortMapsLink } from "@/lib/maps-link";
+import { hasRole } from "@/lib/auth/roles";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { getModuleLevel, type ModuleLevel } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
@@ -143,8 +144,9 @@ export async function deleteLocation(id: string): Promise<Result> {
 
 /** Managers: the place in a Google Maps share link (maps.app.goo.gl/…). */
 export async function readMapsLink(link: string): Promise<Result<{ lat: number; lng: number }>> {
-  const me = await member("manager");
-  if (!me) return fail("Only Time & Attendance managers can do that.");
+  // Time & Attendance managers, and project managers setting their project's site.
+  const me = (await member("manager")) ?? (await getCurrentProfile());
+  if (!me || me.status !== "active" || !hasRole(me.role, "manager")) return fail("Only managers can do that.");
   if (typeof link !== "string" || link.length > 2000) return fail("That isn't a Google Maps link.");
   const direct = parseMapsLocation(link);
   if (direct) return { ok: true, data: direct };
@@ -155,4 +157,44 @@ export async function readMapsLink(link: string): Promise<Result<{ lat: number; 
   } catch {
     return fail("Couldn't open that link right now. Try again, or copy the numbers from Google Maps instead.");
   }
+}
+
+const projectSiteSchema = z.object({
+  project_id: z.string().uuid(),
+  lat: z.number().finite().min(-90).max(90),
+  lng: z.number().finite().min(-180).max(180),
+  radius_m: z.number().int().min(20).max(5000),
+});
+
+/** Project managers: where the project's site is (its work location for Time & Attendance). */
+export async function saveProjectSite(raw: unknown): Promise<Result> {
+  const me = await getCurrentProfile();
+  if (!me || me.status !== "active" || !hasRole(me.role, "manager")) return fail("Only managers can do that.");
+  const parsed = projectSiteSchema.safeParse(raw);
+  if (!parsed.success) return fail("Set the site's location first.");
+  const { project_id, lat, lng, radius_m } = parsed.data;
+  const supabase = await createClient();
+  const { data: project } = await supabase.from("projects").select("name").eq("id", project_id).maybeSingle();
+  if (!project) return fail("Project not found.");
+  const { data: existing, error: readError } = await supabase.from("ta_locations").select("id").eq("project_id", project_id).order("created_at").limit(1);
+  if (readError) return fail(/does not exist|schema cache/.test(readError.message) ? "Run database updates 0040 and 0043 first." : readError.message);
+  const { error } = existing?.length
+    ? await supabase.from("ta_locations").update({ lat, lng, radius_m, active: true }).eq("id", existing[0].id)
+    : await supabase.from("ta_locations").insert({ name: project.name.slice(0, 120), project_id, lat, lng, radius_m });
+  if (error) return fail(/row-level security/.test(error.message) ? "Only this project's managers can set its site (database update 0043)." : friendly(error.message));
+  revalidatePath(`/projects/${project_id}/settings`);
+  revalidatePath("/attendance", "layout");
+  return { ok: true };
+}
+
+export async function removeProjectSite(locationId: string, projectId: string): Promise<Result> {
+  const me = await getCurrentProfile();
+  if (!me || me.status !== "active" || !hasRole(me.role, "manager")) return fail("Only managers can do that.");
+  if (!z.string().uuid().safeParse(locationId).success || !z.string().uuid().safeParse(projectId).success) return fail("Invalid site");
+  const supabase = await createClient();
+  const { error } = await supabase.from("ta_locations").delete().eq("id", locationId).eq("project_id", projectId);
+  if (error) return fail(friendly(error.message));
+  revalidatePath(`/projects/${projectId}/settings`);
+  revalidatePath("/attendance", "layout");
+  return { ok: true };
 }

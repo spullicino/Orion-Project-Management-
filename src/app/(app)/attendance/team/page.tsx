@@ -3,7 +3,8 @@ import { DatabaseUpdateNotice } from "@/components/database-update-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { UserAvatar } from "@/components/ui/avatar";
 import { Card, CardContent } from "@/components/ui/card";
-import { hm, maltaDate, maltaTime, mapLink, OPEN_SHIFT_LIMIT_H, placeLabel, type Punch } from "@/lib/attendance";
+import { hm, maltaDate, maltaTime, mapLink, OPEN_SHIFT_LIMIT_H, placeLabel, projectPlaceLabel, type Punch } from "@/lib/attendance";
+import { listProjects } from "@/lib/data/projects";
 import { loadLastPunches, loadTaPeople, type TaPerson } from "@/lib/data/attendance";
 import { requireModule } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
@@ -22,6 +23,8 @@ export default async function WhosInPage() {
   } catch {
     return <DatabaseUpdateNotice isAdmin={profile.role === "admin"} />;
   }
+  const projects = await listProjects().catch(() => []);
+  const projectName = new Map(projects.map((p) => [p.id, p.name]));
   const now = nowMs();
   const today = maltaDate(now);
   const byUser = new Map(last.map((p) => [p.user_id, p]));
@@ -42,6 +45,12 @@ export default async function WhosInPage() {
   );
   const Where = ({ punch }: { punch: Punch }) => (
     <span className={cn("block text-sm", punch.place === "on_site" ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300")}>
+      {punch.project_id && (
+        <span className={cn("block", punch.project_place === "away_from_project" ? "font-medium text-amber-700 dark:text-amber-300" : "text-foreground")}>
+          {projectName.get(punch.project_id) ?? "Project"}
+          {projectPlaceLabel(punch) ? ` · ${projectPlaceLabel(punch)}` : ""}
+        </span>
+      )}
       {placeLabel(punch)}
       {punch.lat != null && punch.lng != null && (
         <>

@@ -10,7 +10,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { hm, isoToMaltaLocal, maltaTime, mapLink, placeLabel, type DayRow, type Punch } from "@/lib/attendance";
+import { hm, isoToMaltaLocal, maltaTime, mapLink, placeLabel, projectPlaceLabel, type DayRow, type Punch } from "@/lib/attendance";
 import { dayLabel } from "@/lib/calendar";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +35,7 @@ export function DayFlags({ row }: { row: DayRow }) {
       {f.missingOut && <Chip tone="bad">No punch-out</Chip>}
       {f.missingIn && <Chip tone="bad">No punch-in</Chip>}
       {f.away > 0 && <Chip tone="warn">Away from site{f.away > 1 ? ` ×${f.away}` : ""}</Chip>}
+      {f.offProject > 0 && <Chip tone="warn">Not at the project site{f.offProject > 1 ? ` ×${f.offProject}` : ""}</Chip>}
       {f.noLocation > 0 && <Chip tone="warn">No location{f.noLocation > 1 ? ` ×${f.noLocation}` : ""}</Chip>}
       {f.edited > 0 && <Chip>Corrected by a manager</Chip>}
       {f.offline > 0 && <Chip>Sent later (no signal)</Chip>}
@@ -49,9 +50,12 @@ export function DayRows({
   canEdit = false,
   showPerson = false,
   empty = "No punches in this period.",
+  projectNames = {},
 }: {
   rows: DayRow[];
   names?: Record<string, string>;
+  /** Project id → name, for "Project · at the site". */
+  projectNames?: Record<string, string>;
   canEdit?: boolean;
   showPerson?: boolean;
   empty?: string;
@@ -92,6 +96,17 @@ export function DayRows({
                     <span className={cn("min-w-0 flex-1", p.place !== "on_site" && "text-amber-700 dark:text-amber-300")}>
                       {placeLabel(p)}
                       {p.accuracy_m != null && <span className="text-muted-foreground"> · ±{Math.round(p.accuracy_m)} m</span>}
+                      {p.project_id && (
+                        <span
+                          className={cn(
+                            "block text-xs",
+                            p.project_place === "away_from_project" ? "font-medium text-amber-700 dark:text-amber-300" : "text-muted-foreground",
+                          )}
+                        >
+                          {projectNames[p.project_id] ?? "Project"}
+                          {projectPlaceLabel(p) ? ` · ${projectPlaceLabel(p)}` : ""}
+                        </span>
+                      )}
                       {p.edit_reason && (
                         <span className="block text-xs text-muted-foreground">
                           {p.source === "manager" ? "Added" : "Changed"} by a manager{p.original_at ? ` (was ${maltaTime(p.original_at)})` : ""}: {p.edit_reason}

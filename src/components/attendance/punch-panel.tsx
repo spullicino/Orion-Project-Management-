@@ -8,7 +8,7 @@ import { acknowledgeAttendanceNotice, punch } from "@/app/(app)/attendance/actio
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
-import { hm, maltaTime, placeLabel, type Punch } from "@/lib/attendance";
+import { hm, maltaTime, placeLabel, projectPlaceLabel, type Punch } from "@/lib/attendance";
 import { cn } from "@/lib/utils";
 import type { PunchInput } from "@/lib/validation/attendance";
 
@@ -141,12 +141,19 @@ export function PunchPanel({
       if (!res.ok) return void toast.error(res.error);
       const p = res.data!;
       setState({ kind: p.kind, at: p.at });
-      const where = placeLabel(p);
+      // With a project: checked against that project's site. Without: against any work location.
+      const where = (p.place !== "no_location" && projectPlaceLabel(p)) || placeLabel(p);
       const msg = `Punched ${p.kind} at ${maltaTime(p.at)} · ${where}`;
-      if (p.place === "on_site") toast.success(msg);
+      const good = p.place !== "no_location" && (p.project_place ? p.project_place !== "away_from_project" : p.place === "on_site");
+      if (good) toast.success(msg);
       else
         toast.warning(msg, {
-          description: p.place === "no_location" ? "Your location wasn't available. Allow location for Orion Projects in your phone's settings." : "Your manager will see it was away from a work location.",
+          description:
+            p.place === "no_location"
+              ? "Your location wasn't available. Allow location for Orion Projects in your phone's settings."
+              : p.project_place === "away_from_project"
+                ? "Your manager will see you weren't at the project's site."
+                : "Your manager will see it was away from a work location.",
         });
       router.refresh();
     } catch {

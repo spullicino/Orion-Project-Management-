@@ -20,6 +20,10 @@ export type Punch = {
   edited_at: string | null;
   edit_reason: string | null;
   original_at: string | null;
+  /** A project was chosen: at its site, away from it, or the project has no site set (null: no project or no location). */
+  project_place?: "at_project" | "away_from_project" | "no_project_location" | null;
+  project_location_name?: string | null;
+  project_distance_m?: number | null;
 };
 
 /** A shift still open after this long is treated as a forgotten punch-out. */
@@ -108,7 +112,7 @@ export type DayRow = {
   shifts: Shift[];
   punches: Punch[];
   ongoing: boolean;
-  flags: { away: number; noLocation: number; edited: number; offline: number; missingIn: boolean; missingOut: boolean };
+  flags: { away: number; noLocation: number; edited: number; offline: number; offProject: number; missingIn: boolean; missingOut: boolean };
 };
 
 /** One row per person per day (newest day first, then by person order given). */
@@ -120,7 +124,7 @@ export function dayRows(shifts: Shift[]): DayRow[] {
     const key = `${date}|${s.userId}`;
     const row =
       rows.get(key) ??
-      ({ date, userId: s.userId, firstIn: null, lastOut: null, workedMin: 0, breakMin: 0, shifts: [], punches: [], ongoing: false, flags: { away: 0, noLocation: 0, edited: 0, offline: 0, missingIn: false, missingOut: false } } as DayRow);
+      ({ date, userId: s.userId, firstIn: null, lastOut: null, workedMin: 0, breakMin: 0, shifts: [], punches: [], ongoing: false, flags: { away: 0, noLocation: 0, edited: 0, offline: 0, offProject: 0, missingIn: false, missingOut: false } } as DayRow);
     row.shifts.push(s);
     rows.set(key, row);
   }
@@ -143,6 +147,7 @@ export function dayRows(shifts: Shift[]): DayRow[] {
       if (p.place === "no_location") row.flags.noLocation++;
       if (p.edited_at || p.source === "manager") row.flags.edited++;
       if (p.source === "offline") row.flags.offline++;
+      if (p.project_place === "away_from_project") row.flags.offProject++;
     }
   }
   return [...rows.values()].sort((a, b) => b.date.localeCompare(a.date));
@@ -163,6 +168,17 @@ export function placeLabel(p: Pick<Punch, "place" | "distance_m" | "location_nam
   if (p.distance_m == null || !p.location_name) return "Not at a work location";
   const d = p.distance_m >= 1000 ? `${(p.distance_m / 1000).toFixed(1)} km` : `${p.distance_m} m`;
   return `Away · ${d} from ${p.location_name}`;
+}
+
+const km = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`);
+
+/** The chosen project's site: "At the project site · Mosta site" · "Not at the project site · 3.2 km from Mosta site" · null. */
+export function projectPlaceLabel(p: Pick<Punch, "project_place" | "project_location_name" | "project_distance_m">) {
+  if (p.project_place === "at_project") return `At the project site${p.project_location_name ? ` · ${p.project_location_name}` : ""}`;
+  if (p.project_place === "away_from_project")
+    return `Not at the project site${p.project_distance_m != null && p.project_location_name ? ` · ${km(p.project_distance_m)} from ${p.project_location_name}` : ""}`;
+  if (p.project_place === "no_project_location") return "The project has no site location set";
+  return null;
 }
 
 export const mapLink = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat},${lng}`;

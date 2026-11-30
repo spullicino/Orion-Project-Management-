@@ -24,6 +24,7 @@ export function TimesheetView({
   presets,
   nowLocal,
   canEdit = true,
+  projectNames = {},
 }: {
   rows: DayRow[];
   people: Person[];
@@ -34,6 +35,7 @@ export function TimesheetView({
   nowLocal: string;
   /** Managers correct and add punches; HR (view only) doesn't. */
   canEdit?: boolean;
+  projectNames?: Record<string, string>;
 }) {
   const router = useRouter();
   const [f, setF] = useState(from);
@@ -113,7 +115,7 @@ export function TimesheetView({
             onClick={async () => {
               setExporting(true);
               try {
-                await downloadXlsx(rows, names, `timesheet-${from}-to-${to}.xlsx`);
+                await downloadXlsx(rows, names, `timesheet-${from}-to-${to}.xlsx`, projectNames);
               } catch {
                 toast.error("Couldn't make the Excel file");
               } finally {
@@ -156,13 +158,13 @@ export function TimesheetView({
         </Card>
       )}
 
-      <DayRows rows={rows} names={names} showPerson={!person} canEdit={canEdit} />
+      <DayRows rows={rows} names={names} showPerson={!person} canEdit={canEdit} projectNames={projectNames} />
       {adding && <AddPunchDialog userId={person || null} people={people} defaultLocal={nowLocal} onClose={() => setAdding(false)} />}
     </div>
   );
 }
 
-async function downloadXlsx(rows: DayRow[], names: Record<string, string>, file: string) {
+async function downloadXlsx(rows: DayRow[], names: Record<string, string>, file: string, projectNames: Record<string, string>) {
   const { downloadTimesheet } = await import("@/lib/attendance-xlsx");
-  await downloadTimesheet(rows, names, file);
+  await downloadTimesheet(rows, names, file, projectNames);
 }

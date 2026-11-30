@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { dayRows, hm, isShortMapsLink, isoToMaltaLocal, maltaLocalToISO, pairShifts, parseCoords, parseMapsLocation, placeLabel, weekStart, type Punch } from "@/lib/attendance";
+import { dayRows, hm, isShortMapsLink, isoToMaltaLocal, maltaLocalToISO, pairShifts, parseCoords, parseMapsLocation, placeLabel, projectPlaceLabel, weekStart, type Punch } from "@/lib/attendance";
 import { resolveShortMapsLink } from "@/lib/maps-link";
 
 vi.mock("server-only", () => ({}));
@@ -107,5 +107,18 @@ describe("Google Maps links", () => {
         : new Response('<html>…"https://maps.google.com/maps/@38.897700,-77.036500,17z"…</html>', { status: 200 })) as unknown as typeof fetch;
     expect(await resolveShortMapsLink("https://maps.app.goo.gl/y", page)).toBeNull();
     expect(await resolveShortMapsLink("https://example.com/maps", page)).toBeNull();
+  });
+});
+
+describe("the chosen project's site", () => {
+  it("says whether the punch was at the project's site", () => {
+    expect(projectPlaceLabel({ project_place: "at_project", project_location_name: "Mosta site", project_distance_m: 20 })).toBe("At the project site · Mosta site");
+    expect(projectPlaceLabel({ project_place: "away_from_project", project_location_name: "Mosta site", project_distance_m: 3240 })).toBe("Not at the project site · 3.2 km from Mosta site");
+    expect(projectPlaceLabel({ project_place: "no_project_location", project_location_name: null, project_distance_m: null })).toBe("The project has no site location set");
+    expect(projectPlaceLabel({ project_place: null, project_location_name: null, project_distance_m: null })).toBeNull();
+  });
+  it("counts days with punches away from the chosen project's site", () => {
+    const [r] = dayRows(pairShifts([p("a", "in", "2026-11-27T06:00:00Z", { project_id: "x", project_place: "away_from_project" }), p("a", "out", "2026-11-27T14:00:00Z", { project_id: "x", project_place: "at_project" })], Date.parse("2026-11-28T00:00:00Z")));
+    expect(r.flags.offProject).toBe(1);
   });
 });

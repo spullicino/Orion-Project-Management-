@@ -4,6 +4,7 @@ import { DatabaseUpdateNotice } from "@/components/database-update-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { addDaysISO, dayRows, isoToMaltaLocal, maltaDate, pairShifts, weekStart } from "@/lib/attendance";
 import { loadPunches, loadTaPeople } from "@/lib/data/attendance";
+import { listProjects } from "@/lib/data/projects";
 import { requireModule } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 
@@ -40,6 +41,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
     return <DatabaseUpdateNotice isAdmin={profile.role === "admin"} />;
   }
   const rows = dayRows(pairShifts(punches, now)).filter((r) => r.date >= from && r.date <= to);
+  const projects = await listProjects().catch(() => []);
 
   return (
     <>
@@ -53,6 +55,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
         presets={presets}
         nowLocal={isoToMaltaLocal(new Date(now).toISOString())}
         canEdit={level === "manager"}
+        projectNames={Object.fromEntries(projects.map((p) => [p.id, p.name]))}
       />
     </>
   );

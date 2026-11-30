@@ -37,6 +37,7 @@ export default async function AttendancePage() {
   const thisWeek = rows.filter((r) => r.date >= weekStart(today));
   const lastWeek = rows.filter((r) => r.date < weekStart(today));
   const total = (rs: typeof rows) => rs.reduce((n, r) => n + r.workedMin, 0);
+  const projectNames = Object.fromEntries(projects.map((p) => [p.id, p.name]));
 
   return (
     <>
@@ -57,14 +58,14 @@ export default async function AttendancePage() {
         <h2 className="mb-3 flex items-baseline justify-between text-lg font-semibold">
           This week <span className="text-base font-medium tabular-nums text-muted-foreground">{hm(total(thisWeek))}</span>
         </h2>
-        <DayRows rows={thisWeek} empty="No punches yet this week." />
+        <DayRows rows={thisWeek} empty="No punches yet this week." projectNames={projectNames} />
       </section>
       {lastWeek.length > 0 && (
         <section>
           <h2 className="mb-3 flex items-baseline justify-between text-lg font-semibold">
             Last week <span className="text-base font-medium tabular-nums text-muted-foreground">{hm(total(lastWeek))}</span>
           </h2>
-          <DayRows rows={lastWeek} />
+          <DayRows rows={lastWeek} projectNames={projectNames} />
         </section>
       )}
       <p className="mt-6 text-sm text-muted-foreground">Something wrong — forgot to punch, or the wrong time? Tell your manager; they can correct it.</p>

@@ -466,6 +466,7 @@ export type Database = {
           location_id: string | null; location_name: string | null; distance_m: number | null; place: "on_site" | "away" | "no_location";
           project_id: string | null; note: string | null; source: "app" | "offline" | "manager"; client_ref: string | null; reminded_at: string | null;
           created_by: string | null; created_at: string; edited_by: string | null; edited_at: string | null; edit_reason: string | null; original_at: string | null;
+          project_place: "at_project" | "away_from_project" | "no_project_location" | null; project_location_name: string | null; project_distance_m: number | null;
         },
         { user_id: string; kind: "in" | "out"; at?: string; source: "manager"; edit_reason: string; project_id?: string | null; note?: string | null },
         { at?: string; kind?: "in" | "out"; edit_reason?: string; project_id?: string | null; note?: string | null }

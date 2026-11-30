@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-30-attendance-project-site",
+    date: "2026-11-30",
+    title: "Punches checked against the project's site",
+    body: "When someone chooses a project as they punch in, Time & Attendance now checks they're at that project's site — not just at any work location — and shows how far away they were if not. Set each project's site in the project's Settings → Site location.",
+    help: "/help#attendance",
+    minRole: "manager",
+  },
+  {
     id: "2026-11-30-private-chats",
     date: "2026-11-30",
     title: "Private one-to-one chats",
