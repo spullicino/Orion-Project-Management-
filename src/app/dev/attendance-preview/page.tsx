@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { UnreadProvider } from "@/components/chat/unread-provider";
+import { AttendanceSettings } from "@/components/attendance/attendance-settings";
 import { DayRows } from "@/components/attendance/day-rows";
+import { EmployeeForm } from "@/components/attendance/employee-form";
 import { LocationsView } from "@/components/attendance/locations-view";
 import { PunchPanel } from "@/components/attendance/punch-panel";
 import { TimesheetView } from "@/components/attendance/timesheet-view";
@@ -68,6 +70,36 @@ export default async function AttendancePreview({ searchParams }: { searchParams
               person=""
               presets={[{ label: "This week", from: "2026-11-23", to: "2026-11-28" }, { label: "Last week", from: "2026-11-16", to: "2026-11-22" }]}
               nowLocal="2026-11-28T17:00"
+            />
+          )}
+          {view === "employee" && (
+            <Card>
+              <CardContent className="p-5">
+                <EmployeeForm
+                  userId="a"
+                  employee={{ employee_no: "E001", position: "Electrician", start_date: "2024-03-01", daily_hours: 8, work_days: [1, 2, 3, 4, 5], ot_multiplier: 1.5, annual_leave_hours: 192 }}
+                  privateDetails={{ id_card_no: "123456M", hourly_cost: 14.5 }}
+                  canEdit
+                  showPrivate
+                />
+              </CardContent>
+            </Card>
+          )}
+          {view === "settings" && (
+            <AttendanceSettings
+              settings={{ ot_after_daily_hours: 8, ot_saturday: true, ot_sunday: true, ot_public_holidays: true }}
+              leaveTypes={[
+                ["Annual leave", true, true, false, "#2d57a3"],
+                ["Sick leave", true, false, true, "#dc2626"],
+                ["Unpaid leave", false, false, false, "#64748b"],
+                ["Bereavement", true, false, false, "#475569"],
+                ["Marriage", true, false, false, "#db2777"],
+                ["Birth", true, false, true, "#7c3aed"],
+                ["Injury", true, false, true, "#ea580c"],
+                ["Time off in lieu", true, false, false, "#0d9488"],
+              ].map(([name, paid, deducts_annual, needs_certificate, color], i) => ({
+                id: `t${i}`, name: name as string, paid: paid as boolean, deducts_annual: deducts_annual as boolean, needs_certificate: needs_certificate as boolean, color: color as string, position: i, active: true,
+              }))}
             />
           )}
           {view === "locations" && (

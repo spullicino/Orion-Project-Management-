@@ -2697,3 +2697,66 @@ describe("Time & Attendance: punch matched to the chosen project's site", () => 
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Time & Attendance: employee details, leave types and overtime rules", () => {
+  type Row = Record<string, unknown>;
+  const grant = (u: string, level: string) =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', 'attendance', '${level}', '${USERS.admin}');`;
+  const details = `
+    insert into public.ta_employees (user_id, employee_no, position) values ('${USERS.tech1}', 'E001', 'Technician');
+    insert into public.ta_employee_private (user_id, id_card_no, hourly_cost) values ('${USERS.tech1}', '123456M', 14.50);`;
+
+  it("HR and administrators edit details; the change (not the cost itself) goes to the audit log", async () => {
+    await withSetup(`${grant(USERS.basic, "viewer")} ${details}`, USERS.basic, async (db) => {
+      await db.query(`update public.ta_employees set position = 'Senior technician' where user_id = '${USERS.tech1}'`);
+      await db.query(`update public.ta_employee_private set hourly_cost = 16 where user_id = '${USERS.tech1}'`);
+      expect((await db.query<Row>(`select hourly_cost, id_card_no from public.ta_employee_private where user_id = '${USERS.tech1}'`))[0]).toEqual({ hourly_cost: "16.00", id_card_no: "123456M" });
+      await db.query(`insert into public.ta_employees (user_id, employee_no) values ('${USERS.tech2}', 'E002')`);
+    });
+    await withSetup(`${grant(USERS.basic, "viewer")} ${details}`, USERS.admin, async (db) => {
+      await db.query(`update public.ta_employee_private set hourly_cost = 18 where user_id = '${USERS.tech1}'`);
+      const [log] = await db.query<Row>("select title, changes from public.audit_log where entity = 'employee' order by id desc limit 1");
+      expect(log.changes).toEqual({ hourly_cost: "changed" });
+    });
+  });
+
+  it("managers see positions and hours but not cost or ID card numbers; employees see only their own (and their own ID number)", async () => {
+    await withSetup(`${grant(USERS.manager, "manager")} ${grant(USERS.tech1, "agent")} ${grant(USERS.tech2, "agent")} ${details}`, USERS.manager, async (db) => {
+      expect(await count(db, "select 1 from public.ta_employees")).toBe(1);
+      expect(await count(db, "select 1 from public.ta_employee_private")).toBe(0);
+      await db.query(`update public.ta_employees set position = 'x'`);
+      expect(await count(db, "select 1 from public.ta_employees where position = 'x'")).toBe(0);
+    });
+    await withSetup(`${grant(USERS.tech1, "agent")} ${details}`, USERS.tech1, async (db) => {
+      expect((await db.query<Row>("select employee_no from public.ta_employees"))[0].employee_no).toBe("E001");
+      expect(await count(db, "select 1 from public.ta_employee_private")).toBe(0);
+      expect((await db.query<Row>("select public.my_id_card_no() as n"))[0].n).toBe("123456M");
+      expect(await db.fails(`update public.ta_employees set annual_leave_hours = 500 where user_id = '${USERS.tech1}'`)).toBeNull();
+      expect(await count(db, "select 1 from public.ta_employees where annual_leave_hours = 500")).toBe(0);
+    });
+    await withSetup(`${grant(USERS.tech1, "agent")} ${details}`, USERS.tech2, async (db) => {
+      expect(await count(db, "select 1 from public.ta_employees")).toBe(0);
+      expect((await db.query<Row>("select public.my_id_card_no() as n"))[0].n).toBeNull();
+    });
+  });
+
+  it("eight leave types to start with and overtime rules; only HR and administrators change them", async () => {
+    await withSetup(grant(USERS.tech1, "agent"), USERS.tech1, async (db) => {
+      expect((await db.query<Row>("select name from public.ta_leave_types order by position")).map((r) => r.name)).toEqual([
+        "Annual leave", "Sick leave", "Unpaid leave", "Bereavement", "Marriage", "Birth", "Injury", "Time off in lieu",
+      ]);
+      expect((await db.query<Row>("select ot_after_daily_hours, ot_saturday from public.ta_settings"))[0]).toEqual({ ot_after_daily_hours: "8.00", ot_saturday: true });
+      await db.query("update public.ta_settings set ot_after_daily_hours = 7");
+      expect(await db.fails("insert into public.ta_leave_types (name) values ('Party')")).toMatch(/row-level security/);
+    });
+    await withSetup(grant(USERS.basic, "viewer"), USERS.basic, async (db) => {
+      await db.query("update public.ta_settings set ot_after_daily_hours = 9");
+      await db.query("insert into public.ta_leave_types (name) values ('Study leave')");
+      expect(await count(db, "select 1 from public.ta_leave_types")).toBe(9);
+    });
+    await withSetup("", USERS.manager, async (db) => {
+      expect(await count(db, "select 1 from public.ta_leave_types")).toBe(0); // no Time & Attendance
+    });
+  });
+});

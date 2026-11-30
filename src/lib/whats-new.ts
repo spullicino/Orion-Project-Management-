@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-30-attendance-employees",
+    date: "2026-11-30",
+    title: "Time & Attendance: employee details and settings",
+    body: "New Employees and Settings tabs. Administrators and HR keep each person's employee number, position, working hours, leave allowance, overtime rate — and, privately, ID card number and hourly cost. Settings has the overtime rules and leave types. Projects get Budget hours in their Settings.",
+    help: "/help#attendance",
+    minRole: "manager",
+  },
+  {
     id: "2026-11-30-attendance-project-site",
     date: "2026-11-30",
     title: "Punches checked against the project's site",

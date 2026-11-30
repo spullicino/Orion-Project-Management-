@@ -9,7 +9,7 @@ import { hasRole } from "@/lib/auth/roles";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { getModuleLevel, type ModuleLevel } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
-import { addPunchSchema, editPunchSchema, locationSchema, punchSchema } from "@/lib/validation/attendance";
+import { addPunchSchema, editPunchSchema, employeeSchema, leaveTypeSchema, locationSchema, otSettingsSchema, projectBudgetSchema, punchSchema } from "@/lib/validation/attendance";
 
 const fail = (error: string): Result<never> => ({ ok: false, error });
 const first = (e: z.ZodError) => e.issues[0]?.message ?? "Check the details";
@@ -196,5 +196,77 @@ export async function removeProjectSite(locationId: string, projectId: string): 
   if (error) return fail(friendly(error.message));
   revalidatePath(`/projects/${projectId}/settings`);
   revalidatePath("/attendance", "layout");
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Stage 1: employee details, leave types, overtime rules (administrators and HR)
+// ---------------------------------------------------------------------------
+
+/** Administrators, or HR ("view & export only") in Time & Attendance. */
+async function hr() {
+  const me = await getCurrentProfile();
+  if (!me || me.status !== "active") return null;
+  if (me.role === "admin") return me;
+  return (await getModuleLevel(me, "attendance")) === "viewer" ? me : null;
+}
+const need0044 = (m: string) => (/does not exist|schema cache/.test(m) ? "Run database update 0044 first." : friendly(m));
+
+export async function saveEmployee(raw: unknown): Promise<Result> {
+  const me = await hr();
+  if (!me) return fail("Only administrators and HR can change employee details.");
+  const parsed = employeeSchema.safeParse(raw);
+  if (!parsed.success) return fail(first(parsed.error));
+  const { id_card_no, hourly_cost, ...details } = parsed.data;
+  const supabase = await createClient();
+  const { error } = await supabase.from("ta_employees").upsert({ ...details, work_days: [...new Set(details.work_days)].sort() }, { onConflict: "user_id" });
+  if (error) return fail(/duplicate key.*employee_no/.test(error.message) ? "That employee number is already used by someone else." : need0044(error.message));
+  const { error: e2 } = await supabase
+    .from("ta_employee_private")
+    .upsert({ user_id: details.user_id, id_card_no, hourly_cost: hourly_cost ?? null }, { onConflict: "user_id" });
+  if (e2) return fail(need0044(e2.message));
+  revalidatePath("/attendance", "layout");
+  revalidatePath("/profile");
+  return { ok: true };
+}
+
+export async function saveLeaveType(raw: unknown): Promise<Result> {
+  const me = await hr();
+  if (!me) return fail("Only administrators and HR can change leave types.");
+  const parsed = leaveTypeSchema.safeParse(raw);
+  if (!parsed.success) return fail(first(parsed.error));
+  const { id, ...row } = parsed.data;
+  const supabase = await createClient();
+  const { error } = id
+    ? await supabase.from("ta_leave_types").update(row).eq("id", id)
+    : await supabase.from("ta_leave_types").insert({ ...row, position: 100 });
+  if (error) return fail(need0044(error.message));
+  revalidatePath("/attendance", "layout");
+  return { ok: true };
+}
+
+export async function saveOtSettings(raw: unknown): Promise<Result> {
+  const me = await hr();
+  if (!me) return fail("Only administrators and HR can change the overtime rules.");
+  const parsed = otSettingsSchema.safeParse(raw);
+  if (!parsed.success) return fail(first(parsed.error));
+  const supabase = await createClient();
+  const { error } = await supabase.from("ta_settings").update({ ...parsed.data, updated_by: me.id }).eq("id", true);
+  if (error) return fail(need0044(error.message));
+  revalidatePath("/attendance", "layout");
+  return { ok: true };
+}
+
+/** Project managers: the project's budget hours (for costing in Time & Attendance). */
+export async function saveProjectBudget(raw: unknown): Promise<Result> {
+  const me = await getCurrentProfile();
+  if (!me || me.status !== "active" || !hasRole(me.role, "manager")) return fail("Only managers can do that.");
+  const parsed = projectBudgetSchema.safeParse(raw);
+  if (!parsed.success) return fail("Enter the budget hours as a number.");
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("projects").update({ budget_hours: parsed.data.budget_hours }).eq("id", parsed.data.project_id).select("id");
+  if (error) return fail(need0044(error.message));
+  if (!data?.length) return fail("Only this project's managers can change it.");
+  revalidatePath(`/projects/${parsed.data.project_id}/settings`);
   return { ok: true };
 }

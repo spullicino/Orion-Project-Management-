@@ -866,6 +866,31 @@ export const HELP_TOPICS: HelpTopic[] = [
         tip: "Hours count from each punch-in to the next punch-out, so breaks taken by punching out and in again aren't counted.",
       },
       {
+        title: "Employee details (administrators and HR)",
+        steps: [
+          "Open **Time & Attendance → Employees** and tap a person (or, for administrators, the card icon next to them in **Admin → Users**).",
+          "Fill in their **employee number**, **position**, **start date**, **normal hours per day** and **working days**, **annual leave allowance** (hours a year — 192 = 24 days of 8 hours) and **overtime rate**.",
+          "In the locked box: their **ID card number** and **hourly cost** — only administrators and HR ever see these.",
+          "Tap **Save details**. Every change is kept in the audit log (the hourly cost itself isn't written there, only that it changed).",
+        ],
+        tip: "Employees see their own details (not their hourly cost) in **Profile → Employment**. Managers see positions and hours, not costs or ID numbers.",
+      },
+      {
+        title: "Overtime rules and leave types (administrators and HR)",
+        steps: [
+          "Open **Time & Attendance → Settings**.",
+          "**Overtime:** after how many hours on a working day it counts as overtime, and whether all hours on Saturdays, Sundays and Malta public holidays are overtime.",
+          "**Leave types:** Annual, Sick, Unpaid, Bereavement, Marriage, Birth, Injury and Time off in lieu to start with. Tap the pencil to change one (paid, comes off annual leave, certificate needed, colour) or **Add** a new one. Switch one off instead of deleting it.",
+        ],
+      },
+      {
+        title: "Project budget hours",
+        steps: [
+          "Open the project, then **Settings → Budget hours**, enter the labour hours planned and tap **Save**.",
+          "Time & Attendance reports will compare it with the hours actually worked.",
+        ],
+      },
+      {
         title: "HR: download the timesheet report",
         steps: [
           "An administrator gives you **HR — view & export only** (or Manager) in **Admin → Modules → Time & Attendance**.",

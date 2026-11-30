@@ -142,6 +142,8 @@ export type ProjectRow = {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  /** Database update 0044. */
+  budget_hours?: number | null;
 };
 
 export type Database = {
@@ -471,6 +473,22 @@ export type Database = {
         { user_id: string; kind: "in" | "out"; at?: string; source: "manager"; edit_reason: string; project_id?: string | null; note?: string | null },
         { at?: string; kind?: "in" | "out"; edit_reason?: string; project_id?: string | null; note?: string | null }
       >;
+      ta_employees: Table<
+        { user_id: string; employee_no: string | null; position: string | null; start_date: string | null; daily_hours: number; work_days: number[]; ot_multiplier: number; annual_leave_hours: number; updated_by: string | null; updated_at: string },
+        { user_id: string; employee_no?: string | null; position?: string | null; start_date?: string | null; daily_hours?: number; work_days?: number[]; ot_multiplier?: number; annual_leave_hours?: number }
+      >;
+      ta_employee_private: Table<
+        { user_id: string; id_card_no: string | null; hourly_cost: number | null; updated_by: string | null; updated_at: string },
+        { user_id: string; id_card_no?: string | null; hourly_cost?: number | null }
+      >;
+      ta_leave_types: Table<
+        { id: string; name: string; paid: boolean; deducts_annual: boolean; needs_certificate: boolean; color: string; position: number; active: boolean; created_at: string },
+        { id?: string; name: string; paid?: boolean; deducts_annual?: boolean; needs_certificate?: boolean; color?: string; position?: number; active?: boolean }
+      >;
+      ta_settings: Table<
+        { id: boolean; ot_after_daily_hours: number; ot_saturday: boolean; ot_sunday: boolean; ot_public_holidays: boolean; updated_by: string | null; updated_at: string },
+        { id?: boolean; ot_after_daily_hours?: number; ot_saturday?: boolean; ot_sunday?: boolean; ot_public_holidays?: boolean; updated_by?: string | null }
+      >;
       as_files: Table<
         { id: string; ticket_id: string; message_id: string | null; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string | null; created_at: string },
         { id: string; ticket_id: string; message_id?: string | null; storage_path: string; file_name: string; mime_type?: string | null; size_bytes?: number | null; uploaded_by?: string | null }
@@ -636,6 +654,7 @@ export type Database = {
       };
       ta_last_punches: { Args: Record<string, never>; Returns: Database["public"]["Tables"]["ta_punches"]["Row"][] };
       queue_attendance_reminders: { Args: Record<string, never>; Returns: number };
+      my_id_card_no: { Args: Record<string, never>; Returns: string | null };
       open_direct_chat: { Args: { p_user: string }; Returns: string };
       move_daily_update_to_project: { Args: { p_update: string; p_project: string }; Returns: undefined };
       daily_comment_people: { Args: { p_update: string }; Returns: { user_id: string; first_name: string; last_name: string; email: string }[] };

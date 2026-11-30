@@ -1,6 +1,7 @@
 "use client";
 
-import { Search, UserMinus, UserPlus } from "lucide-react";
+import { IdCard, Search, UserMinus, UserPlus } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { changeRole, setUserStatus } from "@/app/(app)/admin/actions";
 import { UserAvatar } from "@/components/ui/avatar";
@@ -33,6 +34,16 @@ function UserRow({ user, avatarUrl, isMe }: { user: Profile; avatarUrl: string |
           <p className="truncate text-sm text-muted-foreground">{user.email}</p>
         </div>
         <EditNameButton user={user} />
+        {!deactivated && (
+          <Link
+            href={`/attendance/employees/${user.id}`}
+            aria-label={`Employment details for ${fullName(user)}`}
+            title="Employment details (Time & Attendance)"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <IdCard className="size-5" aria-hidden />
+          </Link>
+        )}
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:w-[340px]">
         <RoleSelect

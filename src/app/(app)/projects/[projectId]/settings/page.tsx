@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { ProjectBudgetCard } from "@/components/attendance/project-budget-card";
 import { ProjectSiteCard } from "@/components/attendance/project-site-card";
 import { ProjectForm } from "@/components/projects/project-form";
 import { createClient } from "@/lib/supabase/server";
@@ -15,7 +16,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
   const { projectId } = await params;
   const me = await requireRole("manager");
   const supabase = await createClient();
-  const [board, clients, people, sites] = await Promise.all([
+  const [board, clients, people, sites, budget] = await Promise.all([
     getBoard(projectId),
     listClients(),
     listActivePeople(),
@@ -26,6 +27,13 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
       .eq("project_id", projectId)
       .order("created_at")
       .then((r) => (r.error ? [] : (r.data ?? []))),
+    // Budget hours (database update 0044; undefined before it, and the card is hidden).
+    supabase
+      .from("projects")
+      .select("budget_hours")
+      .eq("id", projectId)
+      .maybeSingle()
+      .then((r) => (r.error ? undefined : r.data?.budget_hours == null ? null : Number(r.data.budget_hours))),
   ]);
   if (!board) notFound();
   return (
@@ -38,6 +46,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
           <ProjectForm key={board.project.id} mode="edit" project={board.project} clients={clients} />
         </CardContent>
       </Card>
+      {budget !== undefined && <ProjectBudgetCard key={String(budget)} projectId={board.project.id} budgetHours={budget} />}
       <ProjectSiteCard key={sites.map((x) => `${x.id}${x.lat}${x.lng}${x.radius_m}`).join("|")} projectId={board.project.id} sites={sites} />
       <MembersCard
         board={board}

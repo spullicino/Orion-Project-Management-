@@ -21,11 +21,20 @@ export const metadata: Metadata = { title: "Profile" };
 
 export default async function ProfilePage() {
   const profile = await requireActiveProfile();
-  const [[avatarUrl], prefs, aftersales] = await Promise.all([
-    resolveAvatarUrls(await createClient(), [profile.avatar_url]),
+  const supabase = await createClient();
+  const [[avatarUrl], prefs, aftersales, attendance] = await Promise.all([
+    resolveAvatarUrls(supabase, [profile.avatar_url]),
     loadPrefs(),
     getModuleLevel(profile, "aftersales"),
+    getModuleLevel(profile, "attendance"),
   ]);
+  // My employment details (Time & Attendance; database update 0044). Read only here.
+  const [employment, idCard] = attendance
+    ? await Promise.all([
+        supabase.from("ta_employees").select("employee_no, position, start_date, daily_hours, work_days, annual_leave_hours").eq("user_id", profile.id).maybeSingle().then((r) => (r.error ? null : r.data)),
+        supabase.rpc("my_id_card_no").then((r) => (r.error ? null : r.data)),
+      ])
+    : [null, null];
   const roleInfo = ROLES.find((r) => r.value === profile.role);
 
   return (
@@ -43,6 +52,36 @@ export default async function ProfilePage() {
         </Card>
 
         <div className="grid content-start gap-5">
+          {employment && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Employment</CardTitle>
+                <CardDescription>Kept by HR. Ask them if something is wrong.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+                  {[
+                    ["Employee no.", employment.employee_no],
+                    ["Position", employment.position],
+                    ["Started", employment.start_date ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${employment.start_date}T12:00:00Z`)) : null],
+                    ["ID card no.", idCard],
+                    [
+                      "Working hours",
+                      `${Number(employment.daily_hours)} h a day · ${(employment.work_days as number[]).map((d) => ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d]).join(", ")}`,
+                    ],
+                    ["Annual leave", `${Number(employment.annual_leave_hours)} hours a year`],
+                  ]
+                    .filter(([, v]) => v)
+                    .map(([k, v]) => (
+                      <div key={k as string} className="contents">
+                        <dt className="text-muted-foreground">{k}</dt>
+                        <dd className="font-medium">{v}</dd>
+                      </div>
+                    ))}
+                </dl>
+              </CardContent>
+            </Card>
+          )}
           {prefs.ok && prefs.data && <NotificationSettings initial={prefs.data} pushAvailable={prefs.data.pushAvailable} />}
           <Card>
             <CardHeader>

@@ -57,3 +57,56 @@ export async function loadLocations(supabase: Db): Promise<TaLocation[]> {
   if (error) throw error;
   return data ?? [];
 }
+
+export type TaEmployee = {
+  user_id: string;
+  employee_no: string | null;
+  position: string | null;
+  start_date: string | null;
+  daily_hours: number;
+  work_days: number[];
+  ot_multiplier: number;
+  annual_leave_hours: number;
+};
+export type TaEmployeePrivate = { user_id: string; id_card_no: string | null; hourly_cost: number | null };
+export type TaLeaveType = { id: string; name: string; paid: boolean; deducts_annual: boolean; needs_certificate: boolean; color: string; position: number; active: boolean };
+export type TaSettings = { ot_after_daily_hours: number; ot_saturday: boolean; ot_sunday: boolean; ot_public_holidays: boolean };
+
+export const EMPLOYEE_DEFAULTS: Omit<TaEmployee, "user_id"> = {
+  employee_no: null,
+  position: null,
+  start_date: null,
+  daily_hours: 8,
+  work_days: [1, 2, 3, 4, 5],
+  ot_multiplier: 1.5,
+  annual_leave_hours: 192,
+};
+
+const num = (v: unknown) => (v == null ? null : Number(v));
+
+/** Employment details (everyone this person may see). Throws before database update 0044. */
+export async function loadEmployees(supabase: Db): Promise<TaEmployee[]> {
+  const { data, error } = await supabase.from("ta_employees").select("user_id, employee_no, position, start_date, daily_hours, work_days, ot_multiplier, annual_leave_hours");
+  if (error) throw error;
+  return (data ?? []).map((e) => ({ ...e, daily_hours: Number(e.daily_hours), ot_multiplier: Number(e.ot_multiplier), annual_leave_hours: Number(e.annual_leave_hours) }));
+}
+
+/** ID card numbers and hourly costs — administrators and HR only (others get nothing). */
+export async function loadEmployeePrivate(supabase: Db): Promise<TaEmployeePrivate[]> {
+  const { data } = await supabase.from("ta_employee_private").select("user_id, id_card_no, hourly_cost");
+  return (data ?? []).map((p) => ({ ...p, hourly_cost: num(p.hourly_cost) }));
+}
+
+export async function loadLeaveTypes(supabase: Db): Promise<TaLeaveType[]> {
+  const { data, error } = await supabase.from("ta_leave_types").select("id, name, paid, deducts_annual, needs_certificate, color, position, active").order("position").order("name");
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function loadTaSettings(supabase: Db): Promise<TaSettings> {
+  const { data, error } = await supabase.from("ta_settings").select("ot_after_daily_hours, ot_saturday, ot_sunday, ot_public_holidays").maybeSingle();
+  if (error) throw error;
+  return data
+    ? { ...data, ot_after_daily_hours: Number(data.ot_after_daily_hours) }
+    : { ot_after_daily_hours: 8, ot_saturday: true, ot_sunday: true, ot_public_holidays: true };
+}
