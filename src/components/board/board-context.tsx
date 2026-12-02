@@ -10,8 +10,10 @@ import type { Board, BoardTask, Member, StatusLabel, TaskDetail } from "@/types/
 import type { AppRole } from "@/types/database";
 
 export type BoardPerms = {
-  /** Can create/update tasks (managers, or technicians who are members). */
+  /** Can create/update tasks: the project's managers and administrators. */
   canEdit: boolean;
+  /** Can comment on tasks: also technicians on the project (they view tasks but don't change them). */
+  canComment?: boolean;
   /** Managers and admins: groups, people, dependencies, settings, delete tasks. */
   canManage: boolean;
   /** Only the user themself may be (un)assigned by technicians. */

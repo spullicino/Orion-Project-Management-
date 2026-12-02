@@ -7,7 +7,7 @@ import type { AppRole } from "@/types/database";
 export const ROLES: { value: AppRole; label: string; description: string }[] = [
   { value: "admin", label: "Administrator", description: "Everything: settings, users, all projects, management chat." },
   { value: "manager", label: "Manager", description: "Create projects and run the projects they're on: people, Gantt charts and client exports." },
-  { value: "technician", label: "Technician", description: "Work on assigned projects: update tasks, daily updates, photos, chat." },
+  { value: "technician", label: "Technician", description: "Work on assigned projects: see tasks and comment, daily updates, photos, chat, materials." },
   { value: "basic", label: "Basic", description: "Read-only access to assigned projects." },
 ];
 
@@ -30,6 +30,7 @@ export const can = {
   /** Managers+ get project-wide views (e.g. "needs attention") — for the projects they can see. */
   seeAllProjects: (r?: AppRole | null) => hasRole(r, "manager"),
   managementChat: (r?: AppRole | null) => hasRole(r, "manager"),
-  editAssignedWork: (r?: AppRole | null) => hasRole(r, "technician"),
+  /** Change project tasks (status, dates, checklist…). Technicians view them and comment (database update 0047). */
+  editAssignedWork: (r?: AppRole | null) => hasRole(r, "manager"),
   postDailyUpdate: (r?: AppRole | null) => hasRole(r, "technician"),
 };

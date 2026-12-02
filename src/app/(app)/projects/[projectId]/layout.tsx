@@ -35,7 +35,9 @@ export default async function ProjectLayout({ children, params }: { children: Re
   const canManage = hasRole(me.role, "manager");
   const perms = {
     canManage,
-    canEdit: canManage || (me.role === "technician" && isMember),
+    // Technicians on the project see the tasks and comment on them; managers and administrators change them.
+    canEdit: canManage,
+    canComment: canManage || (me.role === "technician" && isMember),
     meId: me.id,
     role: me.role,
   };
@@ -86,7 +88,9 @@ export default async function ProjectLayout({ children, params }: { children: Re
         )}
       </header>
       {!perms.canEdit && (
-        <p className="mb-4 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">You can view this project but not change it.</p>
+        <p className="mb-4 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+          {perms.canComment ? "You can view the tasks and comment on them. Managers change them." : "You can view this project but not change it."}
+        </p>
       )}
       <ProjectTabs projectId={p.id} canManage={canManage} />
       {children}

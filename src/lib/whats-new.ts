@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-02-technicians-view-tasks",
+    date: "2026-12-02",
+    title: "Project tasks: technicians view and comment",
+    body: "Technicians now see their projects' tasks and comment on them; the project's managers and administrators make the changes (status, dates, checklists, files, who's on it). Daily updates, photos, chat and material requests work as before.",
+    help: "/help#tasks",
+    minRole: "technician",
+  },
+  {
     id: "2026-11-30-attendance-reports",
     date: "2026-11-30",
     title: "Time & Attendance: Overview and monthly reports",

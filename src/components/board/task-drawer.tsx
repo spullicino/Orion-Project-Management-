@@ -423,6 +423,11 @@ function DrawerBody({ task }: { task: BoardTask }) {
             </Section>
 
             {/* Internal notes */}
+            {!perms.canEdit && detail.task.internal_notes?.trim() && (
+              <Section title="Internal notes">
+                <p className="whitespace-pre-wrap break-words text-sm">{detail.task.internal_notes}</p>
+              </Section>
+            )}
             {perms.canEdit && (
               <Section title="Internal notes">
                 <AutoSaveText
@@ -463,7 +468,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
                   </li>
                 ))}
               </ul>
-              {perms.canEdit ? (
+              {perms.canComment ?? perms.canEdit ? (
                 <form
                   className="flex items-end gap-2"
                   onSubmit={(e) => {

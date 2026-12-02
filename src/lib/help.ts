@@ -164,8 +164,16 @@ export const HELP_TOPICS: HelpTopic[] = [
     where: "Projects → a project → Board",
     guides: [
       {
+        title: "Technicians: see tasks and comment",
+        steps: [
+          "On projects you're added to, open a task to see its details, checklist, files and history.",
+          "Write in **Comments** and tap send — e.g. to say it's done or what's holding it up. The project's managers change the task itself.",
+          "Your daily updates, photos, chat and material requests work as before.",
+        ],
+      },
+      {
         title: "Add a task",
-        minRole: "technician",
+        minRole: "manager",
         steps: [
           "Open the project's **Board** tab.",
           "Under the right group, tap **Add a task**, type the name and press Enter.",
@@ -174,7 +182,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         title: "Update a task",
-        minRole: "technician",
+        minRole: "manager",
         steps: [
           "Tap the task to open its details.",
           "Change the **Status** (e.g. Working on it, Stuck, Done), **Owners**, **Priority**, **Start** and **Due** dates, or **Progress** (in steps of 5%).",
@@ -195,7 +203,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         title: "Make a task repeat",
-        minRole: "technician",
+        minRole: "manager",
         steps: [
           "Open the task and give it a **Due** date.",
           "Under **Repeat**, choose how often: every day, every weekday, every week, every 2 weeks, every month, every 3 months or every year.",
@@ -206,7 +214,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         title: "Add a task in between others, or change the order",
-        minRole: "technician",
+        minRole: "manager",
         steps: [
           "Open the task next to where the new one should go (tap it on the Board or the Gantt).",
           "At the bottom, tap **Insert task above** or **Insert task below**. Dates are suggested (just before or after it) — change them if needed.",
@@ -228,7 +236,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         title: "Duplicate a task in the same project",
-        minRole: "technician",
+        minRole: "manager",
         steps: [
           "Open the task and tap **Duplicate** at the bottom.",
           "Choose where the copy goes — the same group puts it **right below** the original — and whether to **keep the same dates**.",
@@ -238,7 +246,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         title: "Copy a task to other projects",
-        minRole: "technician",
+        minRole: "manager",
         steps: [
           "Open the task, e.g. an internal “Monthly bill”.",
           "At the bottom of the task, tap **Copy to other projects**.",
@@ -249,7 +257,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         title: "Keep a task internal (team only)",
-        minRole: "technician",
+        minRole: "manager",
         steps: [
           "Open the task, e.g. “Issue monthly invoice to client”.",
           "Switch on **Internal**. The task gets a 🔒 on the board.",
@@ -260,7 +268,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         title: "Make a task wait for another",
-        minRole: "technician",
+        minRole: "manager",
         steps: [
           "Open the task.",
           "Under **Waiting for**, tap **Add a task this one waits for** and pick the task that has to finish first.",
@@ -286,7 +294,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         title: "Use the Kanban view",
-        minRole: "technician",
+        minRole: "manager",
         steps: [
           "Open the project's **Kanban** tab — one column per status.",
           "Drag a card to another column to change its status. On a phone, press and hold the card first.",
@@ -336,7 +344,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "Open **My Tasks**.",
           "Tasks are grouped: Overdue, Due today, Next 7 days, Later, No due date and Done recently.",
-          "Tick the circle to mark a task done, or tap the task to open it.",
+          "Tap a task to open it. Managers tick the circle to mark project tasks done; technicians comment on them instead (general tasks you were given can be ticked by anyone).",
           "Tap a project name to open that project.",
         ],
       },

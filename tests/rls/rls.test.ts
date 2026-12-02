@@ -239,14 +239,20 @@ describe("project & task writes", () => {
     });
   });
 
-  it("a technician can create and update tasks on their project but not on others", async () => {
+  it("a technician sees their project's tasks and comments on them, but doesn't change them (0047)", async () => {
     await asUser(USERS.tech1, async (db) => {
+      expect(await count(db, `select 1 from public.tasks where id = '${TASKS.vallettaPartitions}'`)).toBe(1);
+      expect(await db.fails(insertTask(PROJECTS.valletta, GROUPS.vallettaInProgress))).toMatch(/row-level security/);
+      expect(await db.query(`update public.tasks set progress = 70 where id = '${TASKS.vallettaPartitions}' returning id`)).toHaveLength(0);
+      expect(await db.fails(`insert into public.task_checklist_items (task_id, title) values ('${TASKS.vallettaPartitions}', 'x')`)).toMatch(/row-level security/);
+      expect(await db.fails(`insert into public.attachments (task_id, storage_path, file_name, uploaded_by) values ('${TASKS.vallettaPartitions}', 'x', 'x.pdf', '${USERS.tech1}')`)).toMatch(/row-level security/);
+      expect(await db.fails(`insert into public.comments (task_id, author_id, body) values ('${TASKS.vallettaPartitions}', '${USERS.tech1}', 'Done the first coat')`)).toBeNull();
+      // Their other work on the project is unchanged.
+      expect(await db.fails(`insert into public.daily_updates (project_id, author_id, work_done) values ('${PROJECTS.valletta}', '${USERS.tech1}', 'x')`)).toBeNull();
+    });
+    await asUser(USERS.manager, async (db) => {
       expect(await db.fails(insertTask(PROJECTS.valletta, GROUPS.vallettaInProgress))).toBeNull();
-      expect(await db.fails(insertTask(PROJECTS.mosta, GROUPS.mostaInstall))).toMatch(/row-level security/);
-      const upd = await db.query(`update public.tasks set progress = 70 where id = '${TASKS.vallettaPartitions}' returning id`);
-      expect(upd).toHaveLength(1);
-      const other = await db.query(`update public.tasks set progress = 70 where id = '${TASKS.mostaRails}' returning id`);
-      expect(other).toHaveLength(0);
+      expect(await db.query(`update public.tasks set progress = 70 where id = '${TASKS.vallettaPartitions}' returning id`)).toHaveLength(1);
     });
   });
 
@@ -269,16 +275,13 @@ describe("project & task writes", () => {
     });
   });
 
-  it("technicians may assign themselves but not other people", async () => {
+  it("technicians don't assign anyone, not even themselves (0047)", async () => {
     await asUser(USERS.tech1, async (db) => {
       expect(
         await db.fails(`insert into public.task_assignees (task_id, user_id) values ('${TASKS.vallettaPartitions}', '${USERS.basic}')`),
       ).toMatch(/row-level security/);
-      // tech1 is already assigned to partitions; un-assign + re-assign self
-      await db.query(`delete from public.task_assignees where task_id = '${TASKS.vallettaPartitions}' and user_id = '${USERS.tech1}'`);
-      expect(
-        await db.fails(`insert into public.task_assignees (task_id, user_id) values ('${TASKS.vallettaPartitions}', '${USERS.tech1}')`),
-      ).toBeNull();
+      // tech1 is assigned to partitions and can't take themselves off.
+      expect(await db.query(`delete from public.task_assignees where task_id = '${TASKS.vallettaPartitions}' and user_id = '${USERS.tech1}' returning task_id`)).toHaveLength(0);
     });
   });
 
@@ -295,12 +298,12 @@ describe("project & task writes", () => {
   });
 
   it("task changes are recorded in the activity log with the actor", async () => {
-    await asUser(USERS.tech1, async (db) => {
+    await asUser(USERS.manager, async (db) => {
       await db.query(`update public.tasks set progress = 75 where id = '${TASKS.vallettaPartitions}'`);
       const [log] = await db.query<{ actor_id: string; changes: Record<string, unknown> }>(
         `select actor_id, changes from public.activity_log where task_id = '${TASKS.vallettaPartitions}' order by id desc limit 1`,
       );
-      expect(log.actor_id).toBe(USERS.tech1);
+      expect(log.actor_id).toBe(USERS.manager);
       expect(log.changes).toEqual({ progress: [60, 75] });
       expect(await db.fails(`insert into public.activity_log (project_id, action) values ('${PROJECTS.valletta}', 'fake')`)).toMatch(
         /row-level security/,
@@ -987,14 +990,16 @@ describe("repeating tasks", () => {
       from public.tasks n join public.tasks o on o.id = n.repeated_from where n.repeated_from = '${task}'`);
 
   it("finishing a weekly task creates next week's, with owners and an unticked checklist", async () => {
-    await asUser(USERS.tech1, async (db) => {
+    await asUser(USERS.manager, async (db) => {
       await db.query(`update public.tasks set repeat_rule = 'weekly' where id = '${task}'`);
       await db.query(`update public.tasks set status_id = ${done} where id = '${task}'`);
       const next = await nextOf(db);
       expect(next).toHaveLength(1);
       expect(next[0]).toMatchObject({ title: "Electrical first fix", done: false, days: 7, span_days: 7, owners: 1, checks: 3, ticked: 0 });
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.tech1}","role":"authenticated"}', true)`);
       const n = await db.query<{ title: string }>(`select title from public.notifications where user_id = '${USERS.tech1}' and task_id = '${next[0].id}'`);
       expect(n[0].title).toBe("🔁 Repeating task: Electrical first fix");
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.manager}","role":"authenticated"}', true)`);
 
       // Un-done and done again: still only one next task.
       await db.query(`update public.tasks set status_id = ${notDone} where id = '${task}'`);
@@ -1004,12 +1009,12 @@ describe("repeating tasks", () => {
   });
 
   it("stops after the 'until' date, and skips ahead when finished late", async () => {
-    await asUser(USERS.tech1, async (db) => {
+    await asUser(USERS.manager, async (db) => {
       await db.query(`update public.tasks set repeat_rule = 'monthly', repeat_until = due_date + 5 where id = '${task}'`);
       await db.query(`update public.tasks set status_id = ${done} where id = '${task}'`);
       expect(await nextOf(db)).toHaveLength(0);
     });
-    await asUser(USERS.tech1, async (db) => {
+    await asUser(USERS.manager, async (db) => {
       await db.query(`update public.tasks set repeat_rule = 'daily', start_date = null, due_date = public.malta_today() - 10 where id = '${task}'`);
       await db.query(`update public.tasks set status_id = ${done} where id = '${task}'`);
       const [n] = await db.query<{ due: string; today: string }>(
@@ -1030,7 +1035,7 @@ describe("repeating tasks", () => {
   });
 
   it("only known repeat options are accepted, and other projects' tasks can't be changed", async () => {
-    await asUser(USERS.tech1, async (db) => {
+    await asUser(USERS.manager, async (db) => {
       expect(await db.fails(`update public.tasks set repeat_rule = 'hourly' where id = '${task}'`)).toMatch(/check constraint/);
     });
     await asUser(USERS.tech2, async (db) => {
@@ -1414,15 +1419,21 @@ describe("inserting a task between others, and moving tasks", () => {
     });
   });
 
-  it("inserts above a task; technicians can insert but links are left to managers", async () => {
-    await asUser(USERS.tech1, async (db) => {
+  it("inserts above a task (managers); technicians can't insert (0047)", async () => {
+    await asUser(USERS.manager, async (db) => {
       await db.query(`select public.insert_task_at('${partition}', 'above', 'Set out walls')`);
       expect(await order(db)).toEqual(["Set out walls", "Partition walls", "Electrical first fix", "Data cabling"]);
+    });
+    await asUser(USERS.tech1, async (db) => {
+      expect(await db.fails(`select public.insert_task_at('${partition}', 'above', 'Set out walls')`)).toMatch(/row-level security/);
     });
   });
 
   it("moves a task before another, or to the end, and only for people who can edit", async () => {
     await asUser(USERS.tech1, async (db) => {
+      expect(await db.fails(`select public.move_task('${partition}', '${GROUPS.vallettaInProgress}', null)`)).toMatch(/can't move tasks/);
+    });
+    await asUser(USERS.manager, async (db) => {
       await db.query(`select public.move_task('${partition}', '${GROUPS.vallettaInProgress}', null)`);
       expect(await order(db)).toEqual(["Electrical first fix", "Data cabling", "Partition walls"]);
       await db.query(`select public.move_task('${partition}', '${GROUPS.vallettaInProgress}', '${elec}')`);
@@ -1784,11 +1795,14 @@ describe("audit trail and recycle bin", () => {
 
 // ---------------------------------------------------------------------------
 describe("duplicate a task in the same project", () => {
-  it("a technician on the project can copy a task into the same project, with its checklist unticked", async () => {
+  it("a manager on the project can copy a task into the same project, with its checklist unticked; a technician can't (0047)", async () => {
     const T = TASKS.vallettaPartitions;
+    await asUser(USERS.tech1, async (db) => {
+      expect(await db.fails(`select public.copy_task_to_projects('${T}', '[{"project_id":"${PROJECTS.valletta}","group_id":"${GROUPS.vallettaInProgress}"}]'::jsonb)`)).toMatch(/can't add tasks/);
+    });
     await withSetup(
       `insert into public.task_checklist_items (task_id, title, is_done) values ('${T}', 'Measure', true);`,
-      USERS.tech1,
+      USERS.manager,
       async (db) => {
         const [{ r }] = await db.query<{ r: { project_id: string; task_id: string }[] }>(
           `select public.copy_task_to_projects('${T}', '[{"project_id":"${PROJECTS.valletta}","group_id":"${GROUPS.vallettaInProgress}"}]'::jsonb) as r`,
@@ -1882,14 +1896,14 @@ describe("variations (VO-001 …)", () => {
     });
   });
 
-  it("technicians can't create variations or change their details, but can work on the task", async () => {
+  it("technicians can't create variations or change them (they view tasks only — 0047)", async () => {
     await asUser(USERS.tech1, async (db) => {
       expect(await db.fails(make())).toMatch(/Only managers/);
     });
     await withSetup(`${as(USERS.manager)} ${make()}; reset role;`, USERS.tech1, async (db) => {
-      expect(await db.fails("update public.tasks set variation_approval = 'approved' where variation_no = 1")).toMatch(/Only managers/);
-      await db.query("update public.tasks set progress = 50 where variation_no = 1");
-      expect((await db.query<Row>("select progress from public.tasks where variation_no = 1"))[0].progress).toBe(50);
+      expect(await db.query("update public.tasks set variation_approval = 'approved' where variation_no = 1 returning id")).toHaveLength(0);
+      expect(await db.query("update public.tasks set progress = 50 where variation_no = 1 returning id")).toHaveLength(0);
+      expect(await count(db, "select 1 from public.tasks where variation_no = 1")).toBe(1);
     });
     await withSetup(`${as(USERS.manager)} ${make()}; update public.tasks set variation_approval = 'approved' where variation_no = 1; reset role;`, USERS.manager, async (db) => {
       expect((await db.query<Row>("select variation_approval from public.tasks where variation_no = 1"))[0].variation_approval).toBe("approved");
