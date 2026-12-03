@@ -511,9 +511,28 @@ export type Database = {
         { id: string; user_id: string; kind: "in" | "out"; at: string; reason: string; status: "pending" | "approved" | "rejected" | "cancelled"; decided_by: string | null; decided_at: string | null; decision_note: string | null; punch_id: string | null; created_at: string },
         never
       >;
+      as_visits: Table<
+        {
+          id: string; ticket_id: string; number: number; status: "open" | "signed"; work_done: string | null; created_by: string | null; created_at: string; updated_at: string;
+          customer_name: string | null; customer_signature_path: string | null; customer_absent_reason: string | null; technician_signature_path: string | null;
+          technician_signed_by: string | null; signed_at: string | null; sign_lat: number | null; sign_lng: number | null; version: number; reopened_reason: string | null;
+          report_file_id: string | null; emailed_at: string | null; email_to: string | null; email_error: string | null;
+        },
+        { id?: string; ticket_id: string; created_by?: string; number?: number },
+        { work_done?: string | null; report_file_id?: string | null; emailed_at?: string | null; email_to?: string | null; email_error?: string | null }
+      >;
+      as_visit_people: Table<{ visit_id: string; user_id: string; added_at: string }, never>;
+      as_visit_logs: Table<
+        { id: string; visit_id: string; user_id: string; kind: "travel" | "onsite" | "pause"; started_at: string; ended_at: string | null; start_lat: number | null; start_lng: number | null; end_lat: number | null; end_lng: number | null; client_ref: string | null },
+        never
+      >;
+      as_visit_materials: Table<
+        { id: string; visit_id: string; description: string; quantity: number; unit: string | null; position: number; created_by: string | null; created_at: string },
+        { id?: string; visit_id: string; description: string; quantity?: number; unit?: string | null; position?: number }
+      >;
       as_files: Table<
-        { id: string; ticket_id: string; message_id: string | null; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string | null; created_at: string },
-        { id: string; ticket_id: string; message_id?: string | null; storage_path: string; file_name: string; mime_type?: string | null; size_bytes?: number | null; uploaded_by?: string | null }
+        { id: string; ticket_id: string; message_id: string | null; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string | null; created_at: string; visit_id?: string | null; file_role?: "photo_before" | "photo_after" | "photo" | "report" | null },
+        { id: string; ticket_id: string; message_id?: string | null; storage_path: string; file_name: string; mime_type?: string | null; size_bytes?: number | null; uploaded_by?: string | null; visit_id?: string | null; file_role?: "photo_before" | "photo_after" | "photo" | "report" | null }
       >;
       as_mail_settings: Table<{
         id: boolean;
@@ -688,6 +707,10 @@ export type Database = {
       ta_request_punch_fix: { Args: { p_kind: string; p_at: string; p_reason: string }; Returns: string };
       ta_decide_punch_fix: { Args: { p_request: string; p_approve: boolean; p_note: string | null }; Returns: undefined };
       ta_cancel_punch_fix: { Args: { p_request: string }; Returns: undefined };
+      as_visit_action: { Args: { p_visit: string; p_action: string; p_at: string | null; p_lat: number | null; p_lng: number | null; p_client_ref: string | null }; Returns: string };
+      as_sign_visit: { Args: { p_visit: string; p_customer_name: string | null; p_customer_signature: string | null; p_absent_reason: string | null; p_technician_signature: string; p_lat: number | null; p_lng: number | null }; Returns: undefined };
+      as_reopen_visit: { Args: { p_visit: string; p_reason: string }; Returns: undefined };
+      as_visit_time: { Args: { p_user: string; p_day: string }; Returns: { ticket_id: string; ref: string; subject: string; visit_number: number; start_at: string; end_at: string; work_min: number; pause_min: number }[] };
       open_direct_chat: { Args: { p_user: string }; Returns: string };
       move_daily_update_to_project: { Args: { p_update: string; p_project: string }; Returns: undefined };
       daily_comment_people: { Args: { p_update: string }; Returns: { user_id: string; first_name: string; last_name: string; email: string }[] };

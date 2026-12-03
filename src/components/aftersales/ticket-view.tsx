@@ -50,9 +50,14 @@ async function prepare(file: File): Promise<{ blob: Blob; name: string; type: st
   }
 }
 
-async function uploadTicketFile(ticketId: string, file: File, messageId: string | null): Promise<boolean> {
+export async function uploadTicketFile(
+  ticketId: string,
+  file: File,
+  messageId: string | null,
+  visit?: { visit_id: string; file_role: "photo_before" | "photo_after" | "photo" },
+): Promise<boolean> {
   const { blob, name, type } = await prepare(file);
-  const meta = { ticket_id: ticketId, id: crypto.randomUUID(), message_id: messageId, file_name: name.slice(0, 200) || "file", mime_type: type, size: blob.size };
+  const meta = { ticket_id: ticketId, id: crypto.randomUUID(), message_id: messageId, file_name: name.slice(0, 200) || "file", mime_type: type, size: blob.size, ...(visit ?? {}) };
   const start = await createTicketFileUpload(meta);
   if (!start.ok) return void toast.error(start.error), false;
   try {
@@ -148,7 +153,10 @@ export function TicketView({
   today,
   mailbox,
   nowMs,
+  visits,
 }: {
+  /** Job visits section (database update 0048). */
+  visits?: React.ReactNode;
   ticket: TicketDetail;
   lookups: AsLookups;
   meId: string;
@@ -400,6 +408,7 @@ export function TicketView({
 
         {/* Conversation */}
         <div className="grid gap-4 lg:order-1">
+          {visits}
           <ol className="grid gap-3" aria-label="Conversation">
             {conversation.map((m) => (
               <Message

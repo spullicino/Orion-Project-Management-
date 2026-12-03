@@ -1,0 +1,589 @@
+"use client";
+
+import { ArrowLeft, Camera, Car, CheckCircle2, CloudOff, FileText, Loader2, Mail, Pause, Play, Plus, RotateCcw, Square, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { removeMaterial, reopenVisit, resendVisitReport, saveMaterial, saveWorkDone, signVisit, visitAction } from "@/app/(app)/aftersales/visit-actions";
+import { SignaturePad } from "@/components/aftersales/signature-pad";
+import { uploadTicketFile } from "@/components/aftersales/ticket-view";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { hm } from "@/lib/attendance";
+import type { VisitDetail, VisitLog } from "@/lib/data/visits";
+import { cn } from "@/lib/utils";
+
+type Action = "travel" | "start" | "pause" | "resume" | "finish";
+type Material = VisitDetail["materials"][number];
+type Queued =
+  | { type: "action"; action: Action; at: string; lat: number | null; lng: number | null; ref: string }
+  | { type: "work"; text: string }
+  | { type: "material"; m: Material }
+  | { type: "remove"; id: string };
+
+const time = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Malta" }).format(new Date(iso));
+const KIND = { travel: "Travel", onsite: "On site", pause: "Pause" } as const;
+const qKey = (id: string) => `orion:visit-queue:${id}`;
+const readQ = (id: string): Queued[] => {
+  try {
+    return JSON.parse(localStorage.getItem(qKey(id)) ?? "[]") as Queued[];
+  } catch {
+    return [];
+  }
+};
+const writeQ = (id: string, q: Queued[]) => {
+  try {
+    if (q.length) localStorage.setItem(qKey(id), JSON.stringify(q));
+    else localStorage.removeItem(qKey(id));
+  } catch {
+    /* private mode */
+  }
+};
+const position = (): Promise<{ lat: number; lng: number } | null> =>
+  new Promise((resolve) => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    );
+  });
+
+/** Sends one queued change. false = no signal (keep it for later). */
+async function send(visitId: string, item: Queued): Promise<boolean | string> {
+  try {
+    const res =
+      item.type === "action"
+        ? await visitAction({ visit_id: visitId, action: item.action, at: item.at, lat: item.lat, lng: item.lng, client_ref: item.ref })
+        : item.type === "work"
+          ? await saveWorkDone(visitId, item.text)
+          : item.type === "material"
+            ? await saveMaterial({ ...item.m, visit_id: visitId })
+            : await removeMaterial(item.id);
+    return res.ok ? true : res.error;
+  } catch {
+    return false;
+  }
+}
+
+/** The person's own timer state from the logs. */
+function myState(logs: VisitLog[], meId: string): "idle" | "travel" | "onsite" | "pause" | "finished" {
+  const mine = logs.filter((l) => l.user_id === meId);
+  if (!mine.length) return "idle";
+  const open = mine.find((l) => !l.ended_at);
+  return open ? open.kind : "finished";
+}
+
+export function VisitView({
+  visit,
+  ticket,
+  meId,
+  meName,
+  canWork,
+  isManager,
+  nowMs,
+}: {
+  visit: VisitDetail;
+  ticket: { id: string; number: number; ref: string; subject: string; customer: string | null };
+  meId: string;
+  meName: string;
+  canWork: boolean;
+  isManager: boolean;
+  nowMs: number;
+}) {
+  const router = useRouter();
+  const locked = visit.status === "signed";
+  const editable = canWork && !locked;
+  const [logs, setLogs] = useState<VisitLog[]>(visit.logs);
+  const [work, setWork] = useState(visit.work_done ?? "");
+  const [materials, setMaterials] = useState<Material[]>(visit.materials);
+  const [draft, setDraft] = useState({ description: "", quantity: "1", unit: "" });
+  const [queued, setQueued] = useState(0);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [now, setNow] = useState(nowMs);
+  const [signing, setSigning] = useState(false);
+  const [reopening, setReopening] = useState(false);
+  const workSaved = useRef(visit.work_done ?? "");
+  const state = myState(logs, meId);
+
+  // Clock for the running timer.
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Changes made with no signal are sent (in order) when it's back.
+  const flush = useCallback(async () => {
+    const q = readQ(visit.id);
+    setQueued(q.length);
+    if (!q.length || !navigator.onLine) return;
+    const left = [...q];
+    while (left.length) {
+      const r = await send(visit.id, left[0]);
+      if (r === false) break;
+      if (typeof r === "string") toast.error(`A change saved on your phone couldn't be sent: ${r}`);
+      left.shift();
+      writeQ(visit.id, left);
+    }
+    setQueued(left.length);
+    if (left.length < q.length) router.refresh();
+  }, [visit.id, router]);
+  useEffect(() => {
+    const id = setTimeout(() => void flush(), 0);
+    window.addEventListener("online", flush);
+    return () => {
+      clearTimeout(id);
+      window.removeEventListener("online", flush);
+    };
+  }, [flush]);
+
+  /** Send now; with no signal keep it on the phone. */
+  const submit = async (item: Queued) => {
+    const r = navigator.onLine ? await send(visit.id, item) : false;
+    if (r === true) return true;
+    if (typeof r === "string") {
+      toast.error(r);
+      return false;
+    }
+    writeQ(visit.id, [...readQ(visit.id), item]);
+    setQueued(readQ(visit.id).length);
+    toast.warning("No signal — saved on this phone, it sends by itself when you're back online.");
+    return true;
+  };
+
+  const act = async (action: Action) => {
+    setBusy(action);
+    const pos = await position();
+    const at = new Date().toISOString();
+    const ok = await submit({ type: "action", action, at, lat: pos?.lat ?? null, lng: pos?.lng ?? null, ref: crypto.randomUUID() });
+    setBusy(null);
+    if (!ok) return;
+    // Show it straight away (the server has the same rules).
+    setLogs((ls) => {
+      const closed = ls.map((l) => (l.user_id === meId && !l.ended_at ? { ...l, ended_at: at } : l));
+      if (action === "finish") return closed;
+      const kind = action === "travel" ? "travel" : action === "pause" ? "pause" : "onsite";
+      return [...closed, { id: crypto.randomUUID(), user_id: meId, who: meName, kind, started_at: at, ended_at: null }];
+    });
+    router.refresh();
+  };
+
+  const saveWork = async () => {
+    if (work === workSaved.current) return;
+    workSaved.current = work;
+    await submit({ type: "work", text: work });
+  };
+
+  const minutes = (kind: VisitLog["kind"]) =>
+    Math.round(logs.filter((l) => l.kind === kind).reduce((n, l) => n + ((l.ended_at ? Date.parse(l.ended_at) : now) - Date.parse(l.started_at)) / 60000, 0));
+  const running = logs.find((l) => l.user_id === meId && !l.ended_at);
+
+  return (
+    <div className="grid gap-4">
+      <Link href={`/aftersales/tickets/${ticket.number}`} className="inline-flex h-11 items-center gap-1 justify-self-start text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" aria-hidden /> {ticket.ref}
+      </Link>
+      <header>
+        <p className="text-sm font-semibold text-muted-foreground">
+          {ticket.ref} · Visit {visit.number}
+          {visit.version > 1 ? ` (version ${visit.version})` : ""}
+        </p>
+        <h1 className="text-xl font-bold">{ticket.subject}</h1>
+        {ticket.customer && <p className="text-muted-foreground">{ticket.customer}</p>}
+      </header>
+
+      {queued > 0 && (
+        <p className="flex items-center gap-2 rounded-lg bg-warning/15 px-3 py-2 text-sm">
+          <CloudOff className="size-4 shrink-0" aria-hidden /> {queued} {queued === 1 ? "change is" : "changes are"} waiting for signal on this phone.
+        </p>
+      )}
+      {locked && (
+        <Card className="border-success/40 bg-success/5">
+          <CardContent className="grid gap-2 p-4">
+            <p className="flex items-center gap-2 font-semibold text-success">
+              <CheckCircle2 className="size-5" aria-hidden /> Signed{visit.signed_at ? ` · ${time(visit.signed_at)}` : ""} — locked
+            </p>
+            <p className="text-sm">
+              {visit.customer_absent_reason ? `Customer didn't sign: ${visit.customer_absent_reason}` : `Signed by ${visit.customer_name ?? "the customer"}`}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {visit.report_file_id && (
+                <Button asChild variant="outline">
+                  <a href={`/api/aftersales-files/${visit.report_file_id}`} target="_blank" rel="noreferrer">
+                    <FileText aria-hidden /> Service report (PDF)
+                  </a>
+                </Button>
+              )}
+              {canWork && (
+                <Button
+                  variant="ghost"
+                  disabled={!!busy}
+                  onClick={async () => {
+                    setBusy("email");
+                    const res = await resendVisitReport(visit.id);
+                    setBusy(null);
+                    if (!res.ok) return void toast.error(res.error);
+                    if (res.data!.emailedTo) toast.success(`Emailed to ${res.data!.emailedTo}`);
+                    else toast.error(res.data!.emailError ?? "Couldn't email it");
+                    router.refresh();
+                  }}
+                >
+                  {busy === "email" ? <Loader2 className="animate-spin" aria-hidden /> : <Mail aria-hidden />} {visit.emailed_at ? "Email again" : "Email to customer"}
+                </Button>
+              )}
+              {isManager && (
+                <Button variant="ghost" onClick={() => setReopening(true)}>
+                  <RotateCcw aria-hidden /> Reopen
+                </Button>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {visit.emailed_at ? `Emailed to ${visit.email_to} at ${time(visit.emailed_at)}.` : visit.email_error ? `Not emailed: ${visit.email_error}` : "Not emailed yet."}
+            </p>
+          </CardContent>
+        </Card>
+      )}
+      {!locked && visit.reopened_reason && <p className="rounded-lg bg-muted px-3 py-2 text-sm">Reopened: {visit.reopened_reason}</p>}
+
+      {/* Timer */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="flex items-center justify-between text-base">
+            Time
+            <span className="text-sm font-normal tabular-nums text-muted-foreground">
+              Travel {hm(minutes("travel"))} · On site {hm(minutes("onsite"))}
+            </span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          {editable && (
+            <>
+              {running && (
+                <p className={cn("text-center text-lg font-semibold", running.kind === "pause" ? "text-amber-700 dark:text-amber-300" : "text-primary")}>
+                  {KIND[running.kind]} since {time(running.started_at)} · {hm((now - Date.parse(running.started_at)) / 60000)}
+                </p>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                {(state === "idle" || state === "finished") && (
+                  <Button variant="outline" className="h-14" disabled={!!busy} onClick={() => act("travel")}>
+                    {busy === "travel" ? <Loader2 className="animate-spin" aria-hidden /> : <Car aria-hidden />} On my way
+                  </Button>
+                )}
+                {(state === "idle" || state === "travel" || state === "finished") && (
+                  <Button className="h-14 bg-success text-white hover:bg-success/90" disabled={!!busy} onClick={() => act("start")}>
+                    {busy === "start" ? <Loader2 className="animate-spin" aria-hidden /> : <Play aria-hidden />} {state === "finished" ? "Start again" : "Start job"}
+                  </Button>
+                )}
+                {state === "onsite" && (
+                  <Button variant="outline" className="h-14" disabled={!!busy} onClick={() => act("pause")}>
+                    {busy === "pause" ? <Loader2 className="animate-spin" aria-hidden /> : <Pause aria-hidden />} Pause
+                  </Button>
+                )}
+                {state === "pause" && (
+                  <Button className="h-14" disabled={!!busy} onClick={() => act("resume")}>
+                    {busy === "resume" ? <Loader2 className="animate-spin" aria-hidden /> : <Play aria-hidden />} Resume
+                  </Button>
+                )}
+                {(state === "onsite" || state === "pause" || state === "travel") && (
+                  <Button variant="outline" className="h-14 text-destructive" disabled={!!busy} onClick={() => act("finish")}>
+                    {busy === "finish" ? <Loader2 className="animate-spin" aria-hidden /> : <Square aria-hidden />} Finish
+                  </Button>
+                )}
+              </div>
+            </>
+          )}
+          {logs.length > 0 ? (
+            <ol className="grid gap-1 text-sm">
+              {logs.map((l) => (
+                <li key={l.id} className="flex flex-wrap gap-x-2">
+                  <span className="w-20 font-medium">{KIND[l.kind]}</span>
+                  <span className="tabular-nums">
+                    {time(l.started_at)} – {l.ended_at ? time(l.ended_at) : "now"}
+                  </span>
+                  <span className="text-muted-foreground">· {l.who}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-sm text-muted-foreground">Tap On my way when you leave, and Start job when you arrive.</p>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Work done */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Work done</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {editable ? (
+            <Textarea
+              value={work}
+              onChange={(e) => setWork(e.target.value)}
+              onBlur={() => void saveWork()}
+              maxLength={8000}
+              className="min-h-28"
+              placeholder="What was the fault and what did you do? e.g. Replaced the faulty smoke detector in zone 3 and tested the panel."
+              aria-label="Work done"
+            />
+          ) : (
+            <p className="whitespace-pre-wrap text-sm">{work || "—"}</p>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Materials */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Materials used</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          {materials.length > 0 ? (
+            <ul className="grid divide-y rounded-lg border">
+              {materials.map((m) => (
+                <li key={m.id} className="flex min-h-11 items-center gap-3 px-3 py-1.5 text-sm">
+                  <span className="w-20 shrink-0 font-semibold tabular-nums">
+                    {m.quantity}
+                    {m.unit ? ` ${m.unit}` : ""}
+                  </span>
+                  <span className="min-w-0 flex-1">{m.description}</span>
+                  {editable && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Remove ${m.description}`}
+                      onClick={async () => {
+                        if (await submit({ type: "remove", id: m.id })) setMaterials((ms) => ms.filter((x) => x.id !== m.id));
+                      }}
+                    >
+                      <Trash2 aria-hidden />
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">No materials yet.</p>
+          )}
+          {editable && (
+            <form
+              className="grid grid-cols-[1fr_5rem_5rem] gap-2 sm:grid-cols-[1fr_6rem_6rem_auto]"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const quantity = Number(draft.quantity.replace(",", "."));
+                if (!draft.description.trim()) return void toast.error("Write the material");
+                if (!Number.isFinite(quantity) || quantity <= 0) return void toast.error("Quantity must be more than 0");
+                const m = { id: crypto.randomUUID(), description: draft.description.trim(), quantity, unit: draft.unit.trim() || null };
+                if (await submit({ type: "material", m })) {
+                  setMaterials((ms) => [...ms, m]);
+                  setDraft({ description: "", quantity: "1", unit: "" });
+                }
+              }}
+            >
+              <Input value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} maxLength={300} placeholder="e.g. Optical smoke detector" aria-label="Material" />
+              <Input value={draft.quantity} onChange={(e) => setDraft({ ...draft, quantity: e.target.value })} inputMode="decimal" aria-label="Quantity" />
+              <Input value={draft.unit} onChange={(e) => setDraft({ ...draft, unit: e.target.value })} maxLength={20} placeholder="pcs, m…" aria-label="Unit" />
+              <Button type="submit" variant="outline" className="col-span-3 sm:col-span-1">
+                <Plus aria-hidden /> Add
+              </Button>
+            </form>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Photos */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Photos</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          {visit.photos.length > 0 ? (
+            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {visit.photos.map((p) => (
+                <li key={p.id}>
+                  <a href={`/api/aftersales-files/${p.id}`} target="_blank" rel="noreferrer" className="grid gap-1 text-xs">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- private file through our own link */}
+                    <img src={`/api/aftersales-files/${p.id}`} alt={p.file_name} className="aspect-square w-full rounded-lg border object-cover" loading="lazy" />
+                    <span className="text-muted-foreground">{p.role === "photo_before" ? "Before" : p.role === "photo_after" ? "After" : "Photo"}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">No photos yet.</p>
+          )}
+          {editable && (
+            <div className="grid grid-cols-2 gap-2">
+              {(["photo_before", "photo_after"] as const).map((role) => (
+                <label key={role} className={cn("flex h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border text-sm font-medium hover:bg-accent", busy === role && "opacity-60")}>
+                  {busy === role ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Camera className="size-4" aria-hidden />}
+                  {role === "photo_before" ? "Before photo" : "After photo"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    multiple
+                    className="sr-only"
+                    disabled={!!busy}
+                    onChange={async (e) => {
+                      const files = Array.from(e.target.files ?? []).slice(0, 6);
+                      e.target.value = "";
+                      if (!files.length) return;
+                      if (!navigator.onLine) return void toast.error("Photos need signal — take them now and add them when you're back online.");
+                      setBusy(role);
+                      for (const f of files) await uploadTicketFile(ticket.id, f, null, { visit_id: visit.id, file_role: role });
+                      setBusy(null);
+                      router.refresh();
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {editable && (
+        <Button
+          className="h-14 text-lg"
+          onClick={async () => {
+            await saveWork();
+            if (!work.trim()) return void toast.error("Write the work done first");
+            setSigning(true);
+          }}
+        >
+          Finish and sign
+        </Button>
+      )}
+
+      {signing && (
+        <SignDialog
+          visitId={visit.id}
+          summary={{ travel: minutes("travel"), onsite: minutes("onsite"), work, materials }}
+          customerDefault={ticket.customer}
+          meName={meName}
+          onClose={() => setSigning(false)}
+          onDone={() => {
+            setSigning(false);
+            router.refresh();
+          }}
+        />
+      )}
+      {reopening && <ReopenDialog visitId={visit.id} onClose={() => setReopening(false)} onDone={() => (setReopening(false), router.refresh())} />}
+    </div>
+  );
+}
+
+function SignDialog({
+  visitId,
+  summary,
+  customerDefault,
+  meName,
+  onClose,
+  onDone,
+}: {
+  visitId: string;
+  summary: { travel: number; onsite: number; work: string; materials: Material[] };
+  customerDefault: string | null;
+  meName: string;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [customerSig, setCustomerSig] = useState<string | null>(null);
+  const [techSig, setTechSig] = useState<string | null>(null);
+  const [absent, setAbsent] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent title="Sign off the visit" description="Show this to the customer. Once signed it's locked, and the report is emailed to them." className="max-w-lg">
+        <div className="grid gap-1 rounded-lg bg-muted p-3 text-sm">
+          <p>
+            <b>Time:</b> travel {hm(summary.travel)} · on site {hm(summary.onsite)}
+          </p>
+          <p className="whitespace-pre-wrap">
+            <b>Work done:</b> {summary.work}
+          </p>
+          {summary.materials.length > 0 && (
+            <p>
+              <b>Materials:</b> {summary.materials.map((m) => `${m.quantity}${m.unit ? ` ${m.unit}` : ""} ${m.description}`).join("; ")}
+            </p>
+          )}
+        </div>
+        {!absent ? (
+          <>
+            <label className="grid gap-1.5 text-sm font-medium">
+              Customer&apos;s name
+              <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder={customerDefault ? `e.g. someone at ${customerDefault}` : "Full name"} />
+            </label>
+            <SignaturePad label="Customer's signature" onChange={setCustomerSig} />
+          </>
+        ) : (
+          <label className="grid gap-1.5 text-sm font-medium">
+            Why couldn&apos;t the customer sign?
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Nobody on site, keys left with the guard" />
+          </label>
+        )}
+        <button type="button" className="h-11 justify-self-start text-sm text-primary hover:underline" onClick={() => setAbsent((a) => !a)}>
+          {absent ? "The customer can sign after all" : "The customer isn't available to sign"}
+        </button>
+        <SignaturePad label={`Technician's signature (${meName})`} onChange={setTechSig} />
+        <Button
+          className="h-12"
+          disabled={busy || !techSig || (absent ? reason.trim().length < 3 : !name.trim() || !customerSig)}
+          onClick={async () => {
+            if (!navigator.onLine) return void toast.error("Signing needs signal. Keep this screen open and tap again when you're back online.");
+            setBusy(true);
+            const pos = await position();
+            const res = await signVisit({
+              visit_id: visitId,
+              customer_name: absent ? null : name,
+              customer_signature: absent ? null : customerSig,
+              absent_reason: absent ? reason : null,
+              technician_signature: techSig,
+              lat: pos?.lat ?? null,
+              lng: pos?.lng ?? null,
+            });
+            setBusy(false);
+            if (!res.ok) return void toast.error(res.error);
+            if (res.data!.emailedTo) toast.success(`Signed — report emailed to ${res.data!.emailedTo}`);
+            else toast.warning(`Signed and the report is saved — but it wasn't emailed: ${res.data!.emailError}`);
+            onDone();
+          }}
+        >
+          {busy && <Loader2 className="animate-spin" aria-hidden />} Sign and lock
+        </Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ReopenDialog({ visitId, onClose, onDone }: { visitId: string; onClose: () => void; onDone: () => void }) {
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent title="Reopen this visit?" description="It can be changed and must be signed again. The signed report stays on the ticket; the new one is a new version.">
+        <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Why? (kept in the audit log)" aria-label="Reason" />
+        <Button
+          disabled={busy || reason.trim().length < 3}
+          onClick={async () => {
+            setBusy(true);
+            const res = await reopenVisit(visitId, reason);
+            setBusy(false);
+            if (!res.ok) return void toast.error(res.error);
+            toast.success("Reopened");
+            onDone();
+          }}
+        >
+          {busy && <Loader2 className="animate-spin" aria-hidden />} Reopen
+        </Button>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-03-job-visits",
+    date: "2026-12-03",
+    title: "Aftersales: job visits with a signed service report",
+    body: "On a ticket, tap New visit: time the travel and the job, write the work done, list the materials, take before/after photos, and get the customer to sign on the phone. A PDF service report is made, kept with the ticket and emailed to the customer.",
+    help: "/help#aftersales",
+    minRole: "technician",
+  },
+  {
     id: "2026-12-02-technicians-view-tasks",
     date: "2026-12-02",
     title: "Project tasks: technicians view and comment",

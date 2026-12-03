@@ -185,6 +185,7 @@ export async function registerTicketFile(input: unknown): Promise<Result> {
     mime_type: v.mime_type || null,
     size_bytes: v.size,
     uploaded_by: me.id,
+    ...(v.visit_id ? { visit_id: v.visit_id, file_role: v.file_role ?? "photo" } : {}),
   });
   if (error) return fail(friendly(error.message));
   refresh();

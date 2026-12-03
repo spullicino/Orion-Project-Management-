@@ -135,3 +135,47 @@ export async function sendAcknowledgement(
   await api.send(raw, t.gmail_thread_id);
   await admin.from("as_messages").insert({ ticket_id: t.id, kind: "event", author_id: null, body: `Automatic reply sent to ${to.email}`, email_message_id: id, email_status: "sent", email_to: to.email });
 }
+
+/**
+ * Emails a signed job visit's service report (PDF) to the customer, in the ticket's
+ * Gmail conversation, and notes it in the ticket's history.
+ */
+export async function sendVisitReport(
+  admin: Admin,
+  opts: { ticketId: string; visitNumber: number; pdf: Buffer; fileName: string; actorId: string },
+): Promise<{ ok: true; to: string } | { ok: false; error: string }> {
+  const { data: t } = await admin.from("as_tickets").select("id, number, subject, contact_id, gmail_thread_id").eq("id", opts.ticketId).maybeSingle();
+  if (!t) return { ok: false, error: "Ticket not found" };
+  try {
+    const g = await gmailFor(admin);
+    if (!g?.settings.mailbox) return { ok: false, error: "Gmail isn't connected (Aftersales → Settings)." };
+    const to = await recipient(admin, t);
+    if (!to) return { ok: false, error: "This ticket has no customer email address — add a contact with an email." };
+    const id = newMessageId(g.settings.mailbox);
+    const headers = await threadHeaders(admin, t.id);
+    const signature = g.settings.signature?.trim();
+    const ref = ticketRef(t.number);
+    const raw = await compose({
+      from: g.settings.mailbox,
+      to,
+      subject: replySubject(ref, `Service report – visit ${opts.visitNumber}`),
+      text: `Dear ${to.name ?? "customer"},\n\nPlease find attached the service report for our visit (${ref}, visit ${opts.visitNumber}), as signed on site.\n\nThank you.${signature ? `\n\n${signature}` : ""}`,
+      messageId: id,
+      ...headers,
+      attachments: [{ filename: opts.fileName, content: opts.pdf, contentType: "application/pdf" }],
+    });
+    const sent = await g.api.send(raw, t.gmail_thread_id);
+    await admin.from("as_messages").insert({
+      ticket_id: t.id,
+      kind: "event",
+      author_id: opts.actorId,
+      body: `Service report for visit ${opts.visitNumber} emailed to ${to.email}`,
+      email_message_id: id,
+      email_status: "sent",
+    });
+    if (!t.gmail_thread_id) await admin.from("as_tickets").update({ gmail_thread_id: sent.threadId }).eq("id", t.id);
+    return { ok: true, to: to.email };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+}

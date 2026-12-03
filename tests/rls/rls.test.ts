@@ -2938,3 +2938,83 @@ describe("Time & Attendance: daily hours per project, approval and correction re
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Aftersales job visits (field service)", () => {
+  type Row = Record<string, unknown>;
+  const grant = (u: string, level: string) =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', 'aftersales', '${level}', '${USERS.admin}');`;
+  const T = "70000000-0000-4000-8000-0000000000a1";
+  const V = "70000000-0000-4000-8000-0000000000b1";
+  const setup = `${grant(USERS.tech1, "agent")} ${grant(USERS.basic, "agent")} ${grant(USERS.manager, "manager")}
+    insert into public.as_tickets (id, subject, created_by) values ('${T}', 'Fire panel fault', '${USERS.admin}');`;
+  const visit = `insert into public.as_visits (id, ticket_id, created_by) values ('${V}', '${T}', '${USERS.tech1}');`;
+  const act = (a: string, extra = "null, null, null, null") => `select public.as_visit_action('${V}', '${a}', ${extra}) as r`;
+  const sig = (who: string) => `'tickets/${T}/visits/${V}/${who}.png'`;
+  const sign = (customer = `'Mr Borg'`, absent = "null") =>
+    `select public.as_sign_visit('${V}', ${customer}, ${sig("customer")}, ${absent}, ${sig("technician")}, 35.9, 14.5)`;
+
+  it("technicians time a visit: travel, start (ticket in progress, with them), pause, resume, finish", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      await db.query(visit.replace(`'${USERS.tech1}')`, `auth.uid())`));
+      expect((await db.query<Row>(`select number from public.as_visits where id = '${V}'`))[0].number).toBe(1);
+      for (const a of ["travel", "start", "pause", "resume", "finish"]) await db.query(act(a));
+      expect((await db.query<Row>(`select kind from public.as_visit_logs where visit_id = '${V}' order by started_at, kind desc`)).map((r) => r.kind).sort()).toEqual(["onsite", "onsite", "pause", "travel"]);
+      expect(await count(db, `select 1 from public.as_visit_logs where visit_id = '${V}' and ended_at is null`)).toBe(0);
+      expect((await db.query<Row>(`select status, assigned_to from public.as_tickets where id = '${T}'`))[0]).toEqual({ status: "in_progress", assigned_to: USERS.tech1 });
+      expect(await db.fails(act("pause"))).toMatch(/isn't running/);
+      // Sent twice after no signal: done once.
+      const ref = "'70000000-0000-4000-8000-0000000000c1'";
+      await db.query(act("start", `now() - interval '10 minutes', null, null, ${ref}`));
+      await db.query(act("start", `now() - interval '10 minutes', null, null, ${ref}`));
+      expect(await count(db, `select 1 from public.as_visit_logs where client_ref = ${ref}`)).toBe(1);
+    });
+  });
+
+  it("Basic users with Aftersales can see visits but not work on them; no Aftersales = nothing", async () => {
+    await withSetup(`${setup} ${visit}`, USERS.basic, async (db) => {
+      expect(await count(db, "select 1 from public.as_visits")).toBe(1);
+      expect(await db.fails(act("start"))).toMatch(/Only technicians, managers and administrators/);
+      expect(await db.fails(`insert into public.as_visit_materials (visit_id, description) values ('${V}', 'Cable')`)).toMatch(/row-level security/);
+    });
+    await withSetup(`${setup} ${visit}`, USERS.tech2, async (db) => {
+      expect(await count(db, "select 1 from public.as_visits")).toBe(0);
+      expect(await db.fails(act("start"))).toMatch(/Only technicians/);
+    });
+  });
+
+  it("signing needs the work done and both signatures (or why the customer couldn't), then locks everything", async () => {
+    await withSetup(`${setup} ${visit}`, USERS.tech1, async (db) => {
+      await db.query(`insert into public.as_visit_materials (visit_id, description, quantity, unit) values ('${V}', '2-core fire cable', 25, 'm')`);
+      await db.query(act("start"));
+      expect(await db.fails(sign())).toMatch(/work done first/);
+      await db.query(`update public.as_visits set work_done = 'Replaced faulty detector in zone 3, tested panel.' where id = '${V}'`);
+      expect(await db.fails(sign("null"))).toMatch(/customer needs to write their name/);
+      expect(await db.fails(`select public.as_sign_visit('${V}', 'Mr Borg', 'elsewhere/x.png', null, ${sig("technician")})`)).toMatch(/customer needs/);
+      await db.query(sign());
+      const [v] = await db.query<Row>(`select status, customer_name, technician_signed_by from public.as_visits where id = '${V}'`);
+      expect(v).toEqual({ status: "signed", customer_name: "Mr Borg", technician_signed_by: USERS.tech1 });
+      expect(await count(db, `select 1 from public.as_visit_logs where visit_id = '${V}' and ended_at is null`)).toBe(0);
+      // Locked.
+      expect(await db.query(`update public.as_visits set work_done = 'changed' where id = '${V}' returning id`)).toHaveLength(0);
+      expect(await db.fails(`insert into public.as_visit_materials (visit_id, description) values ('${V}', 'More')`)).toMatch(/row-level security/);
+      expect(await db.fails(act("start"))).toMatch(/signed and locked/);
+      expect(await db.fails(`update public.as_visits set status = 'open' where id = '${V}'`)).toMatch(/permission denied/);
+      expect(await db.fails(`select public.as_reopen_visit('${V}', 'Wrong materials')`)).toMatch(/Only Aftersales managers/);
+    });
+  });
+
+  it("the customer not being there is allowed with a reason; managers reopen with a reason (new version, audit log)", async () => {
+    await withSetup(`${setup} ${visit} update public.as_visits set work_done = 'Serviced the AC units' where id = '${V}';`, USERS.manager, async (db) => {
+      await db.query(sign("null", "'Customer not on site, keys left with the guard'"));
+      expect((await db.query<Row>(`select customer_absent_reason, customer_signature_path from public.as_visits where id = '${V}'`))[0]).toEqual({
+        customer_absent_reason: "Customer not on site, keys left with the guard",
+        customer_signature_path: null,
+      });
+      await db.query(`select public.as_reopen_visit('${V}', 'Forgot a filter in the materials')`);
+      expect((await db.query<Row>(`select status, version from public.as_visits where id = '${V}'`))[0]).toEqual({ status: "open", version: 2 });
+      await db.query("reset role");
+      expect((await db.query<Row>("select action from public.audit_log where entity = 'visit' order by id")).map((r) => r.action)).toEqual(["signed", "reopened"]);
+    });
+  });
+});

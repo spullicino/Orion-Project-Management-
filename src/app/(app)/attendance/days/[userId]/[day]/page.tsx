@@ -32,7 +32,27 @@ export default async function PersonDayPage({ params }: { params: Promise<{ user
   }
   const person = people.find((p) => p.id === userId);
   if (!person) notFound();
-  const [projects, tickets] = await Promise.all([listProjects().catch(() => []), loadTicketChoices(supabase)]);
+  const [projects, tickets, visitTime] = await Promise.all([
+    listProjects().catch(() => []),
+    loadTicketChoices(supabase),
+    // Job visits that day (Aftersales, database update 0048; nothing before it).
+    supabase.rpc("as_visit_time", { p_user: userId, p_day: day }).then((r) => (r.error ? [] : (r.data ?? []))),
+  ]);
+  const hhmm = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Europe/Malta" }).format(new Date(iso));
+  const suggestions = visitTime.map((v) => ({
+    kind: "ticket" as const,
+    project_id: null,
+    ticket_id: v.ticket_id,
+    label: null,
+    start: hhmm(v.start_at),
+    end: hhmm(v.end_at),
+    break_min: v.pause_min,
+    title: `${v.ref} visit ${v.visit_number} – ${v.subject}`,
+  }));
+  const ticketOptions = [
+    ...tickets.map((t) => ({ id: t.id, label: `${t.ref} – ${t.subject}` })),
+    ...visitTime.filter((v) => !tickets.some((t) => t.id === v.ticket_id)).map((v) => ({ id: v.ticket_id, label: `${v.ref} – ${v.subject}` })),
+  ];
   const saved = days[0] ?? null;
   const shifts = pairShifts(punches, now).filter((s) => maltaDate((s.in ?? s.out)!.at) === day);
   const rows = dayRows(shifts).filter((r) => r.date === day);
@@ -65,7 +85,8 @@ export default async function PersonDayPage({ params }: { params: Promise<{ user
           canEdit={level === "manager"}
           punchedMin={shifts.reduce((n, s) => n + (s.minutes ?? 0), 0)}
           projects={projects.filter((p) => p.status !== "archived" || saved?.lines.some((l) => l.project_id === p.id)).map((p) => ({ id: p.id, label: p.name }))}
-          tickets={tickets.map((t) => ({ id: t.id, label: `${t.ref} – ${t.subject}` }))}
+          tickets={ticketOptions}
+          suggestions={suggestions}
           onLeave={leave ? `${leave.type_name} (${leave.hours} h)` : null}
         />
       </div>

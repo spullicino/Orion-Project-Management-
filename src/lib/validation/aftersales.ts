@@ -96,6 +96,9 @@ export const ticketFileSchema = z.object({
   ticket_id: uuid,
   id: uuid,
   message_id: uuid.nullable().optional(),
+  /** Job visits (database update 0048): which visit, and before/after photo. */
+  visit_id: uuid.nullable().optional(),
+  file_role: z.enum(["photo_before", "photo_after", "photo"]).nullable().optional(),
   file_name: z.string().trim().min(1).max(200),
   mime_type: z.string().max(120),
   size: z
@@ -105,3 +108,30 @@ export const ticketFileSchema = z.object({
     .max(25 * 1024 * 1024, "Files must be under 25 MB"),
 });
 export type TicketFileInput = z.input<typeof ticketFileSchema>;
+
+export const visitMaterialSchema = z.object({
+  id: uuid,
+  visit_id: uuid,
+  description: z.string().trim().min(1, "Write the material").max(300),
+  quantity: z.number().positive("Quantity must be more than 0").max(99999),
+  unit: z.string().trim().max(20).nullable().default(null),
+});
+export const visitActionSchema = z.object({
+  visit_id: uuid,
+  action: z.enum(["travel", "start", "pause", "resume", "finish"]),
+  at: z.string().datetime().nullable().default(null),
+  lat: z.number().min(-90).max(90).nullable().default(null),
+  lng: z.number().min(-180).max(180).nullable().default(null),
+  client_ref: uuid,
+});
+export const signVisitSchema = z
+  .object({
+    visit_id: uuid,
+    customer_name: z.string().trim().max(120).nullable().default(null),
+    customer_signature: z.string().max(400_000).nullable().default(null), // PNG data URL
+    absent_reason: z.string().trim().max(300).nullable().default(null),
+    technician_signature: z.string().min(50, "The technician needs to sign").max(400_000),
+    lat: z.number().min(-90).max(90).nullable().default(null),
+    lng: z.number().min(-180).max(180).nullable().default(null),
+  })
+  .refine((v) => v.absent_reason || (v.customer_name && v.customer_signature), { message: "The customer needs to write their name and sign — or say why they couldn't" });

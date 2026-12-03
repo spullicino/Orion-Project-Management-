@@ -28,6 +28,7 @@ export function DayEditor({
   projects,
   tickets,
   onLeave,
+  suggestions = [],
 }: {
   userId: string;
   day: string;
@@ -40,6 +41,8 @@ export function DayEditor({
   projects: Option[];
   tickets: Option[];
   onLeave: string | null;
+  /** Job visits (Aftersales) this person did that day, to add as ticket lines. */
+  suggestions?: (DayLine & { title: string })[];
 }) {
   const router = useRouter();
   const [status, setStatus] = useState<DayStatus>(initialStatus);
@@ -82,6 +85,29 @@ export function DayEditor({
           {onLeave && <p className="text-sm text-muted-foreground">On approved leave this day: {onLeave}.</p>}
         </CardContent>
       </Card>
+
+      {status === "working" && canEdit && suggestions.length > 0 && (
+        <Card className="border-primary/40 bg-primary/5">
+          <CardContent className="grid gap-2 p-4">
+            <p className="text-sm font-semibold">Job visits this day</p>
+            {suggestions.map((s, i) => {
+              const added = lines.some((l) => l.kind === "ticket" && l.ticket_id === s.ticket_id && l.start === s.start);
+              return (
+                <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="min-w-0 flex-1">
+                    {s.title} · {s.start}–{s.end}
+                    {s.break_min ? ` · ${s.break_min} min paused` : ""} · {hm(lineMinutes(s))}
+                  </span>
+                  <Button size="sm" variant="outline" disabled={added} onClick={() => setLines((ls) => [...ls, { kind: "ticket", project_id: null, ticket_id: s.ticket_id, label: null, start: s.start, end: s.end, break_min: s.break_min }])}>
+                    {added ? "Added" : "Add as ticket line"}
+                  </Button>
+                </div>
+              );
+            })}
+            <p className="text-xs text-muted-foreground">Remember to shorten or remove the line it overlaps (e.g. Office / general work).</p>
+          </CardContent>
+        </Card>
+      )}
 
       {status === "working" && (
         <Card>

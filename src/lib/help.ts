@@ -999,6 +999,17 @@ export const HELP_TOPICS: HelpTopic[] = [
     summary: "Customers' aftersales and maintenance requests — only if an administrator gave you access.",
     guides: [
       {
+        title: "Job visits: time it, write it up, get it signed",
+        steps: [
+          "Going to the customer? Open the ticket and tap **New visit** (technicians, managers and administrators with Aftersales).",
+          "Tap **On my way** when you leave and **Start job** when you arrive. **Pause** / **Resume** for a break or a supplier run, and **Finish** when you're done. The ticket goes to In progress (and to you, if nobody had it).",
+          "Write the **Work done**, add the **Materials used** (type them: e.g. 25 m 2-core fire cable), and take **Before** and **After** photos.",
+          "Tap **Finish and sign**. Show the summary to the customer: they type their name and sign with a finger, then you sign. If nobody can sign, tap **The customer isn't available to sign** and say why.",
+          "**Sign and lock**: the visit can't be changed any more, the PDF **service report** is saved with the ticket (and in the client portal), and it's **emailed to the customer** from support@.",
+        ],
+        tip: "No signal on site? The timer, work done and materials are saved on the phone and sent when you're back online. Photos and signing need signal. A manager can **Reopen** a signed visit with a reason — signing again makes a new version.",
+      },
+      {
         title: "Who can use Aftersales",
         steps: [
           "Aftersales is a separate module. You only see it if an administrator gave you access — then it's in the bottom bar on phones (between **Projects** and **Overview**) and in the menu on computers.",
