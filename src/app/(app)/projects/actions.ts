@@ -517,26 +517,29 @@ export async function deleteChecklistItem(itemId: string): Promise<Result> {
   return { ok: true };
 }
 
-export async function addComment(input: unknown): Promise<Result> {
+export async function addComment(input: unknown): Promise<Result<{ id: string }>> {
   const me = await requireActiveProfile();
   const parsed = commentSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
   const supabase = await createClient();
-  const { error } = await supabase.from("comments").insert({ ...parsed.data, author_id: me.id });
+  const { data, error } = await supabase.from("comments").insert({ ...parsed.data, author_id: me.id }).select("id").single();
   if (error) return fail(friendly(error.message));
   queuePush();
   const projectId = await taskProjectId(supabase, parsed.data.task_id);
   if (projectId) refreshProject(projectId);
-  return { ok: true };
+  return { ok: true, data: { id: data.id } };
 }
 
+/** Deletes a comment and the files attached to it (database update 0049). */
 export async function deleteComment(commentId: string): Promise<Result> {
   await requireActiveProfile();
   if (!uuid.safeParse(commentId).success) return fail("Invalid request");
   const supabase = await createClient();
+  const { data: files } = await supabase.from("attachments").select("storage_path").eq("comment_id", commentId);
   const { data, error } = await supabase.from("comments").delete().eq("id", commentId).select("task_id");
   if (error) return fail(friendly(error.message));
   if (!data?.length) return fail("You can only delete your own comments.");
+  if (files?.length) await supabase.storage.from("project-files").remove(files.map((f) => f.storage_path));
   return { ok: true };
 }
 
@@ -561,7 +564,7 @@ export async function createAttachmentUpload(input: { taskId: string; fileName: 
   return { ok: true, data: { path: data.path, token: data.token } };
 }
 
-export async function saveAttachment(input: { taskId: string; path: string; fileName: string; size: number; contentType: string }): Promise<Result> {
+export async function saveAttachment(input: { taskId: string; path: string; fileName: string; size: number; contentType: string; commentId?: string | null }): Promise<Result> {
   const me = await requireActiveProfile();
   if (!uuid.safeParse(input.taskId).success) return fail("Invalid task");
   const supabase = await createClient();
@@ -574,8 +577,9 @@ export async function saveAttachment(input: { taskId: string; path: string; file
     mime_type: input.contentType.slice(0, 120) || null,
     size_bytes: input.size,
     uploaded_by: me.id,
+    ...(input.commentId && uuid.safeParse(input.commentId).success ? { comment_id: input.commentId } : {}),
   });
-  if (error) return fail(friendly(error.message));
+  if (error) return fail(/comment_id/.test(error.message) ? "Run database update 0049 first." : friendly(error.message));
   refreshProject(projectId);
   return { ok: true };
 }

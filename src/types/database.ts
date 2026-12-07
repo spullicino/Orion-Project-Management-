@@ -125,6 +125,8 @@ export type AttachmentRow = {
   size_bytes: number | null;
   uploaded_by: string | null;
   created_at: string;
+  /** Set when the file belongs to a comment (database update 0049). */
+  comment_id?: string | null;
 };
 
 export type ProjectRow = {

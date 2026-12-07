@@ -121,6 +121,9 @@ function DrawerBody({ task }: { task: BoardTask }) {
   const [detail, setDetail] = useState<TaskDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [comment, setComment] = useState("");
+  const [commentFiles, setCommentFiles] = useState<File[]>([]);
+  const [sendingComment, setSendingComment] = useState(false);
+  const commentFileInput = useRef<HTMLInputElement>(null);
   const [copyOpen, setCopyOpen] = useState(false);
   const [duplicateOpen, setDuplicateOpen] = useState(false);
   const [variationOpen, setVariationOpen] = useState(false);
@@ -160,6 +163,55 @@ function DrawerBody({ task }: { task: BoardTask }) {
     if (!res.ok) toast.error(res.error);
     else await load();
   };
+
+  /** One file to the project's storage, recorded on the task (or on a comment). */
+  async function uploadOne(file: File, commentId: string | null) {
+    let blob: Blob = file;
+    let name = file.name;
+    let type = file.type || "application/octet-stream";
+    // Phone photos are made smaller (still clear) so they upload quickly on site.
+    if (file.type.startsWith("image/") && !/heic|heif|gif/.test(file.type)) {
+      try {
+        const { default: imageCompression } = await import("browser-image-compression");
+        blob = await imageCompression(file, { maxWidthOrHeight: 2200, initialQuality: 0.85, maxSizeMB: 1.8, useWebWorker: true, fileType: "image/jpeg" });
+        name = file.name.replace(/\.[^.]+$/, "") + ".jpg";
+        type = "image/jpeg";
+      } catch {
+        /* send as it is */
+      }
+    }
+    if (blob.size > ATTACHMENT_MAX_BYTES) throw new Error(`${file.name} is larger than 25 MB.`);
+    const ticket = await createAttachmentUpload({ taskId: task.id, fileName: name, size: blob.size, contentType: type });
+    if (!ticket.ok || !ticket.data) throw new Error(ticket.ok ? "Upload failed" : ticket.error);
+    const { error: upErr } = await createClient().storage.from("project-files").uploadToSignedUrl(ticket.data.path, ticket.data.token, blob, { contentType: type });
+    if (upErr) throw new Error("Upload failed. Check your connection and try again.");
+    const saved = await saveAttachment({ taskId: task.id, path: ticket.data.path, fileName: name, size: blob.size, contentType: type, commentId });
+    if (!saved.ok) throw new Error(saved.error);
+  }
+
+  async function sendComment() {
+    if (!comment.trim() && !commentFiles.length) return;
+    setSendingComment(true);
+    const res = await addComment({ task_id: task.id, body: comment.trim() || "📎" });
+    if (!res.ok) {
+      setSendingComment(false);
+      return void toast.error(res.error);
+    }
+    let allSent = true;
+    for (const f of commentFiles) {
+      try {
+        await uploadOne(f, res.data!.id);
+      } catch (e) {
+        allSent = false;
+        toast.error((e as Error).message);
+      }
+    }
+    setSendingComment(false);
+    setComment("");
+    setCommentFiles([]);
+    if (!allSent) toast.error("Some files didn't attach — open the comment and try again with a better signal.");
+    await load();
+  }
 
   async function upload(files: FileList | null) {
     if (!files?.length) return;
@@ -390,9 +442,9 @@ function DrawerBody({ task }: { task: BoardTask }) {
                 )
               }
             >
-              {detail.attachments.length === 0 && <p className="text-sm text-muted-foreground">No files yet.</p>}
+              {detail.attachments.filter((a) => !a.comment_id).length === 0 && <p className="text-sm text-muted-foreground">No files yet.</p>}
               <ul className="grid gap-1">
-                {detail.attachments.map((a) => (
+                {detail.attachments.filter((a) => !a.comment_id).map((a) => (
                   <li key={a.id} className="flex items-center gap-2 rounded-lg border px-3 py-1">
                     <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                     <a href={`/api/attachments/${a.id}`} target="_blank" rel="noopener" className="min-w-0 flex-1 truncate py-2 text-sm text-primary hover:underline">
@@ -444,7 +496,9 @@ function DrawerBody({ task }: { task: BoardTask }) {
             {/* Comments */}
             <Section title={`Comments${detail.comments.length ? ` (${detail.comments.length})` : ""}`}>
               <ul className="grid gap-3">
-                {detail.comments.map((c) => (
+                {detail.comments.map((c) => {
+                  const files = detail.attachments.filter((a) => a.comment_id === c.id);
+                  return (
                   <li key={c.id} className="flex gap-3">
                     <UserAvatar person={c.author} src={board.members.find((m) => m.user_id === c.author_id)?.avatar_src} size={32} />
                     <div className="min-w-0 flex-1 rounded-xl bg-muted/60 px-3 py-2">
@@ -456,30 +510,96 @@ function DrawerBody({ task }: { task: BoardTask }) {
                             type="button"
                             className="ml-auto text-xs text-muted-foreground hover:text-destructive"
                             onClick={async () => {
-                              if (await confirm("Delete this comment?")) run(() => deleteComment(c.id));
+                              const ok = await confirm(
+                                "Delete this comment?",
+                                files.length ? { body: `Its ${files.length === 1 ? "attached file is" : `${files.length} attached files are`} deleted too.`, confirmLabel: "Delete" } : undefined,
+                              );
+                              if (ok) run(() => deleteComment(c.id));
                             }}
                           >
                             Delete
                           </button>
                         )}
                       </p>
-                      <p className="whitespace-pre-wrap break-words text-sm">{c.body}</p>
+                      {c.body !== "📎" && <p className="whitespace-pre-wrap break-words text-sm">{c.body}</p>}
+                      {files.length > 0 && (
+                        <ul className="mt-2 flex flex-wrap gap-2">
+                          {files.map((a) =>
+                            a.mime_type?.startsWith("image/") ? (
+                              <li key={a.id}>
+                                <a href={`/api/attachments/${a.id}`} target="_blank" rel="noopener" aria-label={`Open ${a.file_name}`}>
+                                  {/* eslint-disable-next-line @next/next/no-img-element -- private file through our own link */}
+                                  <img src={`/api/attachments/${a.id}`} alt={a.file_name} loading="lazy" className="size-20 rounded-lg border object-cover" />
+                                </a>
+                              </li>
+                            ) : (
+                              <li key={a.id}>
+                                <a
+                                  href={`/api/attachments/${a.id}`}
+                                  target="_blank"
+                                  rel="noopener"
+                                  className="inline-flex h-11 max-w-56 items-center gap-1.5 rounded-lg border bg-card px-2 text-sm text-primary hover:underline"
+                                >
+                                  <FileText className="size-4 shrink-0" aria-hidden /> <span className="truncate">{a.file_name}</span>
+                                </a>
+                              </li>
+                            ),
+                          )}
+                        </ul>
+                      )}
                     </div>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
               {perms.canComment ?? perms.canEdit ? (
                 <form
-                  className="flex items-end gap-2"
+                  className="grid gap-2"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    if (comment.trim()) run(() => addComment({ task_id: task.id, body: comment }), () => setComment(""));
+                    void sendComment();
                   }}
                 >
-                  <Textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Write a comment" aria-label="Write a comment" className="min-h-11" rows={2} maxLength={8000} />
-                  <Button type="submit" size="icon" aria-label="Send comment" disabled={!comment.trim() || pending}>
-                    <Send />
-                  </Button>
+                  {commentFiles.length > 0 && (
+                    <ul className="flex flex-wrap gap-2">
+                      {commentFiles.map((f, i) => (
+                        <li key={`${f.name}-${i}`} className="inline-flex max-w-56 items-center gap-1 rounded-lg border bg-card py-1 pl-2 text-sm">
+                          <Paperclip className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                          <span className="truncate">{f.name}</span>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${f.name}`}
+                            className="flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-accent"
+                            onClick={() => setCommentFiles((fs) => fs.filter((_, j) => j !== i))}
+                          >
+                            <X className="size-4" aria-hidden />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="flex items-end gap-2">
+                    <input
+                      ref={commentFileInput}
+                      type="file"
+                      multiple
+                      accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.dwg,.txt,.csv,.zip"
+                      className="sr-only"
+                      tabIndex={-1}
+                      aria-label="Choose photos or files to attach"
+                      onChange={(e) => {
+                        setCommentFiles((fs) => [...fs, ...Array.from(e.target.files ?? [])].slice(0, 10));
+                        e.target.value = "";
+                      }}
+                    />
+                    <Button type="button" variant="outline" size="icon" aria-label="Attach photos or files" disabled={sendingComment} onClick={() => commentFileInput.current?.click()}>
+                      <Paperclip />
+                    </Button>
+                    <Textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Write a comment" aria-label="Write a comment" className="min-h-11" rows={2} maxLength={8000} />
+                    <Button type="submit" size="icon" aria-label="Send comment" disabled={(!comment.trim() && !commentFiles.length) || sendingComment}>
+                      {sendingComment ? <Loader2 className="animate-spin" /> : <Send />}
+                    </Button>
+                  </div>
                 </form>
               ) : (
                 detail.comments.length === 0 && <p className="text-sm text-muted-foreground">No comments.</p>

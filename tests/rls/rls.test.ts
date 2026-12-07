@@ -3018,3 +3018,35 @@ describe("Aftersales job visits (field service)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("files on task comments (0049)", () => {
+  const C = "c1000000-0000-4000-8000-000000000001";
+  const comment = (author: string) =>
+    `insert into public.comments (id, task_id, author_id, body) values ('${C}', '${TASKS.vallettaPartitions}', '${author}', 'Photo of the wall');`;
+  const attach = (u: string, commentId: string | null = C) =>
+    `insert into public.attachments (task_id, storage_path, file_name, uploaded_by, comment_id) values ('${TASKS.vallettaPartitions}', '${PROJECTS.valletta}/tasks/${TASKS.vallettaPartitions}/a.jpg', 'a.jpg', '${u}', ${commentId ? `'${commentId}'` : "null"})`;
+
+  it("a technician attaches files to their own comment — not to someone else's, and not to the task itself", async () => {
+    await withSetup(comment(USERS.tech1), USERS.tech1, async (db) => {
+      expect(await db.fails(attach(USERS.tech1))).toBeNull();
+      expect(await db.fails(attach(USERS.tech1, null))).toMatch(/row-level security/);
+    });
+    await withSetup(comment(USERS.manager), USERS.tech1, async (db) => {
+      expect(await db.fails(attach(USERS.tech1))).toMatch(/row-level security/);
+    });
+    await withSetup(comment(USERS.tech2), USERS.tech2, async (db) => {
+      // tech2 isn't on the Valletta project.
+      expect(await db.fails(attach(USERS.tech2))).toMatch(/row-level security/);
+    });
+  });
+
+  it("deleting the comment deletes its files", async () => {
+    await withSetup(comment(USERS.tech1), USERS.tech1, async (db) => {
+      await db.query(attach(USERS.tech1));
+      expect(await count(db, `select 1 from public.attachments where comment_id = '${C}'`)).toBe(1);
+      await db.query(`delete from public.comments where id = '${C}'`);
+      expect(await count(db, `select 1 from public.attachments where comment_id = '${C}'`)).toBe(0);
+    });
+  });
+});

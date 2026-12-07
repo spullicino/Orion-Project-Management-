@@ -168,6 +168,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "On projects you're added to, open a task to see its details, checklist, files and history.",
           "Write in **Comments** and tap send — e.g. to say it's done or what's holding it up. The project's managers change the task itself.",
+          "To send site photos or a file, tap the **📎** next to the comment box, choose them (or take a photo), and send. They show under your comment.",
           "Your daily updates, photos, chat and material requests work as before.",
         ],
       },

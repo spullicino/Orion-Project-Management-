@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-07-comment-files",
+    date: "2026-12-07",
+    title: "Photos and files on task comments",
+    body: "Tap the 📎 next to a task's comment box to attach site photos or files to your comment — technicians too. Deleting the comment deletes its files (you're asked first).",
+    help: "/help#tasks",
+    minRole: "technician",
+  },
+  {
     id: "2026-12-03-job-visits",
     date: "2026-12-03",
     title: "Aftersales: job visits with a signed service report",

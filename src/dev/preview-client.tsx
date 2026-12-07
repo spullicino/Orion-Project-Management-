@@ -22,7 +22,10 @@ async function fakeDetail(id: string) {
       { id: "c2", task_id: id, title: "Confirm DB board location", is_done: false, position: 2 },
     ],
     comments: [{ id: "m1", task_id: id, author_id: "u3", body: "Waiting on landlord permit before chasing walls.", created_at: new Date(Date.now() - 3600e3).toISOString(), edited_at: null, author: person }],
-    attachments: [{ id: "a1", task_id: id, storage_path: "x", file_name: "Drawing-A-102.pdf", mime_type: "application/pdf", size_bytes: 284000, uploaded_by: "u2", created_at: new Date().toISOString() }],
+    attachments: [
+      { id: "a1", task_id: id, storage_path: "x", file_name: "Drawing-A-102.pdf", mime_type: "application/pdf", size_bytes: 284000, uploaded_by: "u2", created_at: new Date().toISOString() },
+      { id: "a2", task_id: id, storage_path: "x", file_name: "Permit-letter.pdf", mime_type: "application/pdf", size_bytes: 120000, uploaded_by: "u3", created_at: new Date().toISOString(), comment_id: "m1" },
+    ],
     blocked_by: task.blocked_by.map((b) => ({ id: b, title: previewBoard.tasks.find((t) => t.id === b)!.title, due_date: null, completed_at: null })),
     blocking: [],
     activity: [{ id: 1, action: "task.updated", changes: { status_id: ["l1", "l2"] }, created_at: new Date(Date.now() - 7200e3).toISOString(), actor_id: "u3", actor: person }],
