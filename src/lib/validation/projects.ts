@@ -113,6 +113,9 @@ export const commentSchema = z.object({ task_id: uuid, body: z.string().trim().m
 export const checklistItemSchema = z.object({ task_id: uuid, title: z.string().trim().min(1).max(300) });
 
 export const ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
+/** Videos on task comments (database update 0050 raises the storage limit to match). */
+export const VIDEO_MAX_BYTES = 200 * 1024 * 1024;
+export const maxBytesFor = (contentType: string) => (contentType.startsWith("video/") ? VIDEO_MAX_BYTES : ATTACHMENT_MAX_BYTES);
 
 export const milestoneSchema = z.object({
   title: z.string().trim().min(1, "Give the milestone a name").max(160),

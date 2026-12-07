@@ -26,7 +26,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { describeChange, shortDate } from "@/lib/board";
 import { createClient } from "@/lib/supabase/client";
 import { cn, fullName } from "@/lib/utils";
-import { ATTACHMENT_MAX_BYTES } from "@/lib/validation/projects";
+import { ATTACHMENT_MAX_BYTES, maxBytesFor } from "@/lib/validation/projects";
+import { uploadWithProgress } from "@/lib/offline/upload";
 import type { BoardTask, TaskDetail } from "@/types/board";
 import { useBoard } from "./board-context";
 import { CopyTaskDialog } from "./copy-task-dialog";
@@ -123,6 +124,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
   const [comment, setComment] = useState("");
   const [commentFiles, setCommentFiles] = useState<File[]>([]);
   const [sendingComment, setSendingComment] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
   const commentFileInput = useRef<HTMLInputElement>(null);
   const [copyOpen, setCopyOpen] = useState(false);
   const [duplicateOpen, setDuplicateOpen] = useState(false);
@@ -180,11 +182,24 @@ function DrawerBody({ task }: { task: BoardTask }) {
         /* send as it is */
       }
     }
-    if (blob.size > ATTACHMENT_MAX_BYTES) throw new Error(`${file.name} is larger than 25 MB.`);
+    const video = type.startsWith("video/");
+    if (blob.size > maxBytesFor(type)) throw new Error(video ? `${file.name} is longer than allowed (max 200 MB) — try a shorter clip.` : `${file.name} is larger than 25 MB.`);
     const ticket = await createAttachmentUpload({ taskId: task.id, fileName: name, size: blob.size, contentType: type });
     if (!ticket.ok || !ticket.data) throw new Error(ticket.ok ? "Upload failed" : ticket.error);
-    const { error: upErr } = await createClient().storage.from("project-files").uploadToSignedUrl(ticket.data.path, ticket.data.token, blob, { contentType: type });
-    if (upErr) throw new Error("Upload failed. Check your connection and try again.");
+    try {
+      // With progress, and plenty of time for a video on site signal.
+      await uploadWithProgress(
+        ticket.data.signedUrl,
+        blob,
+        (loaded) => setProgress(`${Math.min(99, Math.round((loaded / blob.size) * 100))}%`),
+        type,
+        video ? 30 * 60_000 : 120_000,
+      );
+    } catch (e) {
+      throw new Error((e as Error).message.startsWith("The file") ? (e as Error).message : "Upload failed. Check your connection and try again.");
+    } finally {
+      setProgress(null);
+    }
     const saved = await saveAttachment({ taskId: task.id, path: ticket.data.path, fileName: name, size: blob.size, contentType: type, commentId });
     if (!saved.ok) throw new Error(saved.error);
   }
@@ -525,7 +540,15 @@ function DrawerBody({ task }: { task: BoardTask }) {
                       {files.length > 0 && (
                         <ul className="mt-2 flex flex-wrap gap-2">
                           {files.map((a) =>
-                            a.mime_type?.startsWith("image/") ? (
+                            a.mime_type?.startsWith("video/") ? (
+                              <li key={a.id} className="w-full max-w-xs">
+                                {/* Plays in the app; the link gives a fresh, short-lived address to the file. */}
+                                <video controls preload="metadata" playsInline src={`/api/attachments/${a.id}`} className="w-full rounded-lg border bg-black" aria-label={a.file_name} />
+                                <a href={`/api/attachments/${a.id}?download=1`} className="mt-1 inline-flex h-9 items-center gap-1 text-xs text-primary hover:underline">
+                                  <Download className="size-3.5" aria-hidden /> {a.file_name}
+                                </a>
+                              </li>
+                            ) : a.mime_type?.startsWith("image/") ? (
                               <li key={a.id}>
                                 <a href={`/api/attachments/${a.id}`} target="_blank" rel="noopener" aria-label={`Open ${a.file_name}`}>
                                   {/* eslint-disable-next-line @next/next/no-img-element -- private file through our own link */}
@@ -583,7 +606,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
                       ref={commentFileInput}
                       type="file"
                       multiple
-                      accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.dwg,.txt,.csv,.zip"
+                      accept="image/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx,.dwg,.txt,.csv,.zip"
                       className="sr-only"
                       tabIndex={-1}
                       aria-label="Choose photos or files to attach"
@@ -596,8 +619,9 @@ function DrawerBody({ task }: { task: BoardTask }) {
                       <Paperclip />
                     </Button>
                     <Textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Write a comment" aria-label="Write a comment" className="min-h-11" rows={2} maxLength={8000} />
-                    <Button type="submit" size="icon" aria-label="Send comment" disabled={(!comment.trim() && !commentFiles.length) || sendingComment}>
+                    <Button type="submit" size={progress ? "default" : "icon"} aria-label="Send comment" disabled={(!comment.trim() && !commentFiles.length) || sendingComment}>
                       {sendingComment ? <Loader2 className="animate-spin" /> : <Send />}
+                      {progress}
                     </Button>
                   </div>
                 </form>

@@ -168,7 +168,8 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "On projects you're added to, open a task to see its details, checklist, files and history.",
           "Write in **Comments** and tap send — e.g. to say it's done or what's holding it up. The project's managers change the task itself.",
-          "To send site photos or a file, tap the **📎** next to the comment box, choose them (or take a photo), and send. They show under your comment.",
+          "To send site photos, a video or a file, tap the **📎** next to the comment box, choose them (or take a photo or video), and send. They show under your comment, and videos play there.",
+          "Videos can be up to 200 MB (about 2–4 minutes from a phone); other files up to 25 MB. A long video on weak signal takes a while — the send button shows how far it's got.",
           "Your daily updates, photos, chat and material requests work as before.",
         ],
       },

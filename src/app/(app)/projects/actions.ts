@@ -9,7 +9,7 @@ import { queuePush } from "@/lib/notify/queue";
 import { createClient } from "@/lib/supabase/server";
 import {
   copyTaskSchema,
-  ATTACHMENT_MAX_BYTES,
+  maxBytesFor,
   checklistItemSchema,
   clientSchema,
   commentSchema,
@@ -550,10 +550,10 @@ const safeFileName = (name: string) =>
     .replace(/\s+/g, "-")
     .slice(-120) || "file";
 
-export async function createAttachmentUpload(input: { taskId: string; fileName: string; size: number; contentType: string }): Promise<Result<{ path: string; token: string }>> {
+export async function createAttachmentUpload(input: { taskId: string; fileName: string; size: number; contentType: string }): Promise<Result<{ path: string; token: string; signedUrl: string }>> {
   const me = await requireActiveProfile();
   if (!uuid.safeParse(input.taskId).success) return fail("Invalid task");
-  if (!(input.size > 0) || input.size > ATTACHMENT_MAX_BYTES) return fail("Files can be up to 25 MB.");
+  if (!(input.size > 0) || input.size > maxBytesFor(input.contentType ?? "")) return fail(input.contentType?.startsWith("video/") ? "Videos can be up to 200 MB — try a shorter clip." : "Files can be up to 25 MB.");
   if (!(await rateLimit("upload", me.id))) return fail("Too many uploads. Please wait a few minutes.");
   const supabase = await createClient();
   const projectId = await taskProjectId(supabase, input.taskId);
@@ -561,7 +561,7 @@ export async function createAttachmentUpload(input: { taskId: string; fileName: 
   const path = `${projectId}/tasks/${input.taskId}/${crypto.randomUUID()}-${safeFileName(input.fileName)}`;
   const { data, error } = await supabase.storage.from("project-files").createSignedUploadUrl(path);
   if (error || !data) return fail("You can't upload files to this project.");
-  return { ok: true, data: { path: data.path, token: data.token } };
+  return { ok: true, data: { path: data.path, token: data.token, signedUrl: data.signedUrl } };
 }
 
 export async function saveAttachment(input: { taskId: string; path: string; fileName: string; size: number; contentType: string; commentId?: string | null }): Promise<Result> {

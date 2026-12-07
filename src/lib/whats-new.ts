@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-07-comment-videos",
+    date: "2026-12-07",
+    title: "Videos on task comments",
+    body: "The 📎 on a task's comments now takes videos too — up to 200 MB, about 2–4 minutes from a phone — and they play right under the comment.",
+    help: "/help#tasks",
+    minRole: "technician",
+  },
+  {
     id: "2026-12-07-comment-files",
     date: "2026-12-07",
     title: "Photos and files on task comments",
