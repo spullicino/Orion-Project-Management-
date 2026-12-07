@@ -107,6 +107,9 @@ const detail: MaterialRequestDetail = {
       unit: "sheets",
       note: "Moisture resistant (green) for the bathrooms",
       delivered_qty: 0,
+      delivery_id: null,
+      suggested_source: "supplier",
+      suggested_supplier: "Build Supplies Ltd",
     },
     {
       id: "i2",
@@ -116,6 +119,8 @@ const detail: MaterialRequestDetail = {
       unit: "boxes",
       note: null,
       delivered_qty: 0,
+      delivery_id: null,
+      suggested_source: "stores",
     },
   ],
   photos: [],
@@ -136,6 +141,50 @@ const detail: MaterialRequestDetail = {
     { id: "d1", kind: "delivery_note", file_name: "IMG_2041.jpg", mime_type: "image/jpeg", size_bytes: 820000, uploaded_by: "u3", uploaded_by_name: "Tina Camilleri", created_at: now },
   ],
 };
+
+// ?split=1: the same request split between our stores and two suppliers.
+const D = (n: number, source: "stores" | "supplier", supplier: string | null, status: "waiting" | "ordered" | "picked" | "delivered", extra: Record<string, unknown> = {}) => ({
+  id: `d${n}`, request_id: "r3", number: n, source, supplier, status, po_number: null, expected_date: null, ordered_at: null, delivered_at: null,
+  received_by: null, received_by_name: null, received_at: null, created_at: now, ...extra,
+});
+const splitDetail: MaterialRequestDetail = {
+  ...detail,
+  status: "partly_delivered",
+  items: [
+    { ...detail.items[0], delivery_id: "d1" },
+    { ...detail.items[1], delivery_id: "d2", delivered_qty: 2 },
+    { id: "i3", position: 3, name: "Cable 2.5mm² twin & earth", quantity: 100, unit: "m", note: null, delivered_qty: 0, delivery_id: "d3" },
+    { id: "i4", position: 4, name: "Back boxes 35mm", quantity: 30, unit: "pcs", note: null, delivered_qty: 0, delivery_id: "d3" },
+  ],
+  deliveries: [
+    D(1, "supplier", "Build Supplies Ltd", "ordered", { po_number: "PO-912", expected_date: addDays(t, 2) }),
+    D(2, "stores", null, "delivered", { received_by_name: "Tina Camilleri", received_at: now }),
+    D(3, "supplier", "Electro Ltd", "waiting"),
+  ],
+  events: [
+    ...detail.events,
+    { kind: "split", detail: "Build Supplies Ltd, Our stores, Electro Ltd", created_at: now, actor: { first_name: "Mark", last_name: "Borg" } },
+    { kind: "delivery_ordered", detail: "Build Supplies Ltd · expected 9 Dec · PO PO-912", created_at: now, actor: { first_name: "Mark", last_name: "Borg" } },
+    { kind: "delivery_delivered", detail: "Our stores", created_at: now, actor: tina },
+  ],
+};
+const splitList: MaterialListItem[] = [
+  {
+    ...list[0],
+    status: "partly_delivered",
+    summary: "Plasterboard 12.5mm ×40 sheets, Drywall screws ×2 boxes, Cable 2.5mm² ×100 m, Back boxes ×30 pcs",
+    deliveries: [
+      { id: "d1", number: 1, source: "supplier", supplier: "Build Supplies Ltd", status: "ordered", expected_date: addDays(t, 2), items: "Plasterboard 12.5mm" },
+      { id: "d2", number: 2, source: "stores", supplier: null, status: "delivered", expected_date: null, items: "Drywall screws 3.5x25" },
+      { id: "d3", number: 3, source: "supplier", supplier: "Electro Ltd", status: "waiting", expected_date: null, items: "Cable 2.5mm² twin & earth, Back boxes 35mm" },
+    ],
+  },
+  {
+    ...list[1],
+    deliveries: [{ id: "d9", number: 1, source: "stores", supplier: null, status: "waiting", expected_date: null, items: "Cement" }],
+  },
+  list[2],
+];
 
 const P2 = { id: "p2", name: "OG5698 - Central Bank", color: "#16a34a" };
 const P3 = { id: "p3", name: "OG5376 - Solair Apartments", color: "#f59e0b" };
@@ -159,6 +208,7 @@ function Preview() {
   const params = useSearchParams();
   const all = params.get("all") === "1";
   const tech = params.get("tech") === "1"; // see it as a technician on the project
+  const split = params.get("split") === "1";
   return (
     <OutboxProvider userId="preview">
       <main className="mx-auto max-w-3xl px-4 py-6 md:px-8">
@@ -166,10 +216,10 @@ function Preview() {
         <MaterialsView
           meId="u2"
           projectId={all ? undefined : "p1"}
-          initial={all ? spread(list) : list}
+          initial={all ? spread(split ? splitList : list) : split ? splitList : list}
           editable={[{ id: "p1", name: P.name }]}
           manageable={tech ? [] : ["p1"]}
-          detailLoader={async () => ({ ok: true as const, data: detail })}
+          detailLoader={async () => ({ ok: true as const, data: split ? splitDetail : detail })}
           projectName={P.name}
           products={[
             {

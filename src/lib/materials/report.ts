@@ -29,7 +29,7 @@ export function reportCsv(lines: ReportLine[]) {
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const rows = [
-    ["Product", "Category", "Code", "Unit", "Delivered", "Requested", "In product list", "Requests", "First delivered", "Last delivered"],
+    ["Product", "Category", "Code", "Unit", "Delivered", "Requested", "Source / Supplier", "In product list", "Requests", "First delivered", "Last delivered"],
     ...lines.map((l) => [
       l.name,
       l.category,
@@ -37,6 +37,7 @@ export function reportCsv(lines: ReportLine[]) {
       l.unit,
       Number(l.delivered),
       Number(l.requested),
+      (l.sources ?? []).join("; "),
       l.in_catalogue ? "Yes" : "No",
       l.requests.map((n) => `#${n}`).join(" "),
       l.first_delivered,
@@ -92,7 +93,7 @@ export async function downloadReportPdf(lines: ReportLine[], meta: ReportMeta) {
     doc.rect(M, y, W - M * 2, 22, "F");
     y += 5;
     text("Product", col.name, 9.5, { bold: true });
-    text("Category", col.cat, 9.5, { bold: true });
+    text(lines.some((l) => l.sources?.length) ? "Category / Source" : "Category", col.cat, 9.5, { bold: true });
     text("Delivered", col.del, 9.5, { bold: true, align: "right" });
     text("Requested", col.req, 9.5, { bold: true, align: "right" });
     text("Unit", col.unit, 9.5, { bold: true });
@@ -101,7 +102,12 @@ export async function downloadReportPdf(lines: ReportLine[], meta: ReportMeta) {
   header();
   if (!lines.length) text("Nothing was delivered in this period.", M, 10.5, { color: grey });
   for (const l of lines) {
-    const n = (doc.splitTextToSize(l.name + (l.in_catalogue ? "" : " *"), col.cat - col.name - 10) as string[]).length;
+    const catText = [l.category, (l.sources ?? []).join(", ")].filter(Boolean).join(" · ") || "—";
+    doc.setFontSize(10);
+    const n = Math.max(
+      (doc.splitTextToSize(l.name + (l.in_catalogue ? "" : " *"), col.cat - col.name - 10) as string[]).length,
+      (doc.splitTextToSize(catText, col.del - col.cat - 70) as string[]).length,
+    );
     const rowH = Math.max(20, n * 13 + 7);
     if (y + rowH > H - M - 30) {
       doc.addPage();
@@ -109,7 +115,7 @@ export async function downloadReportPdf(lines: ReportLine[], meta: ReportMeta) {
       header();
     }
     text(l.name + (l.in_catalogue ? "" : " *"), col.name, 10, { maxW: col.cat - col.name - 10 });
-    text(l.category ?? "—", col.cat, 9.5, { color: grey, maxW: col.del - col.cat - 70 });
+    text(catText, col.cat, 9.5, { color: grey, maxW: col.del - col.cat - 70 });
     text(qty(l.delivered), col.del, 10, { bold: true, align: "right" });
     text(qty(l.requested), col.req, 10, { color: grey, align: "right" });
     text(l.unit, col.unit, 10);

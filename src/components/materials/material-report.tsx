@@ -171,6 +171,11 @@ export function MaterialReport({
                         Typed by hand
                       </span>
                     )}
+                    {(l.sources?.length ?? 0) > 0 && (
+                      <span className="block text-xs text-muted-foreground">
+                        From {l.sources!.join(", ")}
+                      </span>
+                    )}
                   </td>
                   <td className="hidden p-3 text-muted-foreground sm:table-cell">
                     {l.category ?? "—"}

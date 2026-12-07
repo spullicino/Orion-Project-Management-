@@ -110,7 +110,7 @@ export type MaterialRequestRow = {
   created_at: string;
   updated_at: string;
 };
-export type MaterialItemRow = { id: string; request_id: string; position: number; name: string; quantity: number; unit: string; note: string | null; delivered_qty: number; product_id: string | null };
+export type MaterialItemRow = { id: string; request_id: string; position: number; name: string; quantity: number; unit: string; note: string | null; delivered_qty: number; product_id: string | null; delivery_id?: string | null; suggested_source?: "supplier" | "stores" | null; suggested_supplier?: string | null };
 export type ProductRow = { id: string; name: string; unit: string; category: string | null; code: string | null; active: boolean; created_by: string | null; created_at: string; updated_at: string };
 export type MaterialPhotoRow = { id: string; request_id: string; project_id: string; storage_path: string; width: number | null; height: number | null; size_bytes: number | null; uploaded_by: string | null; created_at: string };
 export type MaterialCommentRow = { id: string; request_id: string; author_id: string; body: string; created_at: string };
@@ -167,8 +167,9 @@ export type Database = {
           size_bytes: number | null;
           uploaded_by: string | null;
           created_at: string;
+          delivery_id: string | null;
         },
-        { id: string; request_id: string; project_id: string; kind?: "delivery_note" | "invoice" | "other"; storage_path: string; file_name: string; mime_type?: string | null; size_bytes?: number | null; uploaded_by?: string }
+        { id: string; request_id: string; project_id: string; kind?: "delivery_note" | "invoice" | "other"; storage_path: string; file_name: string; mime_type?: string | null; size_bytes?: number | null; uploaded_by?: string; delivery_id?: string | null }
       >;
       audit_log: Table<{
         id: number;
@@ -235,6 +236,21 @@ export type Database = {
       material_requests: Table<MaterialRequestRow, Partial<MaterialRequestRow> & { id: string; project_id: string }>;
       products: Table<ProductRow, Partial<ProductRow> & { name: string }>;
       material_request_items: Table<MaterialItemRow, Partial<MaterialItemRow> & { request_id: string; name: string; quantity: number }>;
+      material_deliveries: Table<{
+        id: string;
+        request_id: string;
+        number: number;
+        source: "supplier" | "stores";
+        supplier: string | null;
+        po_number: string | null;
+        expected_date: string | null;
+        status: "waiting" | "ordered" | "picked" | "partly_delivered" | "delivered" | "cancelled";
+        ordered_at: string | null;
+        delivered_at: string | null;
+        received_by: string | null;
+        received_at: string | null;
+        created_at: string;
+      }>;
       material_request_photos: Table<MaterialPhotoRow, Partial<MaterialPhotoRow> & { id: string; request_id: string; project_id: string; storage_path: string }>;
       material_request_comments: Table<MaterialCommentRow, Partial<MaterialCommentRow> & { request_id: string; body: string }>;
       status_labels: Table<StatusLabel, Partial<StatusLabel> & { project_id: string; name: string; color: string }>;
@@ -655,6 +671,10 @@ export type Database = {
         Returns: string;
       };
       receive_material_request: { Args: { p_id: string; p_deliveries: Json; p_note?: string | null }; Returns: string };
+      split_material_request: { Args: { p_request: string; p_groups: Json }; Returns: undefined };
+      update_material_delivery: { Args: { p_delivery: string; p_status: string; p_po?: string | null; p_expected?: string | null }; Returns: undefined };
+      receive_material_delivery: { Args: { p_delivery: string; p_items: Json; p_note?: string | null }; Returns: string };
+      material_suppliers: { Args: Record<string, never>; Returns: string[] };
       cleanup_audit: { Args: Record<string, never>; Returns: undefined };
       get_general_tasks: { Args: { p_all?: boolean }; Returns: Json };
       create_general_task_due_notifications: { Args: Record<string, never>; Returns: number };

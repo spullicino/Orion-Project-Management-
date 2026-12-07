@@ -3050,3 +3050,93 @@ describe("files on task comments (0049)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("material requests split into deliveries (0051)", () => {
+  type Row = Record<string, unknown>;
+  const R = "d1000000-0000-4000-8000-000000000001";
+  const items = JSON.stringify([
+    { name: "2-core cable", quantity: 25, unit: "m", suggested_source: "supplier", suggested_supplier: "Electro Ltd" },
+    { name: "Floor tiles", quantity: 12, unit: "m2", suggested_source: "supplier", suggested_supplier: "Tiles & Co" },
+    { name: "Screws", quantity: 1, unit: "box", suggested_source: "stores" },
+  ]);
+  const create = `select public.create_material_request('${R}', '${PROJECTS.valletta}', null, false, null, '${items}'::jsonb)`;
+  const asTech = `set local role authenticated; select set_config('request.jwt.claims', '{"sub":"${USERS.tech1}","role":"authenticated"}', true); ${create}; reset role;`;
+  const ids = async (db: { query: <T>(s: string) => Promise<T[]> }) =>
+    Object.fromEntries((await db.query<Row>(`select id, name from public.material_request_items where request_id = '${R}'`)).map((r) => [r.name, r.id]));
+  const split = async (db: { query: <T>(s: string) => Promise<T[]> }) => {
+    const i = await ids(db);
+    const groups = [
+      { source: "supplier", supplier: "Electro Ltd", items: [i["2-core cable"]] },
+      { source: "supplier", supplier: "Tiles & Co", items: [i["Floor tiles"]] },
+      { source: "stores", items: [i["Screws"]] },
+    ];
+    await db.query(`select public.split_material_request('${R}', '${JSON.stringify(groups)}'::jsonb)`);
+  };
+  const deliveries = async (db: { query: <T>(s: string) => Promise<T[]> }) =>
+    (await db.query<Row>(`select number, source, supplier, status from public.material_deliveries where request_id = '${R}' order by number`)).map((d) => `${d.number} ${d.supplier ?? d.source} ${d.status}`);
+  const status = async (db: { query: <T>(s: string) => Promise<T[]> }) => (await db.query<Row>(`select status from public.material_requests where id = '${R}'`))[0].status;
+
+  it("the worker's suggestions are kept; managers split by source; workers can't", async () => {
+    await withSetup(asTech, USERS.tech1, async (db) => {
+      expect((await db.query<Row>(`select suggested_source, suggested_supplier from public.material_request_items where request_id = '${R}' order by position`))).toEqual([
+        { suggested_source: "supplier", suggested_supplier: "Electro Ltd" },
+        { suggested_source: "supplier", suggested_supplier: "Tiles & Co" },
+        { suggested_source: "stores", suggested_supplier: null },
+      ]);
+      expect(await db.fails(`select public.split_material_request('${R}', '[]'::jsonb)`)).toMatch(/Only the project's managers/);
+    });
+    await withSetup(asTech, USERS.manager, async (db) => {
+      const i = await ids(db);
+      expect(await db.fails(`select public.split_material_request('${R}', '${JSON.stringify([{ source: "stores", items: [i["Screws"]] }])}'::jsonb)`)).toMatch(/every item/);
+      await split(db);
+      expect(await deliveries(db)).toEqual(["1 Electro Ltd waiting", "2 Tiles & Co waiting", "3 stores waiting"]);
+      expect(await status(db)).toBe("requested");
+      expect((await db.query<Row>("select * from public.material_suppliers()")).map((r) => Object.values(r)[0])).toEqual(expect.arrayContaining(["Electro Ltd", "Tiles & Co"]));
+    });
+  });
+
+  it("each delivery moves on its own; the request follows; the requester hears about each one", async () => {
+    await withSetup(asTech, USERS.manager, async (db) => {
+      await split(db);
+      const d = Object.fromEntries((await db.query<Row>(`select number, id from public.material_deliveries where request_id = '${R}'`)).map((r) => [r.number, r.id]));
+      expect(await db.fails(`select public.update_material_delivery('${d[3]}', 'ordered', null, null)`)).toMatch(/picked, not ordered/);
+      await db.query(`select public.update_material_delivery('${d[1]}', 'ordered', 'PO-4512', '2026-12-10')`);
+      expect(await status(db)).toBe("ordered");
+      await db.query(`select public.update_material_delivery('${d[3]}', 'picked')`);
+      // On site: the stores delivery arrives (a technician marks it).
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.tech1}","role":"authenticated"}', true)`);
+      const i = await ids(db);
+      expect(await db.query<Row>(`select public.receive_material_delivery('${d[3]}', '${JSON.stringify([{ item_id: i["Screws"], delivered_qty: 1 }])}'::jsonb) as s`)).toEqual([{ s: "delivered" }]);
+      expect(await status(db)).toBe("partly_delivered");
+      expect(await db.fails(`select public.update_material_delivery('${d[2]}', 'cancelled')`)).toMatch(/Only the project's managers/);
+      const titles = (await db.query<Row>("select title from public.notifications where type = 'material.status' order by created_at")).map((r) => r.title);
+      expect(titles).toEqual(expect.arrayContaining([expect.stringMatching(/Electro Ltd — ordered/), expect.stringMatching(/Our stores — picked/)]));
+      // Back as the manager: told it was received; the rest arrives → the request is delivered.
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.manager}","role":"authenticated"}', true)`);
+      expect(await count(db, "select 1 from public.notifications where title like 'Received: %Our stores'")).toBe(1);
+      await db.query(`select public.receive_material_delivery('${d[1]}', '${JSON.stringify([{ item_id: i["2-core cable"], delivered_qty: 25 }])}'::jsonb)`);
+      await db.query(`select public.receive_material_delivery('${d[2]}', '${JSON.stringify([{ item_id: i["Floor tiles"], delivered_qty: 12 }])}'::jsonb)`);
+      expect(await status(db)).toBe("delivered");
+      expect(await deliveries(db)).toEqual(["1 Electro Ltd delivered", "2 Tiles & Co delivered", "3 stores delivered"]);
+    });
+  });
+
+  it("re-splitting keeps deliveries that are on their way; workers can't move items between deliveries", async () => {
+    await withSetup(asTech, USERS.manager, async (db) => {
+      await split(db);
+      const d1 = (await db.query<Row>(`select id from public.material_deliveries where request_id = '${R}' and number = 1`))[0].id;
+      await db.query(`select public.update_material_delivery('${d1}', 'ordered', 'PO-1', null)`);
+      const i = await ids(db);
+      // Tiles now from our stores too; Electro keeps its order.
+      await db.query(`select public.split_material_request('${R}', '${JSON.stringify([
+        { id: d1, source: "supplier", supplier: "Electro Ltd", items: [i["2-core cable"]] },
+        { source: "stores", items: [i["Floor tiles"], i["Screws"]] },
+      ])}'::jsonb)`);
+      expect(await deliveries(db)).toEqual(["1 Electro Ltd ordered", "4 stores waiting"]);
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.tech1}","role":"authenticated"}', true)`);
+      await db.query(`update public.material_request_items set delivery_id = null where request_id = '${R}'`);
+      expect(await count(db, `select 1 from public.material_request_items where request_id = '${R}' and delivery_id is null`)).toBe(0);
+    });
+  });
+});

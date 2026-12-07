@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, CheckCheck, Copy, FileDown, Loader2, Pencil, Plus, RotateCcw, Send, ShoppingCart, Truck, XCircle, PackageCheck } from "lucide-react";
+import { Ban, CheckCheck, Copy, FileDown, Loader2, Pencil, Plus, RotateCcw, Send, ShoppingCart, Split, Truck, XCircle, PackageCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { addMaterialComment, loadMaterialRequest, updateMaterialStatus } from "@/app/(app)/materials/actions";
@@ -16,7 +16,8 @@ import { shortDate, todayISO } from "@/lib/board";
 import { chatTime } from "@/lib/chat";
 import { buildMaterialPdf } from "@/lib/materials/pdf";
 import { cn, formatDate, fullName } from "@/lib/utils";
-import { MATERIAL_STATUS, type MaterialRequestDetail, type MaterialStatus } from "@/types/materials";
+import { MATERIAL_STATUS, sourceLabel, type MaterialDelivery, type MaterialRequestDetail, type MaterialStatus } from "@/types/materials";
+import { DeliveriesSection, DeliveryPill, SplitDialog } from "./material-deliveries";
 import { DocumentsSection, ReceiveDialog } from "./material-documents";
 import type { MaterialFormStart } from "./material-form";
 
@@ -30,6 +31,13 @@ const EVENT_LABEL: Record<string, string> = {
   delivered: "marked it delivered",
   rejected: "rejected it",
   cancelled: "cancelled it",
+  split: "split it by source",
+  delivery_waiting: "put a delivery back to waiting",
+  delivery_ordered: "ordered",
+  delivery_picked: "picked from our stores",
+  delivery_cancelled: "cancelled a delivery",
+  delivery_delivered: "received everything",
+  delivery_partly_delivered: "received part",
 };
 
 export function StatusPill({ status, className }: { status: MaterialStatus; className?: string }) {
@@ -61,7 +69,8 @@ export function MaterialDetail({
   const [comment, setComment] = useState("");
   const [photo, setPhoto] = useState<number | null>(null);
   const [dialog, setDialog] = useState<null | "ordered" | "delivery" | "reject">(null);
-  const [receiving, setReceiving] = useState(false);
+  const [receiving, setReceiving] = useState<false | { delivery: MaterialDelivery | null }>(false);
+  const [splitting, setSplitting] = useState(false);
   const { confirm, dialog: confirmDialog } = useConfirm();
 
   const load = useCallback(async () => {
@@ -101,7 +110,21 @@ export function MaterialDetail({
   const mine = r?.requested_by === me.id;
   const open = r ? ["requested", "ordered", "partly_delivered"].includes(r.status) : false;
   const late = r && open && r.needed_by && r.needed_by < todayISO();
-  const formItems = r?.items.map((i) => ({ name: i.name, quantity: String(Number(i.quantity)), unit: i.unit, note: i.note ?? "", product_id: i.product_id ?? null })) ?? [];
+  const formItems =
+    r?.items.map((i) => ({
+      name: i.name,
+      quantity: String(Number(i.quantity)),
+      unit: i.unit,
+      note: i.note ?? "",
+      product_id: i.product_id ?? null,
+      suggested_source: i.suggested_source ?? ("" as const),
+      suggested_supplier: i.suggested_supplier ?? "",
+    })) ?? [];
+  /** Database update 0051 is in (the items carry delivery_id). */
+  const canSplit = r ? r.items.some((i) => "delivery_id" in i) : false;
+  const deliveries = r?.deliveries ?? [];
+  const split = deliveries.length > 0;
+  const deliveryOf = (id: string | null | undefined) => deliveries.find((d) => d.id === id);
 
   return (
     <Sheet open={!!requestId} onOpenChange={(o) => !o && onClose()}>
@@ -173,6 +196,19 @@ export function MaterialDetail({
                       <span className="min-w-0 flex-1">
                         <span className="block font-medium">{it.name}</span>
                         {it.note && <span className="block text-sm text-muted-foreground">{it.note}</span>}
+                        {(() => {
+                          const d = deliveryOf(it.delivery_id);
+                          if (d)
+                            return (
+                              <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                                From {d.source === "stores" ? "our stores" : sourceLabel(d)} <DeliveryPill status={d.status} className="h-5 px-2" />
+                                {d.expected_date && !["delivered", "cancelled"].includes(d.status) && <span>· expected {shortDate(d.expected_date)}</span>}
+                              </span>
+                            );
+                          if (it.suggested_source)
+                            return <span className="block text-xs text-muted-foreground">Suggested: {it.suggested_source === "stores" ? "Our stores" : it.suggested_supplier || "a supplier"}</span>;
+                          return null;
+                        })()}
                         {it.product_id === null && (
                           <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                             Not in the product list
@@ -228,7 +264,21 @@ export function MaterialDetail({
                 </section>
               )}
 
+              {split && (
+                <DeliveriesSection
+                  r={r}
+                  canManage={canManage}
+                  canReceive={canEdit || canManage}
+                  onReceive={(d) => setReceiving({ delivery: d })}
+                  onChanged={() => {
+                    void load();
+                    onChanged();
+                  }}
+                />
+              )}
+
               <DocumentsSection
+                deliveries={deliveries}
                 requestId={r.id}
                 documents={r.documents ?? []}
                 canAdd={(canEdit || canManage) && r.documents !== undefined}
@@ -241,27 +291,34 @@ export function MaterialDetail({
 
               {/* Actions */}
               <div className="flex flex-wrap gap-2">
-                {!canManage && canEdit && open && r.status !== "requested" && (
-                  <Button onClick={() => setReceiving(true)} disabled={busy}>
+                {canManage && open && canSplit && (
+                  <Button variant={split ? "outline" : r.status === "requested" ? "default" : "outline"} onClick={() => setSplitting(true)} disabled={busy}>
+                    <Split aria-hidden /> {split ? "Change sources" : "Split by source"}
+                  </Button>
+                )}
+                {!split && !canManage && canEdit && open && r.status !== "requested" && (
+                  <Button onClick={() => setReceiving({ delivery: null })} disabled={busy}>
                     <PackageCheck aria-hidden /> Received on site
                   </Button>
                 )}
-                {!canManage && canEdit && r.status === "requested" && (
-                  <Button variant="outline" onClick={() => setReceiving(true)} disabled={busy}>
+                {!split && !canManage && canEdit && r.status === "requested" && (
+                  <Button variant="outline" onClick={() => setReceiving({ delivery: null })} disabled={busy}>
                     <PackageCheck aria-hidden /> Received on site
                   </Button>
                 )}
-                {canManage && r.status === "requested" && (
+                {!split && canManage && r.status === "requested" && (
                   <Button onClick={() => setDialog("ordered")} disabled={busy}>
                     <ShoppingCart aria-hidden /> Mark ordered
                   </Button>
                 )}
                 {canManage && open && (
                   <>
-                    <Button variant={r.status === "requested" ? "outline" : "default"} onClick={() => setDialog("delivery")} disabled={busy}>
-                      <Truck aria-hidden /> Record delivery
-                    </Button>
-                    {r.status !== "requested" && (
+                    {!split && (
+                      <Button variant={r.status === "requested" ? "outline" : "default"} onClick={() => setDialog("delivery")} disabled={busy}>
+                        <Truck aria-hidden /> Record delivery
+                      </Button>
+                    )}
+                    {!split && r.status !== "requested" && (
                       <Button variant="outline" onClick={() => setDialog("ordered")} disabled={busy}>
                         <Pencil aria-hidden /> Order details
                       </Button>
@@ -276,7 +333,7 @@ export function MaterialDetail({
                     <RotateCcw aria-hidden /> Reopen
                   </Button>
                 )}
-                {r.status === "requested" && (mine || canManage) && (
+                {r.status === "requested" && !split && (mine || canManage) && (
                   <Button variant="outline" onClick={() => onEdit({ mode: "edit", requestId: r.id, items: formItems, needed_by: r.needed_by, urgent: r.urgent, delivery_note: r.delivery_note }, r.project_id)}>
                     <Pencil aria-hidden /> Edit
                   </Button>
@@ -299,7 +356,7 @@ export function MaterialDetail({
                   </Button>
                 )}
                 <Button variant="outline" onClick={() => void buildMaterialPdf(r).catch(() => toast.error("Couldn't make the PDF."))}>
-                  <FileDown aria-hidden /> PDF for supplier
+                  <FileDown aria-hidden /> {split ? "PDF (all items)" : "PDF for supplier"}
                 </Button>
               </div>
 
@@ -346,16 +403,27 @@ export function MaterialDetail({
                   {r.events.map((e, i) => (
                     <li key={i} className="text-muted-foreground">
                       <span className="font-medium text-foreground">{e.actor ? fullName(e.actor) : "Someone"}</span> {e.kind === "document" ? `added ${e.detail ?? "a document"}` : (EVENT_LABEL[e.kind] ?? e.kind)}
-                      {e.detail && e.kind !== "document" ? ` — ${e.detail}` : ""} · {chatTime(e.created_at)}
+                      {e.detail && e.kind !== "document" ? `${e.kind === "split" ? ":" : " —"} ${e.detail}` : ""} · {chatTime(e.created_at)}
                     </li>
                   ))}
                 </ul>
               </section>
 
               {dialog === "ordered" && <OrderedDialog r={r} busy={busy} onClose={() => setDialog(null)} onSave={(v) => change({ status: "ordered", ...v }, r.status === "requested" ? "Marked ordered" : "Order details saved")} />}
+              {splitting && (
+                <SplitDialog
+                  r={r}
+                  onClose={() => setSplitting(false)}
+                  onDone={() => {
+                    void load();
+                    onChanged();
+                  }}
+                />
+              )}
               {receiving && (
                 <ReceiveDialog
                   r={r}
+                  delivery={receiving.delivery}
                   onClose={() => setReceiving(false)}
                   onDone={() => {
                     void load();

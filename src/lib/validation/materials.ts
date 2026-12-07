@@ -26,6 +26,9 @@ export const materialItemSchema = z.object({
   note: optionalText(300),
   /** Chosen from the product list (null = typed by hand). */
   product_id: uuid.nullable().optional(),
+  /** The worker's suggestion of where it comes from (database update 0051). */
+  suggested_source: z.enum(["supplier", "stores"]).nullable().optional(),
+  suggested_supplier: optionalText(200),
 });
 
 export const productSchema = z.object({
@@ -77,4 +80,20 @@ export const materialPhotoRegisterSchema = z.object({
     .array(z.object({ id: uuid, width: z.number().int().positive().max(20000), height: z.number().int().positive().max(20000), size: z.number().int().positive() }))
     .min(1)
     .max(MAX_MATERIAL_PHOTOS),
+});
+
+const deliveryGroupSchema = z
+  .object({
+    id: uuid.nullable().optional(),
+    source: z.enum(["supplier", "stores"]),
+    supplier: optionalText(200),
+    items: z.array(uuid).min(1).max(100),
+  })
+  .refine((g) => g.source === "stores" || !!g.supplier, { path: ["supplier"], message: "Write the supplier's name" });
+export const splitMaterialSchema = z.array(deliveryGroupSchema).min(1, "Choose where the items come from").max(20);
+
+export const deliveryUpdateSchema = z.object({
+  status: z.enum(["waiting", "ordered", "picked", "cancelled"]),
+  po_number: optionalText(100),
+  expected_date: optionalDate,
 });

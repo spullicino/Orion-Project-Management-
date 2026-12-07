@@ -16,6 +16,8 @@ import {
   materialPhotoRegisterSchema,
   materialPhotoTicketSchema,
   materialStatusSchema,
+  deliveryUpdateSchema,
+  splitMaterialSchema,
 } from "@/lib/validation/materials";
 import { thumbPath } from "@/types/diary";
 import type { MaterialRequestRow } from "@/types/database";
@@ -153,17 +155,25 @@ export async function loadMaterialRequest(id: string): Promise<Result<MaterialRe
     detail.photos = detail.photos.map((p) => ({ ...p, url: urls.get(p.storage_path) ?? null, thumb_url: urls.get(thumbPath(p.storage_path)) ?? null }));
   }
   // Delivery notes / invoices (database update 0029; before it this is simply empty).
-  const { data: docs } = await supabase
-    .from("material_request_documents")
-    .select("id, kind, file_name, mime_type, size_bytes, uploaded_by, created_at")
-    .eq("request_id", id)
-    .order("created_at");
+  // "*" so it works before and after database update 0051 (which adds delivery_id).
+  const { data: docs } = await supabase.from("material_request_documents").select("*").eq("request_id", id).order("created_at");
   if (docs?.length) {
     const ids = [...new Set(docs.map((d) => d.uploaded_by).filter((x): x is string => !!x))];
     const { data: people } = ids.length ? await supabase.from("profiles").select("id, first_name, last_name, email").in("id", ids) : { data: [] };
     const name = new Map((people ?? []).map((p) => [p.id, `${p.first_name} ${p.last_name}`.trim() || p.email]));
-    detail.documents = docs.map((d) => ({ ...d, uploaded_by_name: (d.uploaded_by && name.get(d.uploaded_by)) || "Someone" }));
+    detail.documents = docs.map((d) => ({
+      id: d.id,
+      kind: d.kind,
+      file_name: d.file_name,
+      mime_type: d.mime_type,
+      size_bytes: d.size_bytes,
+      uploaded_by: d.uploaded_by,
+      created_at: d.created_at,
+      delivery_id: d.delivery_id ?? null,
+      uploaded_by_name: (d.uploaded_by && name.get(d.uploaded_by)) || "Someone",
+    }));
   } else detail.documents = [];
+  detail.deliveries ??= [];
   return { ok: true, data: detail };
 }
 
@@ -224,6 +234,8 @@ export async function editMaterialRequest(id: string, input: unknown): Promise<R
   const { data: req } = await supabase.from("material_requests").select("project_id, status").eq("id", id).maybeSingle();
   if (!req) return fail("Request not found");
   if (req.status !== "requested") return fail("This request is already being handled — it can't be changed now.");
+  const { data: split } = await supabase.from("material_request_items").select("id").eq("request_id", id).not("delivery_id", "is", null).limit(1);
+  if (split?.length) return fail("This request has been split by source — it can't be changed now. Add a comment or a new request instead.");
   const { data, error } = await supabase
     .from("material_requests")
     .update({ needed_by: v.needed_by ?? null, urgent: v.urgent, delivery_note: v.delivery_note ?? null })
@@ -276,6 +288,8 @@ const docUploadSchema = z.object({
   mime_type: z.string().regex(DOC_TYPES, "Photos or PDF files only"),
   size: z.number().int().positive().max(25 * 1024 * 1024, "Files must be under 25 MB"),
   kind: z.enum(["delivery_note", "invoice", "other"]),
+  /** Which delivery it belongs to, on a split request (database update 0051). */
+  delivery_id: uuid.nullable().optional(),
 });
 const docPath = (projectId: string, requestId: string, id: string, fileName: string) =>
   `${projectId}/materials/${requestId}/docs/${id}-${fileName.replace(/[^\w.\- ]+/g, "_").slice(-80)}`;
@@ -319,6 +333,7 @@ export async function registerMaterialDocument(input: unknown): Promise<Result> 
       mime_type: v.mime_type,
       size_bytes: v.size,
       uploaded_by: me.id,
+      ...(v.delivery_id ? { delivery_id: v.delivery_id } : {}),
     },
     { onConflict: "id", ignoreDuplicates: true },
   );
@@ -358,4 +373,72 @@ export async function receiveMaterialRequest(id: string, input: unknown): Promis
   refresh(r?.project_id);
   queuePush();
   return { ok: true, data: { status: String(data) } };
+}
+
+// ---------------------------------------------------------------------------
+// Split by source: deliveries from suppliers or our stores (database update 0051)
+// ---------------------------------------------------------------------------
+
+const needs0051 = (m: string) => /material_deliver|split_material_request|update_material_delivery|receive_material_delivery|material_suppliers|does not exist|schema cache/.test(m);
+const fail0051 = (m: string) => fail(needs0051(m) ? "Run database update 0051 first." : friendly(m));
+
+async function projectOfRequest(supabase: Awaited<ReturnType<typeof createClient>>, requestId: string) {
+  const { data } = await supabase.from("material_requests").select("project_id").eq("id", requestId).maybeSingle();
+  return data?.project_id;
+}
+
+/** Managers and admins: put every item in a delivery (our stores, or a supplier). Can be changed later. */
+export async function splitMaterialRequest(requestId: string, input: unknown): Promise<Result> {
+  await requireActiveProfile();
+  if (!uuid.safeParse(requestId).success) return fail("Invalid request");
+  const parsed = splitMaterialSchema.safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Please check the sources");
+  const supabase = await createClient();
+  const groups = parsed.data.map((g) => ({ id: g.id ?? null, source: g.source, supplier: g.source === "supplier" ? g.supplier : null, items: g.items }));
+  const { error } = await supabase.rpc("split_material_request", { p_request: requestId, p_groups: groups });
+  if (error) return fail0051(error.message);
+  refresh(await projectOfRequest(supabase, requestId));
+  queuePush();
+  return { ok: true };
+}
+
+/** Managers and admins: ordered (PO, expected date) / picked from our stores / back to waiting / cancelled. */
+export async function updateMaterialDelivery(deliveryId: string, input: unknown): Promise<Result> {
+  await requireActiveProfile();
+  if (!uuid.safeParse(deliveryId).success) return fail("Invalid delivery");
+  const parsed = deliveryUpdateSchema.safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Please check the form");
+  const v = parsed.data;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("update_material_delivery", { p_delivery: deliveryId, p_status: v.status, p_po: v.po_number ?? null, p_expected: v.expected_date ?? null });
+  if (error) return fail0051(error.message);
+  const { data: d } = await supabase.from("material_deliveries").select("request_id").eq("id", deliveryId).maybeSingle();
+  if (d) refresh(await projectOfRequest(supabase, d.request_id));
+  queuePush();
+  return { ok: true };
+}
+
+/** On site (technicians too): what arrived from one delivery. */
+export async function receiveMaterialDelivery(deliveryId: string, input: unknown): Promise<Result<{ status: string }>> {
+  await requireActiveProfile();
+  if (!uuid.safeParse(deliveryId).success) return fail("Invalid delivery");
+  const parsed = receiveSchema.safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Please check the quantities");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("receive_material_delivery", { p_delivery: deliveryId, p_items: parsed.data.deliveries, p_note: parsed.data.note ?? null });
+  if (error) return fail0051(error.message);
+  const { data: d } = await supabase.from("material_deliveries").select("request_id").eq("id", deliveryId).maybeSingle();
+  if (d) refresh(await projectOfRequest(supabase, d.request_id));
+  queuePush();
+  return { ok: true, data: { status: String(data) } };
+}
+
+/** Supplier names used before, for suggestions (empty before database update 0051). */
+export async function loadSuppliers(): Promise<Result<string[]>> {
+  // No redirect: this runs in the background while the request form is open.
+  if (!(await posterOrNull())) return { ok: true, data: [] };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("material_suppliers");
+  if (error) return { ok: true, data: [] };
+  return { ok: true, data: ((data ?? []) as unknown[]).map(String) };
 }

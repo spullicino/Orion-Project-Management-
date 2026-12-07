@@ -7,6 +7,8 @@ import {
   Package,
   Paperclip,
   Plus,
+  Store,
+  Truck,
 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -18,7 +20,9 @@ import { chatTime } from "@/lib/chat";
 import { cn, fullName } from "@/lib/utils";
 import { groupByProject } from "@/lib/materials/group";
 import {
+  DELIVERY_STATUS,
   OPEN_STATUSES,
+  sourceLabel,
   type MaterialListItem,
   type Product,
 } from "@/types/materials";
@@ -34,6 +38,11 @@ import {
 type Project = { id: string; name: string };
 
 const GROUP_KEY = "orion-materials-group-by-project";
+/** Deliveries from our stores nobody has picked yet. */
+const toPick = (r: MaterialListItem) =>
+  (r.deliveries ?? []).filter(
+    (d) => d.source === "stores" && d.status === "waiting",
+  );
 
 /**
  * Material requests: for one project (its Materials tab) or across all your projects.
@@ -69,7 +78,7 @@ export function MaterialsView({
   const openId = params.get("request");
   const [list, setList] = useState(initial);
   const [tab, setTab] = useState<"requests" | "delivered">("requests");
-  const [filter, setFilter] = useState<"open" | "all" | "mine">("open");
+  const [filter, setFilter] = useState<"open" | "all" | "mine" | "pick">("open");
   const [projectFilter, setProjectFilter] = useState("");
   const [form, setForm] = useState<{
     start: MaterialFormStart;
@@ -121,7 +130,9 @@ export function MaterialsView({
           (filter === "all" ||
             (filter === "open"
               ? OPEN_STATUSES.includes(r.status)
-              : r.requested_by?.id === meId)) &&
+              : filter === "pick"
+                ? OPEN_STATUSES.includes(r.status) && toPick(r).length > 0
+                : r.requested_by?.id === meId)) &&
           (!projectFilter || r.project.id === projectFilter),
       ),
     [list, filter, projectFilter, meId],
@@ -177,6 +188,37 @@ export function MaterialsView({
         )}
       </span>
       <span className="line-clamp-2 text-sm">{r.summary}</span>
+      {(r.deliveries?.length ?? 0) > 0 && (
+        <span className="flex flex-wrap gap-1.5">
+          {(filter === "pick" ? toPick(r) : r.deliveries!).map((d) => (
+            <span
+              key={d.id}
+              title={d.items ?? undefined}
+              className="inline-flex min-h-7 max-w-full items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs"
+            >
+              {d.source === "stores" ? (
+                <Store className="size-3.5 shrink-0" aria-hidden />
+              ) : (
+                <Truck className="size-3.5 shrink-0" aria-hidden />
+              )}
+              <span className="truncate font-medium">{sourceLabel(d)}</span>
+              <span className="shrink-0 text-muted-foreground">
+                · {DELIVERY_STATUS[d.status].label}
+                {d.expected_date &&
+                  !["delivered", "cancelled"].includes(d.status) &&
+                  ` ${shortDate(d.expected_date)}`}
+              </span>
+            </span>
+          ))}
+        </span>
+      )}
+      {filter === "pick" &&
+        toPick(r).map((d) => (
+          <span key={d.id} className="text-sm">
+            <span className="text-muted-foreground">To pick: </span>
+            {d.items}
+          </span>
+        ))}
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span>
           {r.requested_by ? fullName(r.requested_by) : "Someone"} ·{" "}
@@ -257,7 +299,7 @@ export function MaterialsView({
       {tab === "requests" ? (
         <>
           <div className="flex flex-wrap gap-2">
-            <div className="w-44">
+            <div className="w-72">
               <NativeSelect
                 value={filter}
                 onChange={(e) => setFilter(e.target.value as typeof filter)}
@@ -266,6 +308,9 @@ export function MaterialsView({
                 <option value="open">Open requests</option>
                 <option value="mine">My requests</option>
                 <option value="all">All requests</option>
+                {manageable.length > 0 && (
+                  <option value="pick">From our stores – still to pick</option>
+                )}
               </NativeSelect>
             </div>
             {!projectId && projectsInList.length > 1 && (
@@ -304,7 +349,9 @@ export function MaterialsView({
             <div className="grid justify-items-center gap-2 rounded-xl border border-dashed p-10 text-center text-muted-foreground">
               <Package className="size-8" aria-hidden />
               <p>
-                {filter === "open"
+                {filter === "pick"
+                  ? "Nothing waiting to be picked from our stores."
+                  : filter === "open"
                   ? "No open material requests."
                   : "No material requests yet."}
               </p>

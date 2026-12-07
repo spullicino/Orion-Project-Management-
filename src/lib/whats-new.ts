@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-07-material-deliveries",
+    date: "2026-12-07",
+    title: "Material requests: split between our stores and suppliers",
+    body: "Managers can now tap Split by source on a request, so some items come from our stores and others from one or more suppliers. Each delivery is tracked on its own — ordered or picked, expected date, received on site, delivery notes — and the worker is told about each one. Workers can suggest where each item should come from, and Materials has a new filter: From our stores – still to pick.",
+    help: "/help#materials",
+    minRole: "technician",
+  },
+  {
     id: "2026-12-07-comment-videos",
     date: "2026-12-07",
     title: "Videos on task comments",

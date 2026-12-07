@@ -33,9 +33,54 @@ export type MaterialListItem = {
   late: boolean;
   /** How many delivery notes / invoices are attached (database update 0029). */
   doc_count?: number;
+  /** Where the items come from, once a manager splits the request (database update 0051). */
+  deliveries?: { id: string; number: number; source: MaterialSource; supplier: string | null; status: DeliveryStatus; expected_date: string | null; items: string | null }[];
 };
 
-export type MaterialItem = { id: string; position: number; name: string; quantity: number; unit: string; note: string | null; delivered_qty: number; product_id?: string | null };
+export type MaterialSource = "supplier" | "stores";
+export type DeliveryStatus = "waiting" | "ordered" | "picked" | "partly_delivered" | "delivered" | "cancelled";
+export const DELIVERY_STATUS: Record<DeliveryStatus, { label: string; tone: string }> = {
+  waiting: { label: "Waiting", tone: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100" },
+  ordered: { label: "Ordered", tone: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100" },
+  picked: { label: "Picked", tone: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100" },
+  partly_delivered: { label: "Partly delivered", tone: "bg-violet-100 text-violet-900 dark:bg-violet-900/40 dark:text-violet-100" },
+  delivered: { label: "Delivered", tone: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100" },
+  cancelled: { label: "Cancelled", tone: "bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200" },
+};
+/** "Our stores" or the supplier's name. */
+export const sourceLabel = (d: { source: MaterialSource; supplier: string | null }) => (d.source === "stores" ? "Our stores" : d.supplier || "Supplier");
+
+export type MaterialDelivery = {
+  id: string;
+  request_id: string;
+  number: number;
+  source: MaterialSource;
+  supplier: string | null;
+  po_number: string | null;
+  expected_date: string | null;
+  status: DeliveryStatus;
+  ordered_at: string | null;
+  delivered_at: string | null;
+  received_by: string | null;
+  received_by_name: string | null;
+  received_at: string | null;
+  created_at: string;
+};
+
+export type MaterialItem = {
+  id: string;
+  position: number;
+  name: string;
+  quantity: number;
+  unit: string;
+  note: string | null;
+  delivered_qty: number;
+  product_id?: string | null;
+  /** Database update 0051. */
+  delivery_id?: string | null;
+  suggested_source?: MaterialSource | null;
+  suggested_supplier?: string | null;
+};
 
 export type MaterialRequestDetail = {
   id: string;
@@ -63,6 +108,8 @@ export type MaterialRequestDetail = {
   events: { kind: string; detail: string | null; created_at: string; actor: Person | null }[];
   /** Delivery notes, invoices… (database update 0029). */
   documents?: MaterialDocument[];
+  /** Split by source (database update 0051; empty = not split). */
+  deliveries?: MaterialDelivery[];
 };
 
 export type MaterialDocumentKind = "delivery_note" | "invoice" | "other";
@@ -80,6 +127,7 @@ export type MaterialDocument = {
   uploaded_by: string | null;
   uploaded_by_name: string;
   created_at: string;
+  delivery_id?: string | null;
 };
 
 export type ProjectMaterial = { name: string; unit: string; delivered: number; requested: number; last_delivered: string | null; requests: number[] };
@@ -98,6 +146,8 @@ export type ReportLine = {
   delivered: number;
   requested: number;
   requests: number[];
+  /** "Our stores" / supplier names (database update 0051). */
+  sources?: string[];
   first_delivered: string | null;
   last_delivered: string | null;
 };

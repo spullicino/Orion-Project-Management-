@@ -1,9 +1,9 @@
 "use client";
 
 import { Camera, ImagePlus, Loader2, Plus, Send, Trash2, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { editMaterialRequest } from "@/app/(app)/materials/actions";
+import { editMaterialRequest, loadSuppliers } from "@/app/(app)/materials/actions";
 import { useOutbox } from "@/components/diary/outbox-provider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -34,7 +34,46 @@ export function rememberProducts(list: Product[]) {
   }
 }
 
-export type MaterialFormItem = { name: string; quantity: string; unit: string; note: string; product_id?: string | null };
+export type MaterialFormItem = {
+  name: string;
+  quantity: string;
+  unit: string;
+  note: string;
+  product_id?: string | null;
+  /** The worker's suggestion: "" = let the manager decide. */
+  suggested_source?: "" | "stores" | "supplier";
+  suggested_supplier?: string;
+};
+
+const SUPPLIERS_CACHE = "orion:suppliers";
+/** Supplier names used before (kept on the phone so suggestions work without signal). */
+export function useSuppliers(enabled = true) {
+  const [list, setList] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      return JSON.parse(localStorage.getItem(SUPPLIERS_CACHE) ?? "[]") as string[];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    loadSuppliers()
+      .then((res) => {
+        if (!res.ok || !res.data) return;
+        setList(res.data);
+        try {
+          localStorage.setItem(SUPPLIERS_CACHE, JSON.stringify(res.data));
+        } catch {
+          /* storage full or unavailable */
+        }
+      })
+      .catch(() => {
+        /* offline: keep the saved list */
+      });
+  }, [enabled]);
+  return list;
+}
 export type MaterialFormStart = {
   /** "new" (also used for Reorder), or "edit" an existing request that's still waiting. */
   mode: "new" | "edit";
@@ -47,7 +86,7 @@ export type MaterialFormStart = {
 };
 type Project = { id: string; name: string };
 
-const blank = (): MaterialFormItem => ({ name: "", quantity: "", unit: "pcs", note: "", product_id: null });
+const blank = (): MaterialFormItem => ({ name: "", quantity: "", unit: "pcs", note: "", product_id: null, suggested_source: "", suggested_supplier: "" });
 
 /** New / reorder / edit a material request. New requests go through the phone's outbox (works offline). */
 export function MaterialForm({
@@ -84,6 +123,7 @@ export function MaterialForm({
   const gallery = useRef<HTMLInputElement>(null);
   const editing = start.mode === "edit";
   const projectName = projects?.find((p) => p.id === projectId)?.name ?? "";
+  const suppliers = useSuppliers(open);
 
   const setItem = (i: number, patch: Partial<MaterialFormItem>) => setItems((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
@@ -113,7 +153,16 @@ export function MaterialForm({
     const bad = filled.find((it) => !it.name.trim() || !(Number(it.quantity) > 0));
     if (bad) return setError("Each item needs a name and a quantity more than 0.");
     if (processing) return setError("Please wait — photos are still being prepared.");
-    const clean = filled.map((it) => ({ name: it.name.trim(), quantity: Number(it.quantity), unit: it.unit || "pcs", note: it.note.trim() || null, product_id: it.product_id ?? null }));
+    const clean = filled.map((it) => ({
+      name: it.name.trim(),
+      quantity: Number(it.quantity),
+      unit: it.unit || "pcs",
+      note: it.note.trim() || null,
+      product_id: it.product_id ?? null,
+      // Only sent when the worker chose one (so it still works before database update 0051).
+      ...(it.suggested_source === "stores" ? { suggested_source: "stores" as const } : {}),
+      ...(it.suggested_source === "supplier" && it.suggested_supplier?.trim() ? { suggested_source: "supplier" as const, suggested_supplier: it.suggested_supplier.trim() } : {}),
+    }));
     setSaving(true);
     try {
       if (editing && start.requestId) {
@@ -208,8 +257,34 @@ export function MaterialForm({
                   )}
                 </div>
                 <Input value={it.note} onChange={(e) => setItem(i, { note: e.target.value })} placeholder="Note (optional) — size, colour, brand…" aria-label={`Note for item ${i + 1}`} maxLength={300} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-muted-foreground">Get it from</span>
+                  <div className="w-44">
+                    <NativeSelect value={it.suggested_source ?? ""} onChange={(e) => setItem(i, { suggested_source: e.target.value as MaterialFormItem["suggested_source"] })} aria-label={`Where to get item ${i + 1}`}>
+                      <option value="">Manager decides</option>
+                      <option value="stores">Our stores</option>
+                      <option value="supplier">A supplier…</option>
+                    </NativeSelect>
+                  </div>
+                  {it.suggested_source === "supplier" && (
+                    <Input
+                      value={it.suggested_supplier ?? ""}
+                      onChange={(e) => setItem(i, { suggested_supplier: e.target.value })}
+                      placeholder="Supplier's name"
+                      aria-label={`Supplier for item ${i + 1}`}
+                      list="material-suppliers"
+                      maxLength={200}
+                      className="min-w-40 flex-1"
+                    />
+                  )}
+                </div>
               </div>
             ))}
+            <datalist id="material-suppliers">
+              {suppliers.map((x) => (
+                <option key={x} value={x} />
+              ))}
+            </datalist>
             <Button variant="outline" className="justify-self-start" onClick={() => setItems((xs) => [...xs, blank()])} disabled={items.length >= 100}>
               <Plus aria-hidden /> Add another item
             </Button>

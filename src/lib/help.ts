@@ -558,6 +558,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Tap **Request materials** on Home (or open the project and tap the **Materials** tab).",
           "Tap **New request**.",
           "For each item, start typing and pick the product from the list — its unit is filled in. Not in the list? Just type it. Then enter the quantity. Tap **Add another item** for more.",
+          "Know where it should come from? Under **Get it from**, choose **Our stores** or **A supplier…** and type the supplier's name. It's only a suggestion — the manager decides.",
           "Set **Needed by**, switch on **Urgent** if it is, and add **Delivery notes** (e.g. which gate to use).",
           "Add photos if they help (e.g. the label of what's needed), then tap **Send request**.",
         ],
@@ -584,6 +585,16 @@ export const HELP_TOPICS: HelpTopic[] = [
         tip: "Requests with documents show a 📎 in the list. Tap a document to open it, or ⬇ to download it.",
       },
       {
+        title: "A request split into deliveries (stores and suppliers)",
+        steps: [
+          "A manager can split your request so some items come from **our stores** and others from one or more **suppliers**. The request then shows a **Deliveries** section, one card for each.",
+          "Each card shows its items and where it's up to: **Waiting** → **Ordered** (supplier) or **Picked** (our stores) → **Delivered**. Next to each item you can see where it's coming from and when it's expected.",
+          "You're notified for each delivery: when it's ordered or picked, and when it arrives.",
+          "When one arrives, tap **Received on site** on that delivery's card — only its items are listed. Add the delivery note there too.",
+          "The request is **Delivered** once every delivery has arrived, and **Partly delivered** while some are still to come.",
+        ],
+      },
+      {
         title: "Order and receive materials",
         minRole: "manager",
         steps: [
@@ -597,6 +608,20 @@ export const HELP_TOPICS: HelpTopic[] = [
         tip: "Requests whose needed-by date has passed are marked **Late**. You also get a morning reminder for materials needed today or tomorrow that haven't been ordered.",
       },
       {
+        title: "Split a request: some from our stores, some from suppliers",
+        minRole: "manager",
+        steps: [
+          "Open the request and tap **Split by source**.",
+          "For each item choose **Our stores** or **Supplier** and type the supplier's name (names used before are suggested). The worker's suggestion is already filled in. **All from our stores** sets every item at once.",
+          "Tap **Save**. Items from the same place become one delivery, each with its own card under **Deliveries**.",
+          "Supplier deliveries: tap **Mark ordered** and add the PO number and expected date; tap **PDF** for a list of just that supplier's items to send them.",
+          "Our stores: when you've collected the items, tap **Mark picked** and, if you like, the day it reaches site.",
+          "When a delivery arrives, you or the worker tap **Received on site** on its card. Add the delivery note or invoice under **Delivery documents** and choose which delivery it's for.",
+          "Changed your mind? Tap **Change sources** to move items, or **Cancel** on a delivery. The request's status follows its deliveries.",
+        ],
+        tip: "In **Materials**, choose **From our stores – still to pick** to see everything you still need to collect from the store, across all projects.",
+      },
+      {
         title: "Order the same again",
         steps: ["Open an earlier request and tap **Reorder** to start a new one with the same items."],
       },
@@ -605,7 +630,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "Open the project, tap **Materials**, then **Materials report**.",
           "Choose the dates (**From** / **To**) and, if you like, a category.",
-          "You'll see how much of each product was delivered (and how much was requested).",
+          "You'll see how much of each product was delivered (and how much was requested), and where it came from (our stores or the supplier).",
           "Tap **PDF** or **Excel (CSV)** to download it.",
         ],
       },
