@@ -105,13 +105,26 @@ export async function loadGeneralTaskComments(taskId: string): Promise<Result<Ge
   return { ok: true, data: (data ?? []).map((c) => ({ ...c, author_name: (c.author_id && names.get(c.author_id)) || "Someone" })) };
 }
 
+/** People who can be tagged with @ on a General task (empty before database update 0052). */
+export async function generalTaskCommentPeople(taskId: string): Promise<{ id: string; name: string }[]> {
+  if (!/^[0-9a-f-]{36}$/i.test(taskId)) return [];
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return [];
+  const { data } = await supabase.rpc("general_task_comment_people", { p_task: taskId });
+  return (data ?? []).filter((p) => p.user_id !== auth.user!.id).map((p) => ({ id: p.user_id, name: fullName(p) }));
+}
+
 export async function addGeneralTaskComment(input: unknown): Promise<Result> {
   const me = await requireActiveProfile();
   const parsed = generalCommentSchema.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Write a comment");
   const supabase = await createClient();
-  const { error } = await supabase.from("general_task_comments").insert({ task_id: parsed.data.task_id, body: parsed.data.body, author_id: me.id });
-  if (error) return fail(error.message);
+  const tagged = [...new Set(parsed.data.mentions ?? [])];
+  const { error } = await supabase
+    .from("general_task_comments")
+    .insert({ task_id: parsed.data.task_id, body: parsed.data.body, author_id: me.id, ...(tagged.length ? { mentions: tagged } : {}) });
+  if (error) return fail(/mentions/.test(error.message) ? "Tagging people needs database update 0052 — ask your administrator, or send it without the @." : error.message);
   queuePush();
   return { ok: true };
 }

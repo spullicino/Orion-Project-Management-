@@ -109,7 +109,12 @@ export const clientSchema = z.object({
   notes: optionalText(4000),
 });
 
-export const commentSchema = z.object({ task_id: uuid, body: z.string().trim().min(1, "Write something first").max(8000) });
+export const commentSchema = z.object({
+  task_id: uuid,
+  body: z.string().trim().min(1, "Write something first").max(8000),
+  /** People tagged with @ (database update 0052). */
+  mentions: z.array(uuid).max(50).optional(),
+});
 export const checklistItemSchema = z.object({ task_id: uuid, title: z.string().trim().min(1).max(300) });
 
 export const ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;

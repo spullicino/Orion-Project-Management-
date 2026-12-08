@@ -522,12 +522,29 @@ export async function addComment(input: unknown): Promise<Result<{ id: string }>
   const parsed = commentSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
   const supabase = await createClient();
-  const { data, error } = await supabase.from("comments").insert({ ...parsed.data, author_id: me.id }).select("id").single();
-  if (error) return fail(friendly(error.message));
+  const { task_id, body, mentions } = parsed.data;
+  const tagged = [...new Set(mentions ?? [])];
+  // mentions only when someone is tagged, so comments still work before database update 0052.
+  const { data, error } = await supabase
+    .from("comments")
+    .insert({ task_id, body, author_id: me.id, ...(tagged.length ? { mentions: tagged } : {}) })
+    .select("id")
+    .single();
+  if (error) return fail(/mentions/.test(error.message) ? "Tagging people needs database update 0052 — ask your administrator, or send it without the @." : friendly(error.message));
   queuePush();
   const projectId = await taskProjectId(supabase, parsed.data.task_id);
   if (projectId) refreshProject(projectId);
   return { ok: true, data: { id: data.id } };
+}
+
+/** People who can be tagged with @ in a task's comments (empty before database update 0052). */
+export async function taskCommentPeople(taskId: string): Promise<{ id: string; name: string }[]> {
+  if (!z.string().uuid().safeParse(taskId).success) return [];
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return [];
+  const { data } = await supabase.rpc("task_comment_people", { p_task: taskId });
+  return (data ?? []).filter((p) => p.user_id !== auth.user!.id).map((p) => ({ id: p.user_id, name: `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || p.email }));
 }
 
 /** Deletes a comment and the files attached to it (database update 0049). */

@@ -10,6 +10,7 @@ import {
   createProjectTaskQuick,
   deleteGeneralTask,
   loadGeneralTaskComments,
+  generalTaskCommentPeople,
   setGeneralTaskAssignees,
   updateGeneralTask,
 } from "@/app/(app)/my-tasks/general-actions";
@@ -18,6 +19,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { MentionBox, MentionText, keptMentions, type MentionPerson } from "@/components/ui/mention-box";
 import { Textarea } from "@/components/ui/textarea";
 import { ROLE_LABEL } from "@/lib/auth/roles";
 import { PRIORITIES } from "@/lib/board";
@@ -103,6 +105,8 @@ export function GeneralTaskSheet({
   const [newItem, setNewItem] = useState("");
   const [comments, setComments] = useState<GeneralTaskComment[] | null>(null);
   const [comment, setComment] = useState("");
+  const [tagPeople, setTagPeople] = useState<MentionPerson[]>([]);
+  const [tagged, setTagged] = useState<MentionPerson[]>([]);
   const [busy, setBusy] = useState(false);
   const [editingPeople, setEditingPeople] = useState(creating);
   // New task only: put it in a project (a normal project task) or keep it General.
@@ -121,6 +125,11 @@ export function GeneralTaskSheet({
     if (!task || !open) return;
     let alive = true;
     void loadGeneralTaskComments(task.id).then((res) => alive && res.ok && setComments(res.data ?? []));
+    generalTaskCommentPeople(task.id)
+      .then((list) => alive && setTagPeople(list))
+      .catch(() => {
+        /* offline or before database update 0052: no tagging */
+      });
     return () => {
       alive = false;
     };
@@ -385,7 +394,7 @@ export function GeneralTaskSheet({
                         <p className="mb-1 text-xs text-muted-foreground">
                           <span className="font-semibold text-foreground">{c.author_name}</span> · {timeOf(c.created_at)}
                         </p>
-                        <p className="whitespace-pre-wrap break-words">{c.body}</p>
+                        <MentionText text={c.body} people={tagPeople} />
                       </li>
                     ))}
                   </ul>
@@ -395,15 +404,28 @@ export function GeneralTaskSheet({
                   onSubmit={async (e) => {
                     e.preventDefault();
                     if (!comment.trim() || !task) return;
-                    const res = await addGeneralTaskComment({ task_id: task.id, body: comment });
+                    const mentions = keptMentions(comment, tagged);
+                    const res = await addGeneralTaskComment({ task_id: task.id, body: comment, ...(mentions.length ? { mentions } : {}) });
                     if (!res.ok) return void toast.error(res.error);
                     setComment("");
+                    setTagged([]);
                     const list = await loadGeneralTaskComments(task.id);
                     if (list.ok) setComments(list.data ?? []);
                     onChanged();
                   }}
                 >
-                  <Textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={2} maxLength={4000} placeholder="Write a comment" aria-label="Write a comment" className="min-h-11" />
+                  <MentionBox
+                    value={comment}
+                    onValueChange={setComment}
+                    people={tagPeople}
+                    onPick={(p) => setTagged((t) => (t.some((x) => x.id === p.id) ? t : [...t, p]))}
+                    placement="above"
+                    rows={2}
+                    maxLength={4000}
+                    placeholder={tagPeople.length ? "Write a comment… type @ to tag someone" : "Write a comment"}
+                    aria-label="Write a comment"
+                    className="min-h-11"
+                  />
                   <Button type="submit" size="icon" aria-label="Send comment" disabled={!comment.trim()}>
                     <Send />
                   </Button>

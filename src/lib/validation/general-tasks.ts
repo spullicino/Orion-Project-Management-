@@ -26,7 +26,7 @@ export const generalTaskPatchSchema = z
   })
   .partial();
 
-export const generalCommentSchema = z.object({ task_id: uuid, body: z.string().trim().min(1, "Write a comment").max(4000) });
+export const generalCommentSchema = z.object({ task_id: uuid, body: z.string().trim().min(1, "Write a comment").max(4000), mentions: z.array(uuid).max(50).optional() });
 
 /** My Tasks → New task, with a project chosen: creates a normal project task. */
 export const quickProjectTaskSchema = z.object({

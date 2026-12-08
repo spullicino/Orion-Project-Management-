@@ -3052,6 +3052,57 @@ describe("files on task comments (0049)", () => {
 });
 
 // ---------------------------------------------------------------------------
+describe("@mentions in task comments (0052)", () => {
+  type Row = Record<string, unknown>;
+  const as = (u: string) => `set local role authenticated; select set_config('request.jwt.claims', '{"sub":"${u}","role":"authenticated"}', true);`;
+  const notes = async (setup: string, u: string) => {
+    let t: string[] = [];
+    await withSetup(setup, u, async (db) => {
+      t = (await db.query<Row>("select type, title from public.notifications where type in ('mention', 'task.comment') order by created_at, title")).map((r) => `${r.type}: ${r.title}`);
+    });
+    return t;
+  };
+
+  it("project task: tagged people on the project are told; people who can't open the task are not", async () => {
+    // Valletta members: manager, tech1, basic. tech2 is on Mosta only.
+    const setup = `${as(USERS.tech1)} insert into public.comments (task_id, author_id, body, mentions) values ('${TASKS.vallettaPartitions}', '${USERS.tech1}', '@Basic @Admin have a look', '{${USERS.basic},${USERS.admin},${USERS.tech2},${USERS.tech1}}'); reset role;`;
+    expect(await notes(setup, USERS.basic)).toEqual([expect.stringMatching(/^mention: .* mentioned you on “/)]);
+    expect(await notes(setup, USERS.admin)).toEqual([expect.stringMatching(/^mention: /)]);
+    expect(await notes(setup, USERS.tech2)).toEqual([]);
+    expect(await notes(setup, USERS.tech1)).toEqual([]);
+  });
+
+  it("only people who can see the task get the list of people to tag", async () => {
+    await withSetup("", USERS.tech1, async (db) => {
+      const ids = (await db.query<Row>(`select user_id from public.task_comment_people('${TASKS.vallettaPartitions}')`)).map((r) => r.user_id);
+      expect(ids).toEqual(expect.arrayContaining([USERS.manager, USERS.basic, USERS.admin]));
+      expect(ids).not.toContain(USERS.tech2);
+    });
+    await withSetup("", USERS.tech2, async (db) => {
+      expect(await count(db, `select * from public.task_comment_people('${TASKS.vallettaPartitions}')`)).toBe(0);
+    });
+  });
+
+  it("General task: tagged people who can open it are told; the others get the usual comment notice", async () => {
+    const G = "9a000000-0000-4000-8000-000000000052";
+    const setup = `${as(USERS.manager)}
+      insert into public.general_tasks (id, title, created_by) values ('${G}', 'Chase the tender', '${USERS.manager}');
+      insert into public.general_task_assignees (task_id, user_id) values ('${G}', '${USERS.tech1}');
+      insert into public.general_task_comments (task_id, author_id, body, mentions) values ('${G}', '${USERS.manager}', '@Admin FYI', '{${USERS.admin},${USERS.tech2}}'); reset role;`;
+    expect(await notes(setup, USERS.admin)).toEqual([expect.stringMatching(/^mention: .* mentioned you on Chase the tender/)]);
+    expect(await notes(setup, USERS.tech2)).toEqual([]);
+    expect(await notes(setup, USERS.tech1)).toEqual([expect.stringMatching(/^task\.comment: /)]);
+    await withSetup(setup, USERS.tech2, async (db) => {
+      expect(await count(db, `select * from public.general_task_comment_people('${G}')`)).toBe(0);
+    });
+    await withSetup(setup, USERS.tech1, async (db) => {
+      const ids = (await db.query<Row>(`select user_id from public.general_task_comment_people('${G}')`)).map((r) => r.user_id);
+      expect(ids).toEqual(expect.arrayContaining([USERS.manager, USERS.tech1, USERS.admin]));
+      expect(ids).not.toContain(USERS.tech2);
+    });
+  });
+});
+
 describe("material requests split into deliveries (0051)", () => {
   type Row = Record<string, unknown>;
   const R = "d1000000-0000-4000-8000-000000000001";

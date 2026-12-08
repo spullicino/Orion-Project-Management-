@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-08-task-comment-tags",
+    date: "2026-12-08",
+    title: "Tag people in task comments",
+    body: "In a task's comments, type @ and pick a name to tag someone. They get a notification with a link straight to the task — even if it isn't given to them. Works on project tasks and General tasks.",
+    help: "/help#tasks",
+    minRole: "technician",
+  },
+  {
     id: "2026-12-07-material-deliveries",
     date: "2026-12-07",
     title: "Material requests: split between our stores and suppliers",

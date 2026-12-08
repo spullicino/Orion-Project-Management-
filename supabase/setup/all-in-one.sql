@@ -4,7 +4,7 @@
 --
 -- Use this ONLY for a brand-new, empty Supabase project. For an existing
 -- installation, run just the new files from supabase/migrations instead.
--- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql
+-- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql
 -- =====================================================================
 
 -- >>>>>>>>>>>>>>>>>>>> 20261119000001_foundation.sql
@@ -10259,5 +10259,136 @@ begin
   end if;
   if tg_op = 'UPDATE' then new.request_id := old.request_id; end if;
   return new;
+end;
+$$;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270102000052_task_comment_mentions.sql
+-- =====================================================================
+-- 0052 · @mentions in task comments (project tasks and General tasks)
+--   Type @ in a comment to tag someone. They're notified with a link to the
+--   task, even if they aren't assigned to it. Only people who can open the
+--   task can be tagged: a project's members and the administrators; for a
+--   General task, its creator, the people it's given to and the administrators.
+-- Needs 0026 (General tasks) and 0038 (app.project_people).
+-- =====================================================================
+
+alter table public.comments
+  add column if not exists mentions uuid[] not null default '{}' check (cardinality(mentions) <= 50);
+alter table public.general_task_comments
+  add column if not exists mentions uuid[] not null default '{}' check (cardinality(mentions) <= 50);
+
+-- People who can be tagged on a project task (only for people who can see it).
+create or replace function public.task_comment_people(p_task uuid)
+returns table (user_id uuid, first_name text, last_name text, email text)
+language sql stable security definer
+set search_path = ''
+as $$
+  select pr.id, pr.first_name, pr.last_name, pr.email::text
+  from public.tasks t
+  join lateral app.project_people(t.project_id) x on true
+  join public.profiles pr on pr.id = x
+  where t.id = p_task and app.can_view_project(t.project_id)
+  order by pr.first_name, pr.last_name
+$$;
+
+-- People who can open a General task.
+create or replace function app.general_task_people(p_task uuid)
+returns setof uuid
+language sql stable security definer
+set search_path = ''
+as $$
+  select t.created_by from public.general_tasks t join public.profiles pr on pr.id = t.created_by
+  where t.id = p_task and pr.status = 'active'
+  union
+  select a.user_id from public.general_task_assignees a join public.profiles pr on pr.id = a.user_id
+  where a.task_id = p_task and pr.status = 'active'
+  union
+  select pr.id from public.profiles pr where pr.role = 'admin' and pr.status = 'active'
+$$;
+
+create or replace function public.general_task_comment_people(p_task uuid)
+returns table (user_id uuid, first_name text, last_name text, email text)
+language sql stable security definer
+set search_path = ''
+as $$
+  select pr.id, pr.first_name, pr.last_name, pr.email::text
+  from app.general_task_people(p_task) x
+  join public.profiles pr on pr.id = x
+  where app.can_see_general_task(p_task)
+  order by pr.first_name, pr.last_name
+$$;
+
+revoke all on function public.task_comment_people(uuid) from public, anon;
+grant execute on function public.task_comment_people(uuid) to authenticated;
+revoke all on function public.general_task_comment_people(uuid) from public, anon;
+grant execute on function public.general_task_comment_people(uuid) to authenticated;
+revoke all on function app.general_task_people(uuid) from public, anon;
+
+-- Comment on a project task → tagged people ("mentioned you"), then assignees and earlier commenters.
+create or replace function app.on_task_comment()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  t public.tasks%rowtype;
+  u uuid;
+  tagged uuid[] := '{}';
+  link text;
+  body text := case when new.body = '📎' then 'Attached a file' else left(new.body, 200) end;
+begin
+  select * into t from public.tasks where id = new.task_id;
+  link := '/projects/' || t.project_id || '/board?task=' || t.id;
+  for u in
+    select distinct m from unnest(coalesce(new.mentions, '{}')) m
+    where m in (select app.project_people(t.project_id)) and m is distinct from new.author_id
+  loop
+    perform app.notify(u, 'mention', app.person_name(new.author_id) || ' mentioned you on “' || t.title || '”', body, link, t.project_id, t.id, new.author_id);
+    tagged := tagged || u;
+  end loop;
+  for u in
+    select user_id from public.task_assignees where task_id = new.task_id
+    union select author_id from public.comments where task_id = new.task_id and id <> new.id and author_id is not null
+  loop
+    continue when u = any (tagged);
+    perform app.notify(u, 'task.comment', app.person_name(new.author_id) || ' commented on “' || t.title || '”',
+      body, link, t.project_id, t.id, new.author_id);
+  end loop;
+  return new;
+end;
+$$;
+
+-- Comment on a General task → tagged people, then the creator and the people it's given to.
+create or replace function app.general_task_commented()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  t public.general_tasks%rowtype;
+  u uuid;
+  tagged uuid[] := '{}';
+  link text;
+begin
+  select * into t from public.general_tasks where id = new.task_id;
+  link := '/my-tasks?general=' || t.id;
+  for u in
+    select distinct m from unnest(coalesce(new.mentions, '{}')) m
+    where m in (select app.general_task_people(t.id)) and m is distinct from new.author_id
+  loop
+    perform app.notify(u, 'mention', app.person_name(new.author_id) || ' mentioned you on ' || t.title, left(new.body, 300), link, null, null, new.author_id);
+    tagged := tagged || u;
+  end loop;
+  for u in
+    select t.created_by where t.created_by is not null
+    union
+    select a.user_id from public.general_task_assignees a where a.task_id = t.id
+  loop
+    continue when u = any (tagged);
+    perform app.notify(u, 'task.comment', app.person_name(new.author_id) || ' commented on ' || t.title,
+      left(new.body, 300), link, null, null, new.author_id);
+  end loop;
+  return null;
 end;
 $$;

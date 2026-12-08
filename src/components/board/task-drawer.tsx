@@ -13,6 +13,7 @@ import {
   deleteTask,
   saveAttachment,
   setDependency,
+  taskCommentPeople,
   updateChecklistItem,
   updateTask,
 } from "@/app/(app)/projects/actions";
@@ -22,6 +23,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { MentionBox, MentionText, keptMentions, type MentionPerson } from "@/components/ui/mention-box";
 import { Textarea } from "@/components/ui/textarea";
 import { describeChange, shortDate } from "@/lib/board";
 import { createClient } from "@/lib/supabase/client";
@@ -122,6 +124,8 @@ function DrawerBody({ task }: { task: BoardTask }) {
   const [detail, setDetail] = useState<TaskDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [comment, setComment] = useState("");
+  const [people, setPeople] = useState<MentionPerson[]>([]);
+  const [tagged, setTagged] = useState<MentionPerson[]>([]);
   const [commentFiles, setCommentFiles] = useState<File[]>([]);
   const [sendingComment, setSendingComment] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
@@ -143,6 +147,19 @@ function DrawerBody({ task }: { task: BoardTask }) {
       setError(null);
     } else setError(res.error);
   }, [task.id, loadTaskDetail]);
+
+  // People who can be tagged with @ in the comments (only those who can open the task).
+  useEffect(() => {
+    let alive = true;
+    taskCommentPeople(task.id)
+      .then((list) => alive && setPeople(list))
+      .catch(() => {
+        /* offline or before database update 0052: no tagging */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [task.id]);
 
   // Reload details when the task changes on the board (e.g. someone else edited it).
   useEffect(() => {
@@ -207,7 +224,8 @@ function DrawerBody({ task }: { task: BoardTask }) {
   async function sendComment() {
     if (!comment.trim() && !commentFiles.length) return;
     setSendingComment(true);
-    const res = await addComment({ task_id: task.id, body: comment.trim() || "📎" });
+    const mentions = keptMentions(comment, tagged);
+    const res = await addComment({ task_id: task.id, body: comment.trim() || "📎", ...(mentions.length ? { mentions } : {}) });
     if (!res.ok) {
       setSendingComment(false);
       return void toast.error(res.error);
@@ -223,6 +241,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
     }
     setSendingComment(false);
     setComment("");
+    setTagged([]);
     setCommentFiles([]);
     if (!allSent) toast.error("Some files didn't attach — open the comment and try again with a better signal.");
     await load();
@@ -536,7 +555,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
                           </button>
                         )}
                       </p>
-                      {c.body !== "📎" && <p className="whitespace-pre-wrap break-words text-sm">{c.body}</p>}
+                      {c.body !== "📎" && <MentionText text={c.body} people={people} />}
                       {files.length > 0 && (
                         <ul className="mt-2 flex flex-wrap gap-2">
                           {files.map((a) =>
@@ -618,7 +637,18 @@ function DrawerBody({ task }: { task: BoardTask }) {
                     <Button type="button" variant="outline" size="icon" aria-label="Attach photos or files" disabled={sendingComment} onClick={() => commentFileInput.current?.click()}>
                       <Paperclip />
                     </Button>
-                    <Textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Write a comment" aria-label="Write a comment" className="min-h-11" rows={2} maxLength={8000} />
+                    <MentionBox
+                      value={comment}
+                      onValueChange={setComment}
+                      people={people}
+                      onPick={(p) => setTagged((t) => (t.some((x) => x.id === p.id) ? t : [...t, p]))}
+                      placement="above"
+                      placeholder={people.length ? "Write a comment… type @ to tag someone" : "Write a comment"}
+                      aria-label="Write a comment"
+                      className="min-h-11"
+                      rows={2}
+                      maxLength={8000}
+                    />
                     <Button type="submit" size={progress ? "default" : "icon"} aria-label="Send comment" disabled={(!comment.trim() && !commentFiles.length) || sendingComment}>
                       {sendingComment ? <Loader2 className="animate-spin" /> : <Send />}
                       {progress}

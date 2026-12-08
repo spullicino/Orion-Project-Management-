@@ -168,6 +168,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "On projects you're added to, open a task to see its details, checklist, files and history.",
           "Write in **Comments** and tap send — e.g. to say it's done or what's holding it up. The project's managers change the task itself.",
+          "Need someone in particular to see it? Type **@** and pick their name — they get a notification.",
           "To send site photos, a video or a file, tap the **📎** next to the comment box, choose them (or take a photo or video), and send. They show under your comment, and videos play there.",
           "Videos can be up to 200 MB (about 2–4 minutes from a phone); other files up to 25 MB. A long video on weak signal takes a while — the send button shows how far it's got.",
           "Your daily updates, photos, chat and material requests work as before.",
@@ -199,7 +200,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "**Description:** measurements, instructions, anything useful.",
           "**Checklist:** tap **Add item** for each small step and tick them off as you go.",
           "**Files:** tap **Choose files to attach** to add photos, drawings or PDFs.",
-          "**Comments:** write in **Write a comment** and send. Type @ and a name to notify someone.",
+          "**Comments:** write in **Write a comment** and send. To tag someone, type **@** and the start of their name, then pick them from the list — they're notified with a link to the task, even if it isn't given to them. Only people on the project (and administrators) can be tagged.",
           "**Activity** shows the full history of who changed what.",
         ],
       },
@@ -338,7 +339,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "Work on a general task you were given",
         steps: [
           "General tasks show in **My Tasks** with a 💼 **General** label (and the client, if there is one).",
-          "Tap the circle to mark it done, or tap the task to set **Working on it** / **Waiting**, tick the checklist and write a comment (e.g. “Called — they'll reply Monday”).",
+          "Tap the circle to mark it done, or tap the task to set **Working on it** / **Waiting**, tick the checklist and write a comment (e.g. “Called — they'll reply Monday”). Type **@** in a comment to tag the person who gave it, someone else it's given to, or an administrator.",
         ],
       },
       {

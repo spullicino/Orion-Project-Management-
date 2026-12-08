@@ -115,7 +115,7 @@ export type ProductRow = { id: string; name: string; unit: string; category: str
 export type MaterialPhotoRow = { id: string; request_id: string; project_id: string; storage_path: string; width: number | null; height: number | null; size_bytes: number | null; uploaded_by: string | null; created_at: string };
 export type MaterialCommentRow = { id: string; request_id: string; author_id: string; body: string; created_at: string };
 export type ChecklistRow = { id: string; task_id: string; title: string; is_done: boolean; position: number; created_at: string };
-export type CommentRow = { id: string; task_id: string; author_id: string; body: string; created_at: string; edited_at: string | null };
+export type CommentRow = { id: string; task_id: string; author_id: string; body: string; created_at: string; edited_at: string | null; mentions?: string[] };
 export type AttachmentRow = {
   id: string;
   task_id: string;
@@ -214,7 +214,7 @@ export type Database = {
         { title: string; description?: string | null; client_id?: string | null; due_date?: string | null; priority?: Priority; created_by?: string; checklist?: Json }
       >;
       general_task_assignees: Table<{ task_id: string; user_id: string; added_at: string }, { task_id: string; user_id: string }>;
-      general_task_comments: Table<{ id: string; task_id: string; author_id: string | null; body: string; created_at: string }, { task_id: string; body: string; author_id?: string }>;
+      general_task_comments: Table<{ id: string; task_id: string; author_id: string | null; body: string; created_at: string; mentions?: string[] }, { task_id: string; body: string; author_id?: string; mentions?: string[] }>;
       announcements: Table<{
         id: string;
         title: string;
@@ -736,6 +736,8 @@ export type Database = {
       open_direct_chat: { Args: { p_user: string }; Returns: string };
       move_daily_update_to_project: { Args: { p_update: string; p_project: string }; Returns: undefined };
       daily_comment_people: { Args: { p_update: string }; Returns: { user_id: string; first_name: string; last_name: string; email: string }[] };
+      task_comment_people: { Args: { p_task: string }; Returns: { user_id: string; first_name: string; last_name: string; email: string }[] };
+      general_task_comment_people: { Args: { p_task: string }; Returns: { user_id: string; first_name: string; last_name: string; email: string }[] };
       portal_me: { Args: Record<string, never>; Returns: Json };
       portal_tickets: { Args: Record<string, never>; Returns: Json };
       portal_ticket: { Args: { p_number: number }; Returns: Json };
