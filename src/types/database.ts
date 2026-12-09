@@ -214,7 +214,11 @@ export type Database = {
         { title: string; description?: string | null; client_id?: string | null; due_date?: string | null; priority?: Priority; created_by?: string; checklist?: Json }
       >;
       general_task_assignees: Table<{ task_id: string; user_id: string; added_at: string }, { task_id: string; user_id: string }>;
-      general_task_comments: Table<{ id: string; task_id: string; author_id: string | null; body: string; created_at: string; mentions?: string[] }, { task_id: string; body: string; author_id?: string; mentions?: string[] }>;
+      general_task_comments: Table<{ id: string; task_id: string; author_id: string | null; body: string; created_at: string; mentions?: string[]; edited_at?: string | null }, { task_id: string; body: string; author_id?: string; mentions?: string[] }>;
+      general_task_comment_files: Table<
+        { id: string; comment_id: string; task_id: string; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string | null; created_at: string },
+        { comment_id: string; task_id: string; storage_path: string; file_name: string; mime_type?: string | null; size_bytes?: number | null; uploaded_by?: string }
+      >;
       announcements: Table<{
         id: string;
         title: string;

@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-09-edit-comments",
+    date: "2026-12-09",
+    title: "Edit your task comments — and their files",
+    body: "Tap the ✏️ pencil on your own comment to fix the text, tag someone else, remove a photo or file (✕) or add new ones — without deleting the comment. Edited comments show “· edited”, and only newly tagged people are notified. General tasks now take photos, videos and files in comments too (📎).",
+    help: "/help#tasks",
+    minRole: "technician",
+  },
+  {
     id: "2026-12-09-gantt-export-timeline",
     date: "2026-12-09",
     title: "Gantt export: days, weeks or months",

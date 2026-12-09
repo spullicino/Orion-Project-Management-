@@ -3191,3 +3191,134 @@ describe("material requests split into deliveries (0051)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("editing comments, and files on General task comments (0053)", () => {
+  type Row = Record<string, unknown>;
+  const as = (u: string) => `set local role authenticated; select set_config('request.jwt.claims', '{"sub":"${u}","role":"authenticated"}', true);`;
+  const C = "c1000000-0000-4000-8000-000000000053";
+  const comment = (author: string, mentions = "{}") =>
+    `${as(author)} insert into public.comments (id, task_id, author_id, body, mentions) values ('${C}', '${TASKS.vallettaPartitions}', '${author}', 'First version', '${mentions}'); reset role;`;
+  const mentionsFor = async (setup: string, u: string) => {
+    let t: string[] = [];
+    await withSetup(setup, u, async (db) => {
+      t = (await db.query<Row>("select title from public.notifications where type = 'mention'")).map((r) => String(r.title));
+    });
+    return t;
+  };
+
+  it("project task: only the author edits, only the text changes, and it's marked edited", async () => {
+    await withSetup(comment(USERS.tech1), USERS.tech1, async (db) => {
+      await db.query(`update public.comments set body = 'Second version', author_id = '${USERS.basic}', created_at = '2000-01-01' where id = '${C}'`);
+      const [c] = await db.query<Row>(`select body, author_id, edited_at, created_at from public.comments where id = '${C}'`);
+      expect(c.body).toBe("Second version");
+      expect(c.author_id).toBe(USERS.tech1);
+      expect(c.edited_at).not.toBeNull();
+      expect(new Date(String(c.created_at)).getFullYear()).toBeGreaterThan(2000);
+    });
+    for (const u of [USERS.manager, USERS.admin]) {
+      await withSetup(comment(USERS.tech1), u, async (db) => {
+        expect(await db.query(`update public.comments set body = 'Hijack' where id = '${C}' returning id`)).toHaveLength(0);
+      });
+    }
+    // An administrator can still delete it.
+    await withSetup(comment(USERS.tech1), USERS.admin, async (db) => {
+      expect(await db.query(`delete from public.comments where id = '${C}' returning id`)).toHaveLength(1);
+    });
+  });
+
+  it("project task: people newly tagged in an edit are told; people already tagged are not told again", async () => {
+    const setup = `${comment(USERS.tech1, `{${USERS.basic}}`)} ${as(USERS.tech1)}
+      update public.comments set body = '@Basic @Admin look', mentions = '{${USERS.basic},${USERS.admin},${USERS.tech2}}' where id = '${C}'; reset role;`;
+    expect(await mentionsFor(setup, USERS.basic)).toHaveLength(1);
+    expect(await mentionsFor(setup, USERS.admin)).toEqual([expect.stringMatching(/mentioned you on “/)]);
+    expect(await mentionsFor(setup, USERS.tech2)).toEqual([]);
+  });
+
+  it("project task: the author removes a file from their comment without deleting the comment", async () => {
+    const setup = `${comment(USERS.tech1)} ${as(USERS.tech1)}
+      insert into public.attachments (task_id, storage_path, file_name, uploaded_by, comment_id) values ('${TASKS.vallettaPartitions}', '${PROJECTS.valletta}/tasks/${TASKS.vallettaPartitions}/x.jpg', 'x.jpg', '${USERS.tech1}', '${C}'); reset role;`;
+    await withSetup(setup, USERS.basic, async (db) => {
+      expect(await db.query(`delete from public.attachments where comment_id = '${C}' returning id`)).toHaveLength(0);
+    });
+    await withSetup(setup, USERS.tech1, async (db) => {
+      expect(await db.query(`delete from public.attachments where comment_id = '${C}' returning id`)).toHaveLength(1);
+      expect(await count(db, `select 1 from public.comments where id = '${C}'`)).toBe(1);
+    });
+  });
+
+  describe("General tasks", () => {
+    const G = "9a000000-0000-4000-8000-000000000053";
+    const GC = "9b000000-0000-4000-8000-000000000053";
+    const path = `general/${G}/${GC}/photo.jpg`;
+    const setup = `${as(USERS.manager)}
+      insert into public.general_tasks (id, title, created_by) values ('${G}', 'Chase the tender', '${USERS.manager}');
+      insert into public.general_task_assignees (task_id, user_id) values ('${G}', '${USERS.tech1}');
+      reset role; ${as(USERS.tech1)}
+      insert into public.general_task_comments (id, task_id, author_id, body) values ('${GC}', '${G}', '${USERS.tech1}', 'Called them'); reset role;`;
+    const addFile = (u: string) =>
+      `insert into public.general_task_comment_files (comment_id, task_id, storage_path, file_name, uploaded_by) values ('${GC}', '${G}', '${path}', 'photo.jpg', '${u}')`;
+    const upload = (u: string) => `insert into storage.objects (bucket_id, name, owner_id) values ('project-files', '${path}', '${u}')`;
+    const withFile = `${setup} ${as(USERS.tech1)} ${upload(USERS.tech1)}; ${addFile(USERS.tech1)}; reset role;`;
+
+    it("the author edits their comment; others can't", async () => {
+      await withSetup(setup, USERS.tech1, async (db) => {
+        await db.query(`update public.general_task_comments set body = 'Called them twice' where id = '${GC}'`);
+        const [c] = await db.query<Row>(`select body, edited_at from public.general_task_comments where id = '${GC}'`);
+        expect(c.body).toBe("Called them twice");
+        expect(c.edited_at).not.toBeNull();
+      });
+      for (const u of [USERS.manager, USERS.admin, USERS.tech2]) {
+        await withSetup(setup, u, async (db) => {
+          expect(await db.query(`update public.general_task_comments set body = 'x' where id = '${GC}' returning id`)).toHaveLength(0);
+        });
+      }
+    });
+
+    it("people newly tagged in an edit are told, if they can open the task", async () => {
+      const edited = `${setup} ${as(USERS.tech1)} update public.general_task_comments set body = '@Admin', mentions = '{${USERS.admin},${USERS.tech2}}' where id = '${GC}'; reset role;`;
+      expect(await mentionsFor(edited, USERS.admin)).toEqual([expect.stringMatching(/mentioned you on Chase the tender/)]);
+      expect(await mentionsFor(edited, USERS.tech2)).toEqual([]);
+    });
+
+    it("the comment's author adds files; the task's people see them; others don't", async () => {
+      await withSetup(setup, USERS.tech1, async (db) => {
+        expect(await db.fails(upload(USERS.tech1))).toBeNull();
+        expect(await db.fails(addFile(USERS.tech1))).toBeNull();
+      });
+      // The creator can see the task but didn't write the comment.
+      await withSetup(setup, USERS.manager, async (db) => {
+        expect(await db.fails(upload(USERS.manager))).toMatch(/row-level security/);
+        expect(await db.fails(addFile(USERS.manager))).toMatch(/row-level security/);
+      });
+      await withSetup(setup, USERS.tech2, async (db) => {
+        expect(await db.fails(upload(USERS.tech2))).toMatch(/row-level security/);
+      });
+      await withSetup(withFile, USERS.manager, async (db) => {
+        expect(await count(db, "select 1 from public.general_task_comment_files")).toBe(1);
+        expect(await count(db, `select 1 from storage.objects where name = '${path}'`)).toBe(1);
+      });
+      await withSetup(withFile, USERS.tech2, async (db) => {
+        expect(await count(db, "select 1 from public.general_task_comment_files")).toBe(0);
+        expect(await count(db, `select 1 from storage.objects where name = '${path}'`)).toBe(0);
+      });
+    });
+
+    it("the uploader or an administrator removes a file; deleting the comment removes its files", async () => {
+      await withSetup(withFile, USERS.manager, async (db) => {
+        expect(await db.query("delete from public.general_task_comment_files returning id")).toHaveLength(0);
+        expect(await db.query(`delete from storage.objects where name = '${path}' returning name`)).toHaveLength(0);
+      });
+      for (const u of [USERS.tech1, USERS.admin]) {
+        await withSetup(withFile, u, async (db) => {
+          expect(await db.query("delete from public.general_task_comment_files returning id")).toHaveLength(1);
+          expect(await db.query(`delete from storage.objects where name = '${path}' returning name`)).toHaveLength(1);
+        });
+      }
+      await withSetup(withFile, USERS.tech1, async (db) => {
+        await db.query(`delete from public.general_task_comments where id = '${GC}'`);
+        expect(await count(db, "select 1 from public.general_task_comment_files")).toBe(0);
+      });
+    });
+  });
+});

@@ -12,6 +12,7 @@ import {
   maxBytesFor,
   checklistItemSchema,
   clientSchema,
+  commentEditSchema,
   commentSchema,
   createProjectSchema,
   customColumnSchema,
@@ -535,6 +536,26 @@ export async function addComment(input: unknown): Promise<Result<{ id: string }>
   const projectId = await taskProjectId(supabase, parsed.data.task_id);
   if (projectId) refreshProject(projectId);
   return { ok: true, data: { id: data.id } };
+}
+
+/** Edits your own comment: the text and who is tagged (database update 0053 marks it edited). */
+export async function editComment(input: unknown): Promise<Result> {
+  await requireActiveProfile();
+  const parsed = commentEditSchema.safeParse(input);
+  if (!parsed.success) return fail(firstIssue(parsed.error));
+  const supabase = await createClient();
+  const { id, body, mentions } = parsed.data;
+  const { data, error } = await supabase
+    .from("comments")
+    .update({ body, mentions: [...new Set(mentions)] })
+    .eq("id", id)
+    .select("task_id");
+  if (error) return fail(/mentions/.test(error.message) ? "Editing comments needs database updates 0052 and 0053 — ask your administrator." : friendly(error.message));
+  if (!data?.length) return fail("You can only edit your own comments.");
+  queuePush();
+  const projectId = await taskProjectId(supabase, data[0].task_id);
+  if (projectId) refreshProject(projectId);
+  return { ok: true };
 }
 
 /** People who can be tagged with @ in a task's comments (empty before database update 0052). */

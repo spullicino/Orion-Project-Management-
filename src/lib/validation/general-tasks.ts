@@ -28,6 +28,9 @@ export const generalTaskPatchSchema = z
 
 export const generalCommentSchema = z.object({ task_id: uuid, body: z.string().trim().min(1, "Write a comment").max(4000), mentions: z.array(uuid).max(50).optional() });
 
+/** Editing your own comment (database update 0053). */
+export const generalCommentEditSchema = z.object({ id: uuid, body: z.string().trim().min(1, "Write a comment").max(4000), mentions: z.array(uuid).max(50).default([]) });
+
 /** My Tasks → New task, with a project chosen: creates a normal project task. */
 export const quickProjectTaskSchema = z.object({
   project_id: uuid,

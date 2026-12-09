@@ -31,4 +31,15 @@ export type GeneralTask = {
   comment_count: number;
 };
 
-export type GeneralTaskComment = { id: string; body: string; created_at: string; author_id: string | null; author_name: string };
+export type GeneralCommentFile = { id: string; comment_id: string; file_name: string; mime_type: string | null; uploaded_by: string | null; created_at: string };
+export type GeneralTaskComment = {
+  id: string;
+  body: string;
+  created_at: string;
+  author_id: string | null;
+  author_name: string;
+  mentions?: string[];
+  /** When the author last changed the text (database update 0053). */
+  edited_at?: string | null;
+  files: GeneralCommentFile[];
+};

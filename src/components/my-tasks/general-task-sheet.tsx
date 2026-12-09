@@ -1,19 +1,25 @@
 "use client";
 
-import { Briefcase, Check, FolderKanban, Loader2, MessageSquare, Plus, Search, Send, Trash2, X } from "lucide-react";
+import { Briefcase, Check, FolderKanban, Loader2, MessageSquare, Paperclip, Pencil, Plus, Search, Send, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   addGeneralTaskComment,
+  createGeneralFileUpload,
   createGeneralTask,
   createProjectTaskQuick,
+  deleteGeneralFile,
   deleteGeneralTask,
+  deleteGeneralTaskComment,
+  editGeneralTaskComment,
+  saveGeneralFile,
   loadGeneralTaskComments,
   generalTaskCommentPeople,
   setGeneralTaskAssignees,
   updateGeneralTask,
 } from "@/app/(app)/my-tasks/general-actions";
+import { CommentEditForm, CommentFileList, COMMENT_FILE_TYPES, FILES_ONLY, PendingFiles } from "@/components/comments/comment-files";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
@@ -22,6 +28,8 @@ import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { MentionBox, MentionText, keptMentions, type MentionPerson } from "@/components/ui/mention-box";
 import { Textarea } from "@/components/ui/textarea";
 import { ROLE_LABEL } from "@/lib/auth/roles";
+import { prepareUpload } from "@/lib/offline/prepare-file";
+import { uploadWithProgress } from "@/lib/offline/upload";
 import { PRIORITIES } from "@/lib/board";
 import { cn, formatDate, fullName, readableTextOn } from "@/lib/utils";
 import type { Priority } from "@/types/board";
@@ -107,6 +115,11 @@ export function GeneralTaskSheet({
   const [comment, setComment] = useState("");
   const [tagPeople, setTagPeople] = useState<MentionPerson[]>([]);
   const [tagged, setTagged] = useState<MentionPerson[]>([]);
+  const [commentFiles, setCommentFiles] = useState<File[]>([]);
+  const [sending, setSending] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const filePicker = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [editingPeople, setEditingPeople] = useState(creating);
   // New task only: put it in a project (a normal project task) or keep it General.
@@ -134,6 +147,80 @@ export function GeneralTaskSheet({
       alive = false;
     };
   }, [task, open]);
+
+  const reloadComments = async () => {
+    if (!task) return;
+    const list = await loadGeneralTaskComments(task.id);
+    if (list.ok) setComments(list.data ?? []);
+  };
+
+  /** Uploads files to one of my comments; false if any didn't make it. */
+  async function attachFiles(commentId: string, files: File[]) {
+    if (!task) return true;
+    let allSent = true;
+    for (const file of files) {
+      try {
+        const { blob, name, type } = await prepareUpload(file);
+        const ticket = await createGeneralFileUpload({ taskId: task.id, commentId, fileName: name, size: blob.size, contentType: type });
+        if (!ticket.ok || !ticket.data) throw new Error(ticket.ok ? "Upload failed" : ticket.error);
+        try {
+          await uploadWithProgress(ticket.data.signedUrl, blob, (loaded) => setProgress(`${Math.min(99, Math.round((loaded / blob.size) * 100))}%`), type, type.startsWith("video/") ? 30 * 60_000 : 120_000);
+        } catch (e) {
+          throw new Error((e as Error).message.startsWith("The file") ? (e as Error).message : "Upload failed. Check your connection and try again.");
+        } finally {
+          setProgress(null);
+        }
+        const saved = await saveGeneralFile({ taskId: task.id, commentId, path: ticket.data.path, fileName: name, size: blob.size, contentType: type });
+        if (!saved.ok) throw new Error(saved.error);
+      } catch (e) {
+        allSent = false;
+        toast.error((e as Error).message);
+      }
+    }
+    return allSent;
+  }
+
+  async function sendComment() {
+    if (!task || (!comment.trim() && !commentFiles.length)) return;
+    setSending(true);
+    const mentions = keptMentions(comment, tagged);
+    const res = await addGeneralTaskComment({ task_id: task.id, body: comment.trim() || FILES_ONLY, ...(mentions.length ? { mentions } : {}) });
+    if (!res.ok) {
+      setSending(false);
+      return void toast.error(res.error);
+    }
+    const allSent = await attachFiles(res.data!.id, commentFiles);
+    setSending(false);
+    setComment("");
+    setTagged([]);
+    setCommentFiles([]);
+    if (!allSent) toast.error("Some files didn't attach — edit the comment (pencil) and add them again with a better signal.");
+    await reloadComments();
+    onChanged();
+  }
+
+  async function saveEdit(commentId: string, body: string, mentions: string[], added: File[]) {
+    const res = await editGeneralTaskComment({ id: commentId, body, mentions });
+    if (!res.ok) {
+      toast.error(res.error);
+      return false;
+    }
+    const allSent = await attachFiles(commentId, added);
+    await reloadComments();
+    if (allSent) setEditing(null);
+    return allSent;
+  }
+
+  async function removeFile(file: { id: string; file_name: string }) {
+    if (!(await confirm(`Remove ${file.file_name}?`, { body: "It's taken off this comment and deleted. The comment stays.", confirmLabel: "Remove" }))) return false;
+    const res = await deleteGeneralFile(file.id);
+    if (!res.ok) {
+      toast.error(res.error);
+      return false;
+    }
+    await reloadComments();
+    return true;
+  }
 
   const detailsChanged =
     !!task &&
@@ -391,44 +478,112 @@ export function GeneralTaskSheet({
                   <ul className="grid gap-2">
                     {comments.map((c) => (
                       <li key={c.id} className="rounded-lg bg-muted/50 p-3 text-sm">
-                        <p className="mb-1 text-xs text-muted-foreground">
-                          <span className="font-semibold text-foreground">{c.author_name}</span> · {timeOf(c.created_at)}
-                        </p>
-                        <MentionText text={c.body} people={tagPeople} />
+                        <div className="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
+                          <span>
+                            <span className="font-semibold text-foreground">{c.author_name}</span> · {timeOf(c.created_at)}
+                            {c.edited_at && " · edited"}
+                          </span>
+                          {editing !== c.id && (
+                            <span className="-my-2 ml-auto flex items-center">
+                              {c.author_id === me.id && (
+                                <button
+                                  type="button"
+                                  aria-label="Edit comment"
+                                  className="flex size-9 items-center justify-center rounded-md hover:bg-accent hover:text-foreground"
+                                  onClick={() => setEditing(c.id)}
+                                >
+                                  <Pencil className="size-4" aria-hidden />
+                                </button>
+                              )}
+                              {(c.author_id === me.id || me.role === "admin") && (
+                                <button
+                                  type="button"
+                                  aria-label="Delete comment"
+                                  className="flex size-9 items-center justify-center rounded-md hover:bg-accent hover:text-destructive"
+                                  onClick={async () => {
+                                    const n = c.files.length;
+                                    if (!(await confirm("Delete this comment?", n ? { body: `Its ${n === 1 ? "attached file is" : `${n} attached files are`} deleted too.`, confirmLabel: "Delete" } : undefined))) return;
+                                    const res = await deleteGeneralTaskComment(c.id);
+                                    if (!res.ok) return void toast.error(res.error);
+                                    await reloadComments();
+                                    onChanged();
+                                  }}
+                                >
+                                  <Trash2 className="size-4" aria-hidden />
+                                </button>
+                              )}
+                            </span>
+                          )}
+                        </div>
+                        {editing === c.id ? (
+                          <>
+                            <CommentEditForm
+                              body={c.body}
+                              mentions={c.mentions ?? []}
+                              people={tagPeople}
+                              files={c.files}
+                              href={(id) => `/api/general-files/${id}`}
+                              maxLength={4000}
+                              onRemoveFile={removeFile}
+                              onSave={(body, mentions, added) => saveEdit(c.id, body, mentions, added)}
+                              onCancel={() => setEditing(null)}
+                            />
+                            {progress && <p className="mt-1 text-xs text-muted-foreground">Uploading… {progress}</p>}
+                          </>
+                        ) : (
+                          <>
+                            {c.body !== FILES_ONLY && <MentionText text={c.body} people={tagPeople} />}
+                            <CommentFileList files={c.files} href={(id) => `/api/general-files/${id}`} />
+                          </>
+                        )}
                       </li>
                     ))}
                   </ul>
                 )}
                 <form
-                  className="flex items-end gap-2"
-                  onSubmit={async (e) => {
+                  className="grid gap-2"
+                  onSubmit={(e) => {
                     e.preventDefault();
-                    if (!comment.trim() || !task) return;
-                    const mentions = keptMentions(comment, tagged);
-                    const res = await addGeneralTaskComment({ task_id: task.id, body: comment, ...(mentions.length ? { mentions } : {}) });
-                    if (!res.ok) return void toast.error(res.error);
-                    setComment("");
-                    setTagged([]);
-                    const list = await loadGeneralTaskComments(task.id);
-                    if (list.ok) setComments(list.data ?? []);
-                    onChanged();
+                    void sendComment();
                   }}
                 >
-                  <MentionBox
-                    value={comment}
-                    onValueChange={setComment}
-                    people={tagPeople}
-                    onPick={(p) => setTagged((t) => (t.some((x) => x.id === p.id) ? t : [...t, p]))}
-                    placement="above"
-                    rows={2}
-                    maxLength={4000}
-                    placeholder={tagPeople.length ? "Write a comment… type @ to tag someone" : "Write a comment"}
-                    aria-label="Write a comment"
-                    className="min-h-11"
-                  />
-                  <Button type="submit" size="icon" aria-label="Send comment" disabled={!comment.trim()}>
-                    <Send />
-                  </Button>
+                  <PendingFiles files={commentFiles} onRemove={(i) => setCommentFiles((fs) => fs.filter((_, j) => j !== i))} />
+                  <div className="flex items-end gap-2">
+                    <input
+                      ref={filePicker}
+                      type="file"
+                      multiple
+                      accept={COMMENT_FILE_TYPES}
+                      className="sr-only"
+                      tabIndex={-1}
+                      aria-label="Choose photos or files to attach"
+                      onChange={(e) => {
+                        // Read the files now: clearing the box below empties the list.
+                        const picked = Array.from(e.target.files ?? []);
+                        setCommentFiles((fs) => [...fs, ...picked].slice(0, 10));
+                        e.target.value = "";
+                      }}
+                    />
+                    <Button type="button" variant="outline" size="icon" aria-label="Attach photos or files" disabled={sending} onClick={() => filePicker.current?.click()}>
+                      <Paperclip />
+                    </Button>
+                    <MentionBox
+                      value={comment}
+                      onValueChange={setComment}
+                      people={tagPeople}
+                      onPick={(p) => setTagged((t) => (t.some((x) => x.id === p.id) ? t : [...t, p]))}
+                      placement="above"
+                      rows={2}
+                      maxLength={4000}
+                      placeholder={tagPeople.length ? "Write a comment… type @ to tag someone" : "Write a comment"}
+                      aria-label="Write a comment"
+                      className="min-h-11"
+                    />
+                    <Button type="submit" size={progress && !editing ? "default" : "icon"} aria-label="Send comment" disabled={(!comment.trim() && !commentFiles.length) || sending}>
+                      {sending ? <Loader2 className="animate-spin" /> : <Send />}
+                      {!editing && progress}
+                    </Button>
+                  </div>
                 </form>
               </section>
 

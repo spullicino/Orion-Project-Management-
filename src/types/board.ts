@@ -125,7 +125,7 @@ type Person = { first_name: string | null; last_name: string | null; email: stri
 export type TaskDetail = {
   task: BoardTask & { description: string | null; internal_notes: string | null; created_by: string | null };
   checklist: { id: string; task_id: string; title: string; is_done: boolean; position: number }[];
-  comments: { id: string; task_id: string; author_id: string; body: string; created_at: string; edited_at: string | null; author: Person }[];
+  comments: { id: string; task_id: string; author_id: string; body: string; created_at: string; edited_at: string | null; mentions?: string[]; author: Person }[];
   attachments: { id: string; task_id: string; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string | null; created_at: string; comment_id?: string | null }[];
   blocked_by: { id: string; title: string; due_date: string | null; completed_at: string | null }[];
   blocking: { id: string; title: string }[];

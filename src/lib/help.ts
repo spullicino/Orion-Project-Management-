@@ -201,6 +201,8 @@ export const HELP_TOPICS: HelpTopic[] = [
           "**Checklist:** tap **Add item** for each small step and tick them off as you go.",
           "**Files:** tap **Choose files to attach** to add photos, drawings or PDFs.",
           "**Comments:** write in **Write a comment** and send. To tag someone, type **@** and the start of their name, then pick them from the list — they're notified with a link to the task, even if it isn't given to them. Only people on the project (and administrators) can be tagged.",
+          "**Edit a comment:** tap the ✏️ pencil on your own comment, change the text and tap **Save** (or **Cancel**). It then shows **· edited**. Anyone you newly tag is notified; people already tagged aren't told again. Only you can edit your comments; an administrator can delete any comment.",
+          "**Change files on a comment:** in edit mode, tap **✕** on a photo or file to remove it (the comment stays), and **Add files** to add more. To replace a file, remove it and add the new one.",
           "**Activity** shows the full history of who changed what.",
         ],
       },
@@ -340,6 +342,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "General tasks show in **My Tasks** with a 💼 **General** label (and the client, if there is one).",
           "Tap the circle to mark it done, or tap the task to set **Working on it** / **Waiting**, tick the checklist and write a comment (e.g. “Called — they'll reply Monday”). Type **@** in a comment to tag the person who gave it, someone else it's given to, or an administrator.",
+          "Tap 📎 next to the comment box to add photos, videos or files to your comment. Tap the ✏️ pencil on your own comment to change the text or remove and add files.",
         ],
       },
       {
