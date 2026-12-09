@@ -23,6 +23,7 @@ export default function GanttExportPreview() {
         project={{ name: "OG5376 - Solair Apartments", code: "OG5376", client_id: null, client: null }}
         input={solairInput}
         defaultColorBy="status"
+        defaultZoom="day"
       />
     </main>
   );

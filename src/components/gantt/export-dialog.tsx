@@ -206,23 +206,41 @@ export function ExportDialog({
   project,
   input,
   defaultColorBy,
+  defaultZoom,
 }: {
   open: boolean;
   onClose: () => void;
   project: Pick<Project, "name" | "code" | "client_id" | "client">;
   input: GanttInput;
   defaultColorBy: ColorBy;
+  /** Days / weeks / months as shown on screen: the export starts the same. */
+  defaultZoom?: Zoom;
 }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      {open && <ExportForm project={project} input={input} defaultColorBy={defaultColorBy} onClose={onClose} />}
+      {open && <ExportForm project={project} input={input} defaultColorBy={defaultColorBy} defaultZoom={defaultZoom} onClose={onClose} />}
     </Dialog>
   );
 }
 
-function ExportForm({ project, input, defaultColorBy, onClose }: { project: Pick<Project, "name" | "code" | "client_id" | "client">; input: GanttInput; defaultColorBy: ColorBy; onClose: () => void }) {
+function ExportForm({
+  project,
+  input,
+  defaultColorBy,
+  defaultZoom,
+  onClose,
+}: {
+  project: Pick<Project, "name" | "code" | "client_id" | "client">;
+  input: GanttInput;
+  defaultColorBy: ColorBy;
+  defaultZoom?: Zoom;
+  onClose: () => void;
+}) {
   const today = todayISO();
-  const [s, setS] = useState<Saved>(() => loadSaved(defaultColorBy));
+  const [s, setS] = useState<Saved>(() => {
+    const saved = loadSaved(defaultColorBy);
+    return defaultZoom ? { ...saved, zoom: defaultZoom } : saved;
+  });
   const set = <K extends keyof Saved>(k: K, v: Saved[K]) =>
     setS((prev) => {
       const next = { ...prev, [k]: v };
@@ -268,6 +286,9 @@ function ExportForm({ project, input, defaultColorBy, onClose }: { project: Pick
     () => ({ projectName: project.name, clientName: project.client?.name, code: project.code, generatedOn: formatDate(new Date()), orionLogo: logos.orion, clientLogo: logos.client }),
     [project, logos],
   );
+  // Days over a long stretch squeezed into one sheet's width come out tiny: say so, and offer a fix.
+  const shownDays = useMemo(() => (s.zoom === "day" ? layoutFor(input, opts).days : 0), [s.zoom, input, opts]);
+  const daysTooMany = s.zoom === "day" && s.fit !== "sheets" && shownDays > (s.paper === "a4" ? 45 : 75);
   const groupsWithTasks = input.groups.filter((g) => input.tasks.some((t) => t.group_id === g.id));
   const selected = groupIds ?? groupsWithTasks.map((g) => g.id);
 
@@ -331,6 +352,53 @@ function ExportForm({ project, input, defaultColorBy, onClose }: { project: Pick
                   { value: 3, label: "Extra sharp (bigger file)" },
                 ]}
               />
+            )}
+          </Section>
+
+          <Section title="Timeline">
+            <Chips<Zoom | "auto">
+              label="Timeline in"
+              value={s.zoom}
+              onChange={(v) => set("zoom", v)}
+              options={[
+                { value: "day", label: "Days" },
+                { value: "week", label: "Weeks" },
+                { value: "month", label: "Months" },
+                { value: "auto", label: "Best fit" },
+              ]}
+            />
+            <p className="text-xs text-muted-foreground">
+              {s.zoom === "day"
+                ? "A column for every day — best for a few weeks at a time."
+                : s.zoom === "week"
+                  ? "A column for every week."
+                  : s.zoom === "month"
+                    ? "A column for every month — fits long projects on one page."
+                    : "Days, weeks or months — whichever fits the dates on the paper."}
+            </p>
+            {daysTooMany && (
+              <div className="grid gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+                <p>
+                  {shownDays} days on one sheet — each day will be very small. Show fewer dates, or spread it over several sheets.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant="outline" className="h-11 md:h-9" onClick={() => setRangeChoice("next1")}>
+                    Next month only
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-11 md:h-9"
+                    onClick={() => {
+                      set("fit", "sheets");
+                      set("across", Math.min(6, Math.ceil(shownDays / (s.paper === "a4" ? 45 : 75))));
+                    }}
+                  >
+                    Spread over {Math.min(6, Math.ceil(shownDays / (s.paper === "a4" ? 45 : 75)))} sheets across
+                  </Button>
+                </div>
+              </div>
             )}
           </Section>
 
@@ -423,15 +491,6 @@ function ExportForm({ project, input, defaultColorBy, onClose }: { project: Pick
                 </label>
               </div>
             )}
-            <label className="grid gap-1 text-xs text-muted-foreground">
-              Timeline in
-              <NativeSelect value={s.zoom} onChange={(e) => set("zoom", e.target.value as Zoom | "auto")}>
-                <option value="auto">Best fit</option>
-                <option value="day">Days</option>
-                <option value="week">Weeks</option>
-                <option value="month">Months</option>
-              </NativeSelect>
-            </label>
           </Section>
 
           <Section title="Tasks">

@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-09-gantt-export-timeline",
+    date: "2026-12-09",
+    title: "Gantt export: days, weeks or months",
+    body: "When you export or print the Gantt chart, choose Days, Weeks or Months at the top. It starts the same as the Gantt on your screen, so zoom to Days and the PDF comes out in days.",
+    help: "/help#gantt",
+  },
+  {
     id: "2026-12-08-task-comment-tags",
     date: "2026-12-08",
     title: "Tag people in task comments",

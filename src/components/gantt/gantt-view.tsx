@@ -128,7 +128,7 @@ export function GanttView() {
 
       <MilestoneDialog key={milestone.value?.id ?? "new"} projectId={board.project.id} milestone={milestone.value} open={milestone.open} onClose={() => setMilestone({ open: false, value: null })} />
       {/* Exports go to clients: never include internal tasks. */}
-      <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} project={board.project} input={exportInput} defaultColorBy={colorBy} />
+      <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} project={board.project} input={exportInput} defaultColorBy={colorBy} defaultZoom={zoom} />
       <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} projectId={board.project.id} />
     </>
   );
