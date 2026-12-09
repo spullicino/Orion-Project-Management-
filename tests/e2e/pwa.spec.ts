@@ -18,6 +18,25 @@ test("the app is installable: manifest, icons and iPhone tags", async ({ page, r
   expect((await request.get((await splash.first().getAttribute("href"))!)).ok()).toBe(true);
 });
 
+test("the app may ask for the phone's location (Time & Attendance punches, work locations)", async ({ page, context, request }) => {
+  const res = await request.get("/login");
+  expect(res.headers()["permissions-policy"]).toMatch(/geolocation=\(self\)/);
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 35.8989, longitude: 14.5146 });
+  await page.goto("/login");
+  const got = await page.evaluate(
+    () =>
+      new Promise<string>((resolve) =>
+        navigator.geolocation.getCurrentPosition(
+          (p) => resolve(`${p.coords.latitude.toFixed(4)},${p.coords.longitude.toFixed(4)}`),
+          (e) => resolve(`error ${e.code}`),
+          { timeout: 5000 },
+        ),
+      ),
+  );
+  expect(got).toBe("35.8989,14.5146");
+});
+
 test("offline: the service worker shows a friendly page instead of an error", async ({ page, context }) => {
   await page.goto("/login");
   await page.evaluate(async () => {

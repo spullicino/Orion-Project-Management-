@@ -2,6 +2,7 @@
 
 import { CloudOff, Loader2, LogIn, LogOut, MapPin, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { getLocation, locationHelp } from "@/lib/geo";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { acknowledgeAttendanceNotice, punch } from "@/app/(app)/attendance/actions";
@@ -30,17 +31,6 @@ const readQueue = (user: string): Queued[] => store(() => JSON.parse(localStorag
 const writeQueue = (user: string, q: Queued[]) =>
   store(() => (q.length ? localStorage.setItem(outboxKey(user), JSON.stringify(q)) : localStorage.removeItem(outboxKey(user))), undefined);
 
-/** The phone's position, once. null if refused, unavailable or too slow. */
-function getPosition(): Promise<Pos> {
-  return new Promise((resolve) => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) return resolve(null);
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) }),
-      () => resolve(null),
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 },
-    );
-  });
-}
 
 /** Big Punch in / Punch out button. Takes the location only when tapped. */
 export function PunchPanel({
@@ -116,7 +106,9 @@ export function PunchPanel({
     if (!seen) return setAskNotice(true);
     const kind = isIn ? "out" : "in";
     setBusy("locating");
-    const pos = await getPosition();
+    const loc = await getLocation();
+    const pos: Pos = loc.ok ? loc.fix : null;
+    const noLocationWhy = loc.ok ? null : locationHelp(loc.reason);
     setBusy("saving");
     const input: Queued = {
       kind,
@@ -150,7 +142,7 @@ export function PunchPanel({
         toast.warning(msg, {
           description:
             p.place === "no_location"
-              ? "Your location wasn't available. Allow location for Orion Projects in your phone's settings."
+              ? (noLocationWhy ?? "Your location wasn't available.")
               : p.project_place === "away_from_project"
                 ? "Your manager will see you weren't at the project's site."
                 : "Your manager will see it was away from a work location.",

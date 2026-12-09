@@ -1,5 +1,6 @@
 "use client";
 
+import { getLocation, locationHelp } from "@/lib/geo";
 import { Crosshair, ExternalLink, Loader2, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -98,21 +99,13 @@ function LocationDialog({ location, projects, onClose }: { location: TaLocation 
     toast.success("Location read from the Google Maps link");
   };
 
-  const here = () => {
-    if (!navigator.geolocation) return void toast.error("This device can't give its location.");
+  const here = async () => {
     setBusy("gps");
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        setBusy(null);
-        setCoords(`${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`);
-        toast.success(`Location set (accurate to about ${Math.round(p.coords.accuracy)} m)`);
-      },
-      () => {
-        setBusy(null);
-        toast.error("Couldn't get your location — allow location for this site, or paste the coordinates from Google Maps.");
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
-    );
+    const res = await getLocation({ timeoutMs: 15000, maxAgeMs: 0 });
+    setBusy(null);
+    if (!res.ok) return void toast.error(`${locationHelp(res.reason)} Or paste a Google Maps link instead.`, { duration: 12000 });
+    setCoords(`${res.fix.lat.toFixed(6)}, ${res.fix.lng.toFixed(6)}`);
+    toast.success(`Location set (accurate to about ${res.fix.accuracy} m)`);
   };
 
   return (

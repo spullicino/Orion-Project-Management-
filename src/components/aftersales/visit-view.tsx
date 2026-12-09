@@ -1,5 +1,6 @@
 "use client";
 
+import { getLocation } from "@/lib/geo";
 import { ArrowLeft, Camera, Car, CheckCircle2, CloudOff, FileText, Loader2, Mail, Pause, Play, Plus, RotateCcw, Square, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -43,15 +44,10 @@ const writeQ = (id: string, q: Queued[]) => {
     /* private mode */
   }
 };
-const position = (): Promise<{ lat: number; lng: number } | null> =>
-  new Promise((resolve) => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) return resolve(null);
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      () => resolve(null),
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
-    );
-  });
+const position = async (): Promise<{ lat: number; lng: number } | null> => {
+  const res = await getLocation({ timeoutMs: 10000, maxAgeMs: 60000 });
+  return res.ok ? { lat: res.fix.lat, lng: res.fix.lng } : null;
+};
 
 /** Sends one queued change. false = no signal (keep it for later). */
 async function send(visitId: string, item: Queued): Promise<boolean | string> {

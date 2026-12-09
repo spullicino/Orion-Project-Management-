@@ -1,5 +1,6 @@
 "use client";
 
+import { getLocation, locationHelp } from "@/lib/geo";
 import { Crosshair, ExternalLink, Loader2, MapPin } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -71,20 +72,12 @@ export function ProjectSiteCard({ projectId, sites }: { projectId: string; sites
               type="button"
               variant="outline"
               disabled={busy === "gps"}
-              onClick={() => {
-                if (!navigator.geolocation) return void toast.error("This device can't give its location.");
+              onClick={async () => {
                 setBusy("gps");
-                navigator.geolocation.getCurrentPosition(
-                  (p) => {
-                    setBusy(null);
-                    setCoords(`${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`);
-                  },
-                  () => {
-                    setBusy(null);
-                    toast.error("Couldn't get your location.");
-                  },
-                  { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
-                );
+                const res = await getLocation({ timeoutMs: 15000, maxAgeMs: 0 });
+                setBusy(null);
+                if (!res.ok) return void toast.error(`${locationHelp(res.reason)} Or paste a Google Maps link instead.`, { duration: 12000 });
+                setCoords(`${res.fix.lat.toFixed(6)}, ${res.fix.lng.toFixed(6)}`);
               }}
             >
               {busy === "gps" ? <Loader2 className="animate-spin" aria-hidden /> : <Crosshair aria-hidden />} Use my current location
