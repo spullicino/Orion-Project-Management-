@@ -3322,3 +3322,69 @@ describe("editing comments, and files on General task comments (0053)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("tasks move to the matching group when the status changes (0054)", () => {
+  const V = PROJECTS.valletta; // groups: Planning, In progress, Done
+  const IN_PROGRESS = GROUPS.vallettaInProgress;
+  const DONE_GROUP = "30000000-0000-4000-8000-000000000003";
+  const label = (project: string, name: string) => `(select id from public.status_labels where project_id = '${project}' and name = '${name}')`;
+  const where = async (db: { query: <T>(s: string) => Promise<T[]> }, id: string) =>
+    (await db.query<{ group_id: string; position: number }>(`select group_id, position from public.tasks where id = '${id}'`))[0];
+
+  it("Done → the Done group (at the top); reopened → back to In progress; Stuck stays", async () => {
+    await asUser(USERS.manager, async (db) => {
+      await db.query(`update public.tasks set status_id = ${label(V, "Done")} where id = '${TASKS.vallettaPartitions}'`);
+      const moved = await where(db, TASKS.vallettaPartitions);
+      expect(moved.group_id).toBe(DONE_GROUP);
+      const [{ top }] = await db.query<{ top: string }>(`select id as top from public.tasks where group_id = '${DONE_GROUP}' order by position limit 1`);
+      expect(top).toBe(TASKS.vallettaPartitions);
+      await db.query(`update public.tasks set status_id = ${label(V, "Working on it")} where id = '${TASKS.vallettaPartitions}'`);
+      expect((await where(db, TASKS.vallettaPartitions)).group_id).toBe(IN_PROGRESS);
+      await db.query(`update public.tasks set status_id = ${label(V, "Stuck")} where id = '${TASKS.vallettaPartitions}'`);
+      expect((await where(db, TASKS.vallettaPartitions)).group_id).toBe(IN_PROGRESS);
+      // The move shows in the task's history.
+      const [{ n }] = await db.query<{ n: number }>(`select count(*)::int as n from public.activity_log where task_id = '${TASKS.vallettaPartitions}' and changes ? 'group_id'`);
+      expect(n).toBe(2);
+    });
+  });
+
+  it("Not started with no To do group, or a project split by phase, stays where it is", async () => {
+    await asUser(USERS.manager, async (db) => {
+      await db.query(`update public.tasks set status_id = ${label(V, "Not started")} where id = '${TASKS.vallettaPartitions}'`);
+      expect((await where(db, TASKS.vallettaPartitions)).group_id).toBe(IN_PROGRESS);
+      await db.query(`update public.tasks set status_id = ${label(PROJECTS.mosta, "Done")} where id = '${TASKS.mostaRails}'`);
+      expect((await where(db, TASKS.mostaRails)).group_id).toBe(GROUPS.mostaInstall);
+    });
+  });
+
+  it("a To do group gets Not started tasks; names match ignoring capitals and emoji", async () => {
+    await asUser(USERS.manager, async (db) => {
+      const [{ id: todo }] = await db.query<{ id: string }>(`insert into public.groups (project_id, name, position) values ('${V}', '📋 To-Do', 0) returning id`);
+      await db.query(`update public.groups set name = '✅ Completed' where id = '${DONE_GROUP}'`);
+      await db.query(`update public.tasks set status_id = ${label(V, "Not started")} where id = '${TASKS.vallettaPartitions}'`);
+      expect((await where(db, TASKS.vallettaPartitions)).group_id).toBe(todo);
+      await db.query(`update public.tasks set status_id = ${label(V, "Done")} where id = '${TASKS.vallettaPartitions}'`);
+      expect((await where(db, TASKS.vallettaPartitions)).group_id).toBe(DONE_GROUP);
+    });
+  });
+
+  it("dragging to a group and changing the status together keeps the group chosen", async () => {
+    await asUser(USERS.manager, async (db) => {
+      const planning = "30000000-0000-4000-8000-000000000001";
+      await db.query(`update public.tasks set status_id = ${label(V, "Done")}, group_id = '${planning}' where id = '${TASKS.vallettaPartitions}'`);
+      expect((await where(db, TASKS.vallettaPartitions)).group_id).toBe(planning);
+    });
+  });
+
+  it("a repeating task moves to Done, but its next copy doesn't land in Done", async () => {
+    const task = "40000000-0000-4000-8000-000000000004"; // in In progress
+    await asUser(USERS.manager, async (db) => {
+      await db.query(`update public.tasks set repeat_rule = 'weekly' where id = '${task}'`);
+      await db.query(`update public.tasks set status_id = ${label(V, "Done")} where id = '${task}'`);
+      expect((await where(db, task)).group_id).toBe(DONE_GROUP);
+      const [next] = await db.query<{ group_id: string }>(`select group_id from public.tasks where repeated_from = '${task}'`);
+      expect(next.group_id).toBe(IN_PROGRESS);
+    });
+  });
+});

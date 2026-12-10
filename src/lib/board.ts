@@ -178,3 +178,38 @@ export function suggestDates(anchor: Pick<BoardTask, "start_date" | "due_date">,
   const due = addDays(to, -1);
   return { start: addDays(due, -length), due };
 }
+
+// ---------------------------------------------------------------------------
+// Moving a task to the group that matches its status (same rules as the database, update 0054).
+// ---------------------------------------------------------------------------
+
+/** "✅ In-Progress " → "in progress" */
+export const groupKey = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+const STAGE_GROUPS = {
+  done: ["done", "completed", "complete", "finished"],
+  progress: ["in progress", "working on it", "working", "ongoing", "wip"],
+  todo: ["to do", "todo", "not started", "backlog"],
+} as const;
+
+/** Which kind of group a status belongs in, or null when the task should stay where it is (e.g. Stuck). */
+export function statusStage(label: { name: string; is_done: boolean } | null | undefined): keyof typeof STAGE_GROUPS | null {
+  if (!label) return null;
+  if (label.is_done) return "done";
+  const key = groupKey(label.name);
+  if ((STAGE_GROUPS.progress as readonly string[]).includes(key)) return "progress";
+  if ((STAGE_GROUPS.todo as readonly string[]).includes(key)) return "todo";
+  return null;
+}
+
+/** The project's group for that status (the first one by position), or null. */
+export function autoGroupFor<G extends { id: string; name: string; position: number }>(label: { name: string; is_done: boolean } | null | undefined, groups: G[]): G | null {
+  const stage = statusStage(label);
+  if (!stage) return null;
+  const names: readonly string[] = STAGE_GROUPS[stage];
+  return [...groups].sort((a, b) => a.position - b.position).find((g) => names.includes(groupKey(g.name))) ?? null;
+}

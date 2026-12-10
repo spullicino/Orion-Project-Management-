@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, use, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { getTaskDetail, moveTask as moveTaskAction, updateTask, type Result } from "@/app/(app)/projects/actions";
-import { EMPTY_FILTERS, type BoardFilters } from "@/lib/board";
+import { EMPTY_FILTERS, autoGroupFor, type BoardFilters } from "@/lib/board";
 import { taskRisk, type Risk } from "@/lib/health";
 import type { Board, BoardTask, Member, StatusLabel, TaskDetail } from "@/types/board";
 import type { AppRole } from "@/types/database";
@@ -110,7 +110,17 @@ export function BoardProvider({
         optimistic.completed_at = done ? (before.completed_at ?? new Date().toISOString()) : null;
         if (done) optimistic.progress = 100;
       }
-      setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, ...optimistic } : t)));
+      // The status decides the group (database update 0054): show the move straight away, at the top.
+      const target = patch.status_id !== undefined && patch.group_id === undefined ? autoGroupFor(patch.status_id ? labelsById.get(patch.status_id) : null, board.groups) : null;
+      if (target && target.id !== before.group_id) {
+        setTasks((ts) => {
+          const rest = ts.filter((t) => t.id !== id);
+          const inGroup = rest.filter((t) => t.group_id === target.id);
+          const moved = { ...before, ...optimistic, group_id: target.id, position: Math.min(1, ...inGroup.map((t) => t.position)) - 1 };
+          const at = rest.findIndex((t) => t.group_id === target.id);
+          return at < 0 ? [...rest, moved] : [...rest.slice(0, at), moved, ...rest.slice(at)];
+        });
+      } else setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, ...optimistic } : t)));
 
       const toSave = Object.fromEntries(Object.entries(patch).filter(([k]) => (SAVABLE as readonly string[]).includes(k)));
       const res = await updateTask(id, toSave);
@@ -126,7 +136,7 @@ export function BoardProvider({
       // The server action revalidates the page, so fresh data arrives automatically.
       return true;
     },
-    [tasks, labelsById],
+    [tasks, labelsById, board.groups],
   );
 
   const moveTask = useCallback(

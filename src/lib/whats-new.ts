@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-10-auto-move-by-status",
+    date: "2026-12-10",
+    title: "Tasks move to In progress and Done by themselves",
+    body: "Change a task to Working on it and it moves to the In progress group; mark it Done and it moves to Done. Reopen it and it goes back to In progress. With a To do group, Not started tasks go there. Works only in projects that have groups with those names; Stuck tasks stay put.",
+    help: "/help#tasks",
+    minRole: "manager",
+  },
+  {
     id: "2026-12-09-edit-comments",
     date: "2026-12-09",
     title: "Edit your task comments — and their files",

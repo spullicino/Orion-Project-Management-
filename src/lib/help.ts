@@ -298,6 +298,18 @@ export const HELP_TOPICS: HelpTopic[] = [
         ],
       },
       {
+        title: "Tasks move by themselves when the status changes",
+        minRole: "manager",
+        steps: [
+          "If the project has groups called **In progress** and **Done**, a task moves on its own when you change its status — no need to drag it.",
+          "**Working on it** → **In progress**. **Done** → **Done**. Reopen a done task (set it back to **Working on it**) and it returns to **In progress**.",
+          "With a **To do** group, **Not started** tasks go there. **Stuck** leaves the task where it is.",
+          "The task goes to the top of its new group, and the move shows in the task's History.",
+          "Names are matched without caring about capitals or emoji. These work too: **Working**, **Ongoing** (for In progress); **Completed**, **Finished** (for Done); **Todo**, **Not started**, **Backlog** (for To do).",
+          "Projects split by phase (e.g. Fit-out, Snagging) have no such groups, so their tasks stay where they are.",
+        ],
+      },
+      {
         title: "Use the Kanban view",
         minRole: "manager",
         steps: [
