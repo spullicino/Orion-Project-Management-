@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-10-managers-only-tasks",
+    date: "2026-12-10",
+    title: "Tasks for managers only",
+    body: "Open a task and choose Who sees it → 🔒 Managers only (e.g. a payment claim). Only the project's managers and the administrators see it, with its comments and files — technicians, basic users and the client don't.",
+    help: "/help#tasks",
+    minRole: "manager",
+  },
+  {
     id: "2026-12-10-auto-move-by-status",
     date: "2026-12-10",
     title: "Tasks move to In progress and Done by themselves",

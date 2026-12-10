@@ -366,7 +366,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
           <Field label="Repeat">
             <RepeatPicker task={task} />
           </Field>
-          <Field label="Internal">
+          <Field label="Who sees it">
             <InternalSwitch task={task} />
           </Field>
         </div>

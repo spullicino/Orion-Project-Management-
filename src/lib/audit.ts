@@ -42,6 +42,7 @@ const FIELD: Record<string, string> = {
   due_date: "due date",
   end_date: "end date",
   is_internal: "internal",
+  managers_only: "managers only",
   description: "description",
   group: "group",
   role: "level",

@@ -3388,3 +3388,81 @@ describe("tasks move to the matching group when the status changes (0054)", () =
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("managers-only tasks (0055)", () => {
+  type Row = Record<string, unknown>;
+  const as = (u: string) => `set local role authenticated; select set_config('request.jwt.claims', '{"sub":"${u}","role":"authenticated"}', true);`;
+  const T = "40000000-0000-4000-8000-0000000000f1";
+  const C = "c1000000-0000-4000-8000-0000000000f1";
+  const V = PROJECTS.valletta; // members: manager, tech1, basic
+  const file = `${V}/tasks/${T}/claim.pdf`;
+  const setup = `${as(USERS.manager)}
+    insert into public.tasks (id, project_id, group_id, title, managers_only) values ('${T}', '${V}', '${GROUPS.vallettaInProgress}', 'Payment claim 3', true);
+    insert into public.task_checklist_items (task_id, title) values ('${T}', 'Measure works done');
+    insert into public.comments (id, task_id, author_id, body, mentions) values ('${C}', '${T}', '${USERS.manager}', 'Claim ready for review', '{${USERS.admin},${USERS.tech1}}');
+    insert into public.attachments (task_id, storage_path, file_name, uploaded_by) values ('${T}', '${file}', 'claim.pdf', '${USERS.manager}');
+    insert into storage.objects (bucket_id, name, owner_id) values ('project-files', '${file}', '${USERS.manager}');
+    reset role;`;
+  const seen = async (u: string) => {
+    let r: Record<string, number> = {};
+    await withSetup(setup, u, async (db) => {
+      r = {
+        task: await count(db, `select 1 from public.tasks where id = '${T}'`),
+        comments: await count(db, `select 1 from public.comments where task_id = '${T}'`),
+        checklist: await count(db, `select 1 from public.task_checklist_items where task_id = '${T}'`),
+        files: await count(db, `select 1 from public.attachments where task_id = '${T}'`),
+        storage: await count(db, `select 1 from storage.objects where name = '${file}'`),
+        history: await count(db, `select 1 from public.activity_log where task_id = '${T}'`),
+        notes: await count(db, `select 1 from public.notifications where task_id = '${T}'`),
+      };
+    });
+    return r;
+  };
+
+  it("technicians and basic users on the project see nothing of it; its managers and administrators see it all", async () => {
+    for (const u of [USERS.tech1, USERS.basic]) {
+      expect(await seen(u)).toEqual({ task: 0, comments: 0, checklist: 0, files: 0, storage: 0, history: 0, notes: 0 });
+    }
+    expect(await seen(USERS.manager)).toMatchObject({ task: 1, comments: 1, checklist: 1, files: 1, storage: 1 });
+    expect(await seen(USERS.admin)).toMatchObject({ task: 1, comments: 1, checklist: 1, files: 1, storage: 1, notes: 1 });
+    await withSetup(setup, USERS.manager, async (db) => {
+      const [t] = await db.query<Row>(`select is_internal from public.tasks where id = '${T}'`);
+      expect(t.is_internal).toBe(true); // never on the client's link either
+      const ids = (await db.query<Row>(`select user_id from public.task_comment_people('${T}')`)).map((r) => r.user_id);
+      expect(ids).toContain(USERS.admin);
+      expect(ids).not.toContain(USERS.tech1);
+      expect(ids).not.toContain(USERS.basic);
+    });
+  });
+
+  it("a technician can't comment on it, and only managers and administrators can be given it", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      expect(await db.fails(`insert into public.comments (task_id, author_id, body) values ('${T}', '${USERS.tech1}', 'x')`)).toMatch(/row-level security/);
+    });
+    await withSetup(setup, USERS.manager, async (db) => {
+      expect(await db.fails(`insert into public.task_assignees (task_id, user_id) values ('${T}', '${USERS.tech1}')`)).toMatch(/Only managers and administrators/);
+      expect(await db.fails(`insert into public.task_assignees (task_id, user_id) values ('${T}', '${USERS.admin}')`)).toBeNull();
+      // Partition walls is given to tech1: switching it to managers only says who to take off first.
+      expect(await db.fails(`update public.tasks set managers_only = true where id = '${TASKS.vallettaPartitions}'`)).toMatch(/Take .* off this task first/);
+      expect(await db.fails(`update public.tasks set is_internal = false where id = '${T}'`)).toBeNull();
+      const [t] = await db.query<Row>(`select is_internal from public.tasks where id = '${T}'`);
+      expect(t.is_internal).toBe(true);
+    });
+  });
+
+  it("repeats and copies stay managers only", async () => {
+    const done = `(select id from public.status_labels where project_id = '${V}' and is_done limit 1)`;
+    await withSetup(setup, USERS.admin, async (db) => {
+      await db.query(`update public.tasks set repeat_rule = 'monthly', due_date = public.malta_today() where id = '${T}'`);
+      await db.query(`update public.tasks set status_id = ${done} where id = '${T}'`);
+      const [next] = await db.query<Row>(`select managers_only from public.tasks where repeated_from = '${T}'`);
+      expect(next.managers_only).toBe(true);
+      const [{ copied }] = await db.query<{ copied: { task_id: string }[] }>(
+        `select public.copy_task_to_projects('${T}', '[{"project_id":"${PROJECTS.mosta}"}]'::jsonb) as copied`,
+      );
+      const [copy] = await db.query<Row>(`select managers_only, is_internal from public.tasks where id = '${copied[0].task_id}'`);
+      expect(copy).toEqual({ managers_only: true, is_internal: true });
+    });
+  });
+});

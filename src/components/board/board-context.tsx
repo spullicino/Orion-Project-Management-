@@ -53,7 +53,7 @@ export function useBoard() {
 }
 
 /** Fields the server accepts in a task update (BoardTask also has computed fields). */
-const SAVABLE = ["title", "status_id", "priority", "start_date", "due_date", "progress", "group_id", "custom_values", "repeat_rule", "repeat_until", "is_internal"] as const;
+const SAVABLE = ["title", "status_id", "priority", "start_date", "due_date", "progress", "group_id", "custom_values", "repeat_rule", "repeat_until", "is_internal", "managers_only"] as const;
 
 export function BoardProvider({
   board,
@@ -105,6 +105,7 @@ export function BoardProvider({
       const before = tasks.find((t) => t.id === id);
       if (!before) return false;
       const optimistic: Partial<BoardTask> = { ...patch };
+      if (patch.managers_only) optimistic.is_internal = true;
       if (patch.status_id !== undefined) {
         const done = patch.status_id ? labelsById.get(patch.status_id)?.is_done : false;
         optimistic.completed_at = done ? (before.completed_at ?? new Date().toISOString()) : null;

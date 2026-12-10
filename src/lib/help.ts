@@ -265,10 +265,21 @@ export const HELP_TOPICS: HelpTopic[] = [
         minRole: "manager",
         steps: [
           "Open the task, e.g. “Issue monthly invoice to client”.",
-          "Switch on **Internal**. The task gets a 🔒 on the board.",
+          "Under **Who sees it**, choose **Team only (internal)**. The task gets a 🔒 on the board.",
           "Internal tasks never appear on client links or Gantt exports, and don't count towards % complete or the project's health.",
           "The team still sees them on the Board, My Tasks and the Calendar, and gets the usual reminders.",
           "On the **Gantt** and **Kanban** they're hidden; switch on **Show internal tasks** to see them there.",
+        ],
+      },
+      {
+        title: "Make a task for managers only (e.g. a payment claim)",
+        minRole: "manager",
+        steps: [
+          "Open the task and, under **Who sees it**, choose **🔒 Managers only**.",
+          "Only the project's managers and the administrators see it — on the Board, Gantt, Calendar and My Tasks, with its comments, files, checklist and history. Technicians and basic users on the project don't see it at all, and the client never does.",
+          "Only managers and administrators can be given the task or tagged in its comments, and only they get its notifications.",
+          "If a technician is already on the task, take them off first (the app tells you who).",
+          "It shows a **🔒 Managers only** label on the Board. Repeats and copies stay managers only.",
         ],
       },
       {

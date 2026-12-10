@@ -42,6 +42,7 @@ const t = (id: string, group_id: string, title: string, status_id: string, extra
   repeat_rule: null,
   repeat_until: null,
   is_internal: false,
+  managers_only: false,
   assignees: [],
   ...extra,
 });

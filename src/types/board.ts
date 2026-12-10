@@ -40,6 +40,8 @@ export type BoardTask = {
   repeat_until?: string | null;
   /** Internal (team-only) task: hidden from clients, Gantt exports and progress (database update 0016). */
   is_internal?: boolean;
+  /** Only the project's managers and administrators see it (database update 0055). Always internal too. */
+  managers_only?: boolean;
   /** Variation (client change) — database update 0030; missing before that. */
   variation_no?: number | null;
   variation_of?: string | null;

@@ -90,6 +90,8 @@ export type TaskRow = {
   repeat_until: string | null;
   repeated_from: string | null;
   is_internal: boolean;
+  /** Database update 0055. */
+  managers_only?: boolean;
 };
 export type MaterialRequestRow = {
   id: string;

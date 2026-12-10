@@ -33,6 +33,7 @@ const firstIssue = (e: z.ZodError) => e.issues[0]?.message ?? "Please check the 
 
 /** Turns database errors into plain language. */
 function friendly(message: string) {
+  if (/managers_only/.test(message)) return "Managers-only tasks need database update 0055 — ask your administrator.";
   if (/row-level security|permission denied/i.test(message)) return "You don't have permission to do that.";
   if (/duplicate key/i.test(message)) return "That already exists.";
   if (/violates foreign key/i.test(message)) return "Something this refers to no longer exists. Refresh and try again.";

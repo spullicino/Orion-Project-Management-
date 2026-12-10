@@ -143,7 +143,8 @@ export function OwnerPicker({ task }: { task: BoardTask }) {
         <ul className="max-h-72 overflow-y-auto">
           {board.members.map((m) => {
             const on = current.includes(m.user_id);
-            const allowed = perms.canManage || m.user_id === perms.meId;
+            const managerOnly = !!task.managers_only && m.role !== "admin" && m.role !== "manager";
+            const allowed = (perms.canManage || m.user_id === perms.meId) && (!managerOnly || on);
             return (
               <li key={m.user_id}>
                 <button
@@ -157,6 +158,7 @@ export function OwnerPicker({ task }: { task: BoardTask }) {
                   <span className="min-w-0 flex-1 truncate">
                     {fullName(m)}
                     {m.user_id === perms.meId && <span className="text-muted-foreground"> (you)</span>}
+                    {managerOnly && <span className="block text-xs text-muted-foreground">Managers only task</span>}
                   </span>
                   {on && <Check className="size-4 text-primary" aria-hidden />}
                 </button>
@@ -384,8 +386,17 @@ export function RepeatPicker({ task }: { task: BoardTask }) {
 // Internal (team-only) tasks
 // ---------------------------------------------------------------------------
 
-/** 🔒 marker for internal tasks (hidden from clients and the programme of works). */
-export function InternalMark({ task, className }: { task: Pick<BoardTask, "is_internal">; className?: string }) {
+/** 🔒 marker for internal tasks (hidden from clients and the programme of works), with "Managers only" spelled out. */
+export function InternalMark({ task, className }: { task: Pick<BoardTask, "is_internal" | "managers_only">; className?: string }) {
+  if (task.managers_only)
+    return (
+      <span
+        className={cn("inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground", className)}
+        title="Managers only: only the project's managers and administrators see this task"
+      >
+        <Lock className="size-3" aria-hidden /> Managers only
+      </span>
+    );
   if (!task.is_internal) return null;
   return (
     <span className={cn("inline-flex shrink-0 text-muted-foreground", className)} title="Internal: not shown to clients or on the programme of works">
@@ -395,22 +406,41 @@ export function InternalMark({ task, className }: { task: Pick<BoardTask, "is_in
   );
 }
 
-/** "Internal" switch in the task panel. */
+type Visibility = "everyone" | "internal" | "managers";
+const VISIBILITY_HINT: Record<Visibility, string> = {
+  everyone: "Part of the programme of works — the client can see it on shared links.",
+  internal: "Hidden from the client and the programme of works. Everyone on the project sees it.",
+  managers: "Only the project's managers and administrators see it — not technicians or basic users, and never the client.",
+};
+
+/** "Who sees it" in the task panel: everyone (and the client), the team (internal), or managers only. */
 export function InternalSwitch({ task }: { task: BoardTask }) {
   const { patchTask, perms } = useBoard();
   if (task.is_internal === undefined) return <span className="text-sm text-muted-foreground">Available after the next database update</span>;
+  const value: Visibility = task.managers_only ? "managers" : task.is_internal ? "internal" : "everyone";
   return (
-    <label className="flex min-h-11 w-full items-center gap-3">
-      <Switch
-        checked={task.is_internal}
-        disabled={!perms.canEdit}
-        onCheckedChange={(v) => void patchTask(task.id, { is_internal: v })}
-        aria-describedby={`internal-hint-${task.id}`}
-      />
-      <span id={`internal-hint-${task.id}`} className="text-sm text-muted-foreground">
-        {task.is_internal ? "Team only: hidden from the client and the programme of works" : "Part of the programme of works"}
+    <div className="grid w-full gap-1">
+      <NativeSelect
+        value={value}
+        disabled={!perms.canManage}
+        aria-label="Who sees this task"
+        aria-describedby={`visibility-hint-${task.id}`}
+        onChange={(e) => {
+          const v = e.target.value as Visibility;
+          void patchTask(
+            task.id,
+            v === "managers" ? { managers_only: true, is_internal: true } : { ...(task.managers_only !== undefined ? { managers_only: false } : {}), is_internal: v === "internal" },
+          );
+        }}
+      >
+        <option value="everyone">Everyone (and the client)</option>
+        <option value="internal">Team only (internal)</option>
+        {task.managers_only !== undefined && <option value="managers">🔒 Managers only</option>}
+      </NativeSelect>
+      <span id={`visibility-hint-${task.id}`} className="text-xs text-muted-foreground">
+        {VISIBILITY_HINT[value]}
       </span>
-    </label>
+    </div>
   );
 }
 

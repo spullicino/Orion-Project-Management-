@@ -75,6 +75,7 @@ export const taskPatchSchema = z
     repeat_rule: z.enum(["daily", "weekdays", "weekly", "fortnightly", "monthly", "quarterly", "yearly"]).nullable(),
     repeat_until: optionalDate,
     is_internal: z.boolean(),
+    managers_only: z.boolean(),
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");
