@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ChevronLeft, ChevronRight, List, Plus, Search, Wrench } from "lucide-react";
+import { BarChart3, CalendarDays, ChevronLeft, ChevronRight, List, Plus, Search, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -72,11 +72,18 @@ export function MaintenanceView({
           <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Maintenance</h1>
           <p className="mt-1 text-muted-foreground">Service visits, equipment and renewals for your customers — what&apos;s due and when.</p>
         </div>
-        {canManage && (
-          <Button onClick={() => setAdding(true)}>
-            <Plus aria-hidden /> New plan
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link href="/aftersales/maintenance/report">
+              <BarChart3 aria-hidden /> Report
+            </Link>
           </Button>
-        )}
+          {canManage && (
+            <Button onClick={() => setAdding(true)}>
+              <Plus aria-hidden /> New plan
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="mb-4 grid gap-2 sm:flex sm:flex-wrap sm:items-center">

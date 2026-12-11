@@ -10,6 +10,7 @@ import { DateInput } from "@/components/ui/date-input";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { MAINT_KIND, MAINT_KINDS, type MaintKind, type MaintUnit } from "@/lib/maintenance";
 import { cn } from "@/lib/utils";
@@ -64,6 +65,7 @@ export function MaintPlanDialog({
   const [supplier, setSupplier] = useState(plan?.supplier ?? "");
   const [reference, setReference] = useState(plan?.reference ?? "");
   const [notice, setNotice] = useState(plan?.notice_days == null ? "" : String(plan.notice_days));
+  const [autoJob, setAutoJob] = useState(plan?.auto_job ?? false);
   const [busy, setBusy] = useState(false);
 
   const sites = customer ? lookups.sites.filter((s) => s.customer_id === customer.id) : [];
@@ -91,6 +93,7 @@ export function MaintPlanDialog({
       supplier,
       reference,
       notice_days: notice === "" ? null : Number(notice),
+      auto_job: autoJob || plan?.auto_job ? autoJob : undefined,
     });
     setBusy(false);
     if (!res.ok) return void toast.error(res.error);
@@ -245,6 +248,17 @@ export function MaintPlanDialog({
               <Input type="number" inputMode="numeric" min={0} max={365} value={remind} onChange={(e) => setRemind(e.target.value)} />
             </label>
           </div>
+          {kind !== "renewal" && (
+            <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+              <span>
+                <span className="block font-medium">Make the job by itself</span>
+                <span className="block text-xs text-muted-foreground">
+                  On the first reminder day{Number(remind) ? ` (${remind} days before)` : ""}, a ticket with a visit is made for the technician. Signing the visit marks the plan done.
+                </span>
+              </span>
+              <Switch checked={autoJob} onCheckedChange={setAutoJob} aria-label="Make the job by itself" />
+            </label>
+          )}
           <label className="grid gap-1 text-sm font-medium">
             Notes (optional)
             <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} maxLength={4000} placeholder={kind === "renewal" ? "e.g. 8 extensions, paid by the client yearly" : "e.g. Check filters and drain lines; keys at reception"} />

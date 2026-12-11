@@ -157,6 +157,8 @@ export const maintPlanSchema = z
     supplier: opt(160),
     reference: opt(160),
     notice_days: z.number().int().min(0).max(365).nullable().default(null),
+    /** Database update 0057: make the job by itself on the first reminder day. */
+    auto_job: z.boolean().optional(),
   })
   .transform((v) => (v.every_unit && v.every_count ? v : { ...v, every_unit: null, every_count: null }));
 export type MaintPlanInput = z.input<typeof maintPlanSchema>;

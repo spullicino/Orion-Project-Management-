@@ -12,7 +12,9 @@ const fail = (error: string): Result<never> => ({ ok: false, error });
 const uuid = z.string().uuid();
 const first = (e: z.ZodError) => e.issues[0]?.message ?? "Check the details";
 const friendly = (m: string) =>
-  /as_maint|maint_/.test(m) && /does not exist|schema cache|Could not find/.test(m)
+  /auto_job|reminded_due|as_maint_report|queue_maint/.test(m) && /does not exist|schema cache|Could not find/.test(m)
+    ? "Run database update 0057 first."
+    : /as_maint|maint_/.test(m) && /does not exist|schema cache|Could not find/.test(m)
     ? "Run database update 0056 first."
     : /row-level security|permission denied/.test(m)
       ? "Only administrators and managers with Aftersales can change maintenance plans."
@@ -41,7 +43,9 @@ export async function savePlan(id: string | null, input: unknown): Promise<Resul
   const parsed = maintPlanSchema.safeParse(input);
   if (!parsed.success) return fail(first(parsed.error));
   const v = parsed.data;
-  const row = { ...v, notes: v.notes ?? null, supplier: v.kind === "renewal" ? (v.supplier ?? null) : null, reference: v.kind === "renewal" ? (v.reference ?? null) : null, notice_days: v.kind === "renewal" ? v.notice_days : null };
+  const { auto_job, ...rest } = v;
+  // Only sent when switched on (or off again), so saving works before database update 0057.
+  const row = { ...rest, ...(auto_job !== undefined ? { auto_job: v.kind !== "renewal" && auto_job } : {}), notes: v.notes ?? null, supplier: v.kind === "renewal" ? (v.supplier ?? null) : null, reference: v.kind === "renewal" ? (v.reference ?? null) : null, notice_days: v.kind === "renewal" ? v.notice_days : null };
   const supabase = await createClient();
   if (id) {
     const { error } = await supabase.from("as_maint_plans").update(row).eq("id", id);

@@ -113,6 +113,8 @@ export type MaintListItem = {
   assigned_name: string | null;
   equipment_count: number;
   supplier: string | null;
+  /** The job is made by itself on the first reminder day (database update 0057). */
+  auto_job?: boolean;
   open_ticket: { id: string; number: number; status: TicketStatus } | null;
 };
 
@@ -135,6 +137,7 @@ export type MaintPlan = {
   reference: string | null;
   notice_days: number | null;
   open_ticket_id: string | null;
+  auto_job?: boolean;
 };
 
 export type MaintEquipment = {

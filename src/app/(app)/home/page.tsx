@@ -35,8 +35,10 @@ import {
 } from "@/components/overview/team-overview";
 import { HomeCards } from "@/components/home/home-cards";
 import { normalizeLayout, type HomeCardId } from "@/lib/home-layout";
+import { MaintHome, pickMaintHome } from "@/components/aftersales/maint-home";
 import { MyTickets } from "@/components/aftersales/my-tickets";
 import { loadMyTickets } from "@/lib/data/aftersales";
+import { canManageMaint, loadMaintList } from "@/lib/data/maintenance";
 import { getModuleLevel } from "@/lib/modules";
 import { PunchPanel } from "@/components/attendance/punch-panel";
 import { myLastPunch } from "@/lib/data/attendance";
@@ -111,12 +113,15 @@ export default async function HomePage({
   ]);
   const lastPunch = attendanceAccess ? await myLastPunch(supabase, profile.id) : null;
   const hasTickets = !!ticketAccess;
-  const myTickets = hasTickets ? await loadMyTickets(supabase, profile.id) : [];
+  const [myTickets, maintPlans] = hasTickets
+    ? await Promise.all([loadMyTickets(supabase, profile.id), loadMaintList(supabase)])
+    : [[], null];
   const available: HomeCardId[] = [
     ...(attendanceAccess ? (["attendance"] as const) : []),
     ...(isManager ? (["daily", "materials"] as const) : []),
     "tasks",
     ...(hasTickets ? (["tickets"] as const) : []),
+    ...(maintPlans ? (["maintenance"] as const) : []),
     ...(can.seeAllProjects(profile.role) ? (["attention"] as const) : []),
     "shortcuts",
   ];
@@ -133,6 +138,7 @@ export default async function HomePage({
   );
   const myTasks = [...allMyTasks.filter((t) => !t.completed_at), ...myGeneral];
   const today = todayISO();
+  const maintManager = canManageMaint(profile.role, ticketAccess);
   const overdue = myTasks.filter(
     (t) => t.due_date && t.due_date < today,
   ).length;
@@ -370,6 +376,21 @@ export default async function HomePage({
                   id: "tickets" as const,
                   node: myTickets.length ? (
                     <MyTickets tickets={myTickets} nowMs={nowMs()} limit={3} />
+                  ) : null,
+                },
+              ]
+            : []),
+          ...(maintPlans
+            ? [
+                {
+                  id: "maintenance" as const,
+                  node: pickMaintHome(maintPlans, profile.id, today, maintManager).rows.length ? (
+                    <MaintHome
+                      plans={maintPlans}
+                      meId={profile.id}
+                      today={today}
+                      manager={maintManager}
+                    />
                   ) : null,
                 },
               ]

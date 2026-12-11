@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-11-maintenance-reminders",
+    date: "2026-12-11",
+    title: "Maintenance reminders, automatic jobs and a monthly report",
+    body: "Maintenance plans now remind the technician (or the managers) when they're coming up, and again when overdue; renewals warn you before the last day to cancel. Switch on Make the job by itself and the job is created on the first reminder day — signing its visit marks the plan done. There's a Maintenance due card on Home and a monthly report (Maintenance → Report) with Excel download.",
+    help: "/help#aftersales",
+  },
+  {
     id: "2026-12-11-maintenance",
     date: "2026-12-11",
     title: "Maintenance plans in Aftersales",

@@ -27,6 +27,9 @@ export async function GET(request: NextRequest) {
     // General tasks (database update 0026; before it this simply errors and is skipped).
     const { data: general } = await admin.rpc("create_general_task_due_notifications");
     report.generalReminders = general ?? 0;
+    // Maintenance plans: reminders and jobs made by themselves (database update 0057; before it this just errors).
+    const { data: maint } = await admin.rpc("queue_maint_reminders");
+    report.maintenance = maint ?? 0;
     report.push = await sendPendingPush();
     report.email = await sendDigests(site, todayISO());
     await admin.rpc("cleanup_old_data");

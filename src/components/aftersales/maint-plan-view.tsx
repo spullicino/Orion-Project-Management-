@@ -166,6 +166,9 @@ export function MaintPlanView({
           {person?.name ?? "Not given to anyone"}
         </Detail>
         <Detail label="Reminder">{plan.remind_days ? `${plan.remind_days} days before (from ${formatDate(addDays(plan.next_due, -plan.remind_days))})` : "On the day"}</Detail>
+        {plan.kind !== "renewal" && (
+          <Detail label="Job">{plan.auto_job ? "Made by itself on the first reminder day" : "A manager taps Create job"} · signing the visit marks it done</Detail>
+        )}
         <Detail label="Last done">{plan.last_done ? formatDate(plan.last_done) : "Not yet"}</Detail>
         {project && (
           <Detail label="Project">

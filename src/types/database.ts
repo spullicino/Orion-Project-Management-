@@ -550,12 +550,12 @@ export type Database = {
           id: string; customer_id: string; site_id: string | null; project_id: string | null; kind: "visit" | "equipment" | "renewal"; title: string; notes: string | null;
           every_unit: "weeks" | "months" | "years" | null; every_count: number | null; next_due: string; remind_days: number; assigned_to: string | null;
           status: "active" | "paused" | "ended"; last_done: string | null; supplier: string | null; reference: string | null; notice_days: number | null;
-          open_ticket_id: string | null; created_by: string | null; created_at: string; updated_at: string;
+          open_ticket_id: string | null; created_by: string | null; created_at: string; updated_at: string; auto_job?: boolean; reminded_due?: string | null;
         },
         {
           id?: string; customer_id: string; site_id?: string | null; project_id?: string | null; kind: "visit" | "equipment" | "renewal"; title: string; notes?: string | null;
           every_unit?: "weeks" | "months" | "years" | null; every_count?: number | null; next_due: string; remind_days?: number; assigned_to?: string | null;
-          status?: "active" | "paused" | "ended"; supplier?: string | null; reference?: string | null; notice_days?: number | null; created_by?: string | null;
+          status?: "active" | "paused" | "ended"; supplier?: string | null; reference?: string | null; notice_days?: number | null; created_by?: string | null; auto_job?: boolean;
         }
       >;
       as_maint_equipment: Table<
@@ -768,6 +768,8 @@ export type Database = {
       as_maint_done: { Args: { p_plan: string; p_done_on: string | null; p_notes: string | null; p_equipment: string[] | null }; Returns: string | null };
       as_maint_create_job: { Args: { p_plan: string }; Returns: number };
       as_maint_list: { Args: Record<string, never>; Returns: Json };
+      as_maint_report: { Args: { p_from: string; p_to: string }; Returns: Json };
+      queue_maint_reminders: { Args: Record<string, never>; Returns: number };
       as_visit_time: { Args: { p_user: string; p_day: string }; Returns: { ticket_id: string; ref: string; subject: string; visit_number: number; start_at: string; end_at: string; work_min: number; pause_min: number }[] };
       open_direct_chat: { Args: { p_user: string }; Returns: string };
       move_daily_update_to_project: { Args: { p_update: string; p_project: string }; Returns: undefined };

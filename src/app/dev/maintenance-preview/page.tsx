@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { AftersalesTabs } from "@/components/aftersales/aftersales-tabs";
+import { MaintHome } from "@/components/aftersales/maint-home";
 import { MaintPlanView } from "@/components/aftersales/maint-plan-view";
+import { MaintReportView } from "@/components/aftersales/maint-report-view";
 import { MaintenanceView } from "@/components/aftersales/maintenance-view";
 import type { AsLookups, MaintListItem } from "@/types/aftersales";
 
@@ -44,7 +46,22 @@ export default async function MaintenancePreview({ searchParams }: { searchParam
   return (
     <main className="mx-auto max-w-5xl p-4 md:p-8">
       <AftersalesTabs />
-      {page === "plan" ? (
+      {page === "home" ? (
+        <MaintHome plans={plans} meId="me" today={today} manager />
+      ) : page === "report" ? (
+        <MaintReportView
+          month={today.slice(0, 7)}
+          months={[today.slice(0, 7)]}
+          isPast={false}
+          data={{
+            done: [
+              { id: "h1", plan_id: "p2", title: "Six-monthly AC service", kind: "visit", customer: "Solair Owners Association", site: "Solair Apartments – Block B", done_on: shift(-6), due_was: shift(-8), done_by: "Joe Vella", done_by_id: "u2", ticket_number: 1027, equipment_count: 6, notes: null },
+              { id: "h2", plan_id: "p5", title: "Microsoft 365 licences", kind: "renewal", customer: "Borg & Partners Advocates", site: null, done_on: shift(-3), due_was: shift(-1), done_by: "Sarah Pullicino", done_by_id: "me", ticket_number: null, equipment_count: 0, notes: null },
+            ],
+            open: [{ plan_id: "p1", title: "Fire extinguishers – yearly service", kind: "equipment", customer: "Harbour View Hotel", site: "Main building", due: shift(-4), assigned: "Joe Vella", assigned_id: "u2" }],
+          }}
+        />
+      ) : page === "plan" ? (
         <MaintPlanView
           plan={{ id: "p1", customer_id: "k1", site_id: "s1", project_id: null, kind: "equipment", title: "Fire extinguishers – yearly service", notes: "Keys at reception. Kitchen units are in the back store.", every_unit: "years", every_count: 1, next_due: shift(-4), remind_days: 14, assigned_to: "u2", status: "active", last_done: shift(-369), supplier: null, reference: null, notice_days: null, open_ticket_id: "t" }}
           equipment={[

@@ -3557,3 +3557,66 @@ describe("Aftersales maintenance plans (0056)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Maintenance reminders, automatic jobs and sign-off (0057)", () => {
+  type Row = Record<string, unknown>;
+  const grant = (u: string, level: "agent" | "manager") =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', 'aftersales', '${level}', '${USERS.admin}');`;
+  const C = "60000000-0000-4000-8000-0000000006c1";
+  const id = (n: number) => `60000000-0000-4000-8000-0000000006a${n}`;
+  const plan = (n: number, kind: string, due: string, extra = "", cols = "") =>
+    `insert into public.as_maint_plans (id, customer_id, kind, title, every_unit, every_count, next_due, created_by${cols}) values ('${id(n)}', '${C}', '${kind}', 'Plan ${n}', 'months', 6, public.malta_today() + ${due}, '${USERS.admin}'${extra});`;
+  const base = `${grant(USERS.manager, "agent")} ${grant(USERS.tech1, "agent")}
+    insert into public.as_customers (id, name, created_by) values ('${C}', 'Harbour Hotel', '${USERS.admin}');`;
+
+  it("reminds the person (or the managers), makes the job by itself once, and nags when overdue", async () => {
+    const setup = `${base}
+      ${plan(1, "visit", "5", `, '${USERS.tech1}', true`, ", assigned_to, auto_job")}
+      ${plan(2, "visit", "3")}
+      ${plan(3, "visit", "-7", `, '${USERS.tech1}'`, ", assigned_to")}
+      ${plan(4, "renewal", "37", ", 30", ", notice_days")}
+      ${plan(5, "visit", "60", `, '${USERS.tech1}'`, ", assigned_to")}
+      select public.queue_maint_reminders(); select public.queue_maint_reminders();`;
+    await withSetup(setup, USERS.tech1, async (db) => {
+      const mine = (await db.query<Row>("select type, title, link from public.notifications where type like 'maint.%' order by title")).map((r) => `${r.type} ${r.title}`);
+      expect(mine).toEqual([
+        expect.stringMatching(/^maint\.due Maintenance due .*: Plan 1$/),
+        "maint.overdue Maintenance overdue (7 days): Plan 3",
+      ]);
+      const [p] = await db.query<Row>(`select open_ticket_id, reminded_due is not null as reminded from public.as_maint_plans where id = '${id(1)}'`);
+      expect(p.reminded).toBe(true);
+      expect(await count(db, `select 1 from public.as_tickets where subject like 'Maintenance: Plan 1%' and assigned_to = '${USERS.tech1}' and status = 'assigned'`)).toBe(1);
+      expect(await count(db, `select 1 from public.as_visits v join public.as_tickets t on t.id = v.ticket_id where t.id = '${p.open_ticket_id}'`)).toBe(1);
+      // Plans without "make the job by itself" don't get one.
+      expect(await count(db, "select 1 from public.as_tickets")).toBe(1);
+    });
+    await withSetup(setup, USERS.manager, async (db) => {
+      const titles = (await db.query<Row>("select title from public.notifications where type like 'maint.%' order by title")).map((r) => r.title);
+      expect(titles).toEqual([expect.stringMatching(/^Cancel by .* if not renewing: Plan 4$/), expect.stringMatching(/\(nobody has it\): Plan 2$/), "Maintenance overdue (7 days): Plan 3"]);
+    });
+    await asUser(USERS.admin, async (db) => {
+      expect(await db.fails("select public.queue_maint_reminders()")).toMatch(/permission denied/);
+    });
+  });
+
+  it("signing the job's visit marks the plan done, with the work done as the note", async () => {
+    const setup = `${base} ${plan(6, "visit", "0", `, '${USERS.tech1}'`, ", assigned_to")}
+      insert into public.as_maint_equipment (plan_id, kind) values ('${id(6)}', 'Split unit');
+      select app.maint_make_job('${id(6)}', '${USERS.admin}');`;
+    await withSetup(setup, USERS.tech1, async (db) => {
+      const [{ t, v }] = await db.query<{ t: string; v: string }>(`select p.open_ticket_id as t, (select id from public.as_visits where ticket_id = p.open_ticket_id) as v from public.as_maint_plans p where p.id = '${id(6)}'`);
+      await db.query(`select public.as_visit_action('${v}', 'start', null, null, null, null)`);
+      await db.query(`update public.as_visits set work_done = 'Cleaned filters and drains' where id = '${v}'`);
+      await db.query(`select public.as_sign_visit('${v}', 'Mr Borg', 'tickets/${t}/visits/${v}/customer.png', null, 'tickets/${t}/visits/${v}/technician.png', null, null)`);
+      const [p] = await db.query<Row>(`select open_ticket_id, next_due = (public.malta_today() + interval '6 months')::date as moved, last_done = public.malta_today() as done from public.as_maint_plans where id = '${id(6)}'`);
+      expect(p).toEqual({ open_ticket_id: null, moved: true, done: true });
+      const [h] = await db.query<Row>(`select notes, done_by, ticket_id, cardinality(equipment) as n from public.as_maint_history where plan_id = '${id(6)}'`);
+      expect(h).toEqual({ notes: "Cleaned filters and drains", done_by: USERS.tech1, ticket_id: t, n: 1 });
+      const [{ r }] = await db.query<{ r: { done: Row[]; open: Row[] } }>("select public.as_maint_report(public.malta_today() - 1, public.malta_today()) as r");
+      expect(r.done).toHaveLength(1);
+      expect(r.done[0]).toMatchObject({ title: "Plan 6", customer: "Harbour Hotel", equipment_count: 1 });
+      expect(r.open).toHaveLength(0);
+    });
+  });
+});
