@@ -3466,3 +3466,94 @@ describe("managers-only tasks (0055)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Aftersales maintenance plans (0056)", () => {
+  type Row = Record<string, unknown>;
+  const grant = (u: string, level: "agent" | "manager") =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', 'aftersales', '${level}', '${USERS.admin}');`;
+  const C = "60000000-0000-4000-8000-0000000005c1";
+  const P = "60000000-0000-4000-8000-0000000005a1";
+  const R = "60000000-0000-4000-8000-0000000005a2";
+  const setup = `
+    ${grant(USERS.manager, "agent")} ${grant(USERS.tech1, "agent")}
+    insert into public.as_customers (id, name, created_by) values ('${C}', 'Harbour Hotel', '${USERS.admin}');
+    insert into public.as_maint_plans (id, customer_id, kind, title, every_unit, every_count, next_due, assigned_to, created_by)
+      values ('${P}', '${C}', 'equipment', 'Fire extinguishers – yearly service', 'years', 1, '2027-03-15', '${USERS.tech1}', '${USERS.admin}');
+    insert into public.as_maint_equipment (plan_id, location, kind, size, next_test) values
+      ('${P}', 'Reception', 'CO2', '2 kg', '2027-02-01'), ('${P}', 'Kitchen', 'Foam', '6 L', null);
+    insert into public.as_maint_plans (id, customer_id, kind, title, every_unit, every_count, next_due, supplier, created_by)
+      values ('${R}', '${C}', 'renewal', 'PBX yearly subscription', 'years', 1, '2026-12-01', '3CX', '${USERS.admin}');`;
+
+  it("people without Aftersales see nothing; technicians with it see plans but can't change them", async () => {
+    await withSetup(setup, USERS.basic, async (db) => {
+      expect(await count(db, "select 1 from public.as_maint_plans")).toBe(0);
+      expect(await db.query<{ l: Row[] }>("select public.as_maint_list() as l")).toEqual([{ l: [] }]);
+    });
+    await withSetup(setup, USERS.tech1, async (db) => {
+      expect(await count(db, "select 1 from public.as_maint_plans")).toBe(2);
+      expect(await count(db, "select 1 from public.as_maint_equipment")).toBe(2);
+      expect(await db.fails(`insert into public.as_maint_plans (customer_id, kind, title, next_due, created_by) values ('${C}', 'visit', 'x', '2027-01-01', '${USERS.tech1}')`)).toMatch(/row-level security/);
+      expect(await db.query(`update public.as_maint_plans set title = 'x' where id = '${P}' returning id`)).toHaveLength(0);
+      expect(await db.fails(`select public.as_maint_create_job('${P}')`)).toMatch(/Only managers/);
+    });
+  });
+
+  it("managers (app role) with Aftersales set up plans and equipment", async () => {
+    await withSetup(setup, USERS.manager, async (db) => {
+      const [{ id }] = await db.query<{ id: string }>(
+        `insert into public.as_maint_plans (customer_id, kind, title, every_unit, every_count, next_due, created_by) values ('${C}', 'visit', 'Six-monthly AC service', 'months', 6, '2027-01-10', '${USERS.manager}') returning id`,
+      );
+      expect(await db.fails(`insert into public.as_maint_equipment (plan_id, kind) values ('${id}', 'Split unit')`)).toBeNull();
+      expect(await db.fails(`insert into public.as_maint_plans (customer_id, kind, title, every_unit, next_due, created_by) values ('${C}', 'visit', 'x', 'months', '2027-01-10', '${USERS.manager}')`)).toMatch(/check constraint/);
+    });
+  });
+
+  it("the list shows the real due date (an earlier equipment test) and the person", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      const [{ l }] = await db.query<{ l: Row[] }>("select public.as_maint_list() as l");
+      const ext = l.find((x) => x.id === P)!;
+      expect(ext).toMatchObject({ due: "2027-02-01", next_due: "2027-03-15", equipment_count: 2, customer: { name: "Harbour Hotel" } });
+      expect(String(ext.assigned_name)).toMatch(/\w/);
+    });
+  });
+
+  it("marking done: history, serviced equipment and the next date (from the day done; renewals from the renewal date)", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      const [{ next }] = await db.query<{ next: string }>(`select public.as_maint_done('${P}', '2026-12-05', 'All serviced, tags updated')::text as next`);
+      expect(next).toBe("2027-12-05");
+      expect(await count(db, `select 1 from public.as_maint_equipment where plan_id = '${P}' and last_service = '2026-12-05'`)).toBe(2);
+      const [h] = await db.query<Row>(`select due_was::text, notes, cardinality(equipment) as n from public.as_maint_history where plan_id = '${P}'`);
+      expect(h).toEqual({ due_was: "2027-03-15", notes: "All serviced, tags updated", n: 2 });
+      // Not given to tech1: only managers can mark it done.
+      expect(await db.fails(`select public.as_maint_done('${R}')`)).toMatch(/Only managers or the person/);
+    });
+    await withSetup(setup, USERS.admin, async (db) => {
+      const [{ next }] = await db.query<{ next: string }>(`select public.as_maint_done('${R}', '2026-12-10')::text as next`);
+      expect(next).toBe("2027-12-01");
+      // Once-only plans end.
+      await db.query(`update public.as_maint_plans set every_unit = null, every_count = null where id = '${R}'`);
+      await db.query(`select public.as_maint_done('${R}', '2026-12-10')`);
+      const [p] = await db.query<Row>(`select status from public.as_maint_plans where id = '${R}'`);
+      expect(p.status).toBe("ended");
+      expect(await db.fails(`select public.as_maint_done('${R}')`)).toMatch(/has ended/);
+    });
+  });
+
+  it("Create job: a ticket with a visit for the person it's given to, kept until marked done", async () => {
+    await withSetup(setup, USERS.manager, async (db) => {
+      const [{ n }] = await db.query<{ n: number }>(`select public.as_maint_create_job('${P}') as n`);
+      const [{ n: again }] = await db.query<{ n: number }>(`select public.as_maint_create_job('${P}') as n`);
+      expect(again).toBe(n);
+      const [t] = await db.query<Row>(`select subject, status, assigned_to, (select count(*)::int from public.as_visits v where v.ticket_id = t.id) as visits from public.as_tickets t where number = ${n}`);
+      expect(t).toMatchObject({ status: "assigned", assigned_to: USERS.tech1, visits: 1 });
+      expect(String(t.subject)).toMatch(/^Maintenance: Fire extinguishers/);
+      expect(await db.fails(`select public.as_maint_create_job('${R}')`)).toMatch(/Renewals don't need/);
+      await db.query(`select public.as_maint_done('${P}')`);
+      const [h] = await db.query<Row>(`select ticket_id is not null as linked from public.as_maint_history where plan_id = '${P}'`);
+      expect(h.linked).toBe(true);
+      const [p] = await db.query<Row>(`select open_ticket_id from public.as_maint_plans where id = '${P}'`);
+      expect(p.open_ticket_id).toBeNull();
+    });
+  });
+});

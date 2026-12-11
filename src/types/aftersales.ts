@@ -1,3 +1,4 @@
+import type { MaintKind, MaintStatus, MaintUnit } from "@/lib/maintenance";
 import type { TicketPriority, TicketStatus } from "@/types/database";
 
 export type AsPerson = { id: string; name: string; level: "agent" | "manager" };
@@ -87,3 +88,68 @@ export type AsLookups = {
   contacts: AsContact[];
   sites: AsSite[];
 };
+
+// ---------------------------------------------------------------------------
+// Maintenance (database update 0056)
+// ---------------------------------------------------------------------------
+
+/** One plan on the Maintenance list (from as_maint_list()). */
+export type MaintListItem = {
+  id: string;
+  kind: MaintKind;
+  title: string;
+  status: MaintStatus;
+  every_unit: MaintUnit | null;
+  every_count: number | null;
+  next_due: string;
+  /** The plan's date, or an earlier equipment test date. */
+  due: string;
+  remind_days: number;
+  last_done: string | null;
+  customer: { id: string; name: string };
+  site: { id: string; name: string } | null;
+  project_id: string | null;
+  assigned_to: string | null;
+  assigned_name: string | null;
+  equipment_count: number;
+  supplier: string | null;
+  open_ticket: { id: string; number: number; status: TicketStatus } | null;
+};
+
+export type MaintPlan = {
+  id: string;
+  customer_id: string;
+  site_id: string | null;
+  project_id: string | null;
+  kind: MaintKind;
+  title: string;
+  notes: string | null;
+  every_unit: MaintUnit | null;
+  every_count: number | null;
+  next_due: string;
+  remind_days: number;
+  assigned_to: string | null;
+  status: MaintStatus;
+  last_done: string | null;
+  supplier: string | null;
+  reference: string | null;
+  notice_days: number | null;
+  open_ticket_id: string | null;
+};
+
+export type MaintEquipment = {
+  id: string;
+  plan_id: string;
+  location: string | null;
+  kind: string;
+  size: string | null;
+  serial: string | null;
+  manufactured: string | null;
+  last_service: string | null;
+  next_test: string | null;
+  status: "active" | "replaced" | "removed";
+  notes: string | null;
+  position: number;
+};
+
+export type MaintHistory = { id: string; done_on: string; due_was: string | null; done_by: string | null; done_by_name: string | null; notes: string | null; ticket_number: number | null; equipment_count: number };

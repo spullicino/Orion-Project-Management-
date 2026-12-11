@@ -135,3 +135,50 @@ export const signVisitSchema = z
     lng: z.number().min(-180).max(180).nullable().default(null),
   })
   .refine((v) => v.absent_reason || (v.customer_name && v.customer_signature), { message: "The customer needs to write their name and sign — or say why they couldn't" });
+
+// ---------------------------------------------------------------------------
+// Maintenance (database update 0056)
+// ---------------------------------------------------------------------------
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date");
+
+export const maintPlanSchema = z
+  .object({
+    customer_id: uuid,
+    site_id: uuid.nullable().default(null),
+    project_id: uuid.nullable().default(null),
+    kind: z.enum(["visit", "equipment", "renewal"]),
+    title: z.string().trim().min(1, "Give the plan a name, e.g. Six-monthly AC service").max(200),
+    notes: opt(4000),
+    every_unit: z.enum(["weeks", "months", "years"]).nullable(),
+    every_count: z.number().int().min(1).max(120).nullable(),
+    next_due: isoDay,
+    remind_days: z.number().int().min(0).max(365),
+    assigned_to: uuid.nullable().default(null),
+    supplier: opt(160),
+    reference: opt(160),
+    notice_days: z.number().int().min(0).max(365).nullable().default(null),
+  })
+  .transform((v) => (v.every_unit && v.every_count ? v : { ...v, every_unit: null, every_count: null }));
+export type MaintPlanInput = z.input<typeof maintPlanSchema>;
+
+export const maintEquipmentSchema = z.object({
+  plan_id: uuid,
+  location: opt(160),
+  kind: z.string().trim().min(1, "Say what it is, e.g. CO2 extinguisher").max(120),
+  size: opt(60),
+  serial: opt(80),
+  manufactured: date,
+  last_service: date,
+  next_test: date,
+  status: z.enum(["active", "replaced", "removed"]).default("active"),
+  notes: opt(1000),
+});
+export type MaintEquipmentInput = z.input<typeof maintEquipmentSchema>;
+
+export const maintDoneSchema = z.object({
+  plan_id: uuid,
+  done_on: isoDay,
+  notes: z.string().trim().max(4000).nullable().default(null),
+  /** Units serviced; null = all units in use. */
+  equipment: z.array(uuid).max(500).nullable().default(null),
+});

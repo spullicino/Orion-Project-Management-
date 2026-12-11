@@ -1,6 +1,7 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { Loader2, Wrench } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -28,6 +29,7 @@ export function ProjectForm({
   people = [],
   sources = [],
   meId,
+  canMaintain = false,
 }: {
   mode: "create" | "edit";
   project?: Project;
@@ -35,6 +37,8 @@ export function ProjectForm({
   people?: Person[];
   sources?: Source[];
   meId?: string;
+  /** Aftersales maintenance: offer to set it up when the project is marked Completed. */
+  canMaintain?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -42,6 +46,8 @@ export function ProjectForm({
   const [clientChoice, setClientChoice] = useState(project?.client_id ?? "");
   const [members, setMembers] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [savedStatus, setSavedStatus] = useState(project?.status);
+  const [offerMaint, setOfferMaint] = useState(false);
 
   function submit(form: FormData) {
     setError(null);
@@ -66,6 +72,8 @@ export function ProjectForm({
         const res = await updateProject(project!.id, values);
         if (!res.ok) return setError(res.error);
         toast.success("Project saved");
+        if (canMaintain && values.status === "completed" && savedStatus !== "completed") setOfferMaint(true);
+        setSavedStatus(values.status as Project["status"]);
       }
     });
   }
@@ -73,6 +81,22 @@ export function ProjectForm({
   return (
     <form action={submit} className="grid gap-5">
       {error && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive" role="alert">{error}</p>}
+      {offerMaint && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3" role="status">
+          <Wrench className="size-5 shrink-0 text-primary" aria-hidden />
+          <p className="min-w-0 flex-1 text-sm">
+            <strong>Project completed.</strong> Set up maintenance for the client — service visits, equipment or renewals?
+          </p>
+          <div className="flex gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setOfferMaint(false)}>
+              Not now
+            </Button>
+            <Button size="sm" asChild>
+              <Link href={`/aftersales/maintenance?new=1&project=${project!.id}`}>Set up maintenance</Link>
+            </Button>
+          </div>
+        </div>
+      )}
 
       <FormField id="name" label="Project name">
         <Input name="name" defaultValue={project?.name} required maxLength={160} placeholder="e.g. Sliema Apartment Refurbishment" />

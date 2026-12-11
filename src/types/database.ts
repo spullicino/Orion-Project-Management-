@@ -545,6 +545,33 @@ export type Database = {
         { id?: string; ticket_id: string; created_by?: string; number?: number },
         { work_done?: string | null; report_file_id?: string | null; emailed_at?: string | null; email_to?: string | null; email_error?: string | null }
       >;
+      as_maint_plans: Table<
+        {
+          id: string; customer_id: string; site_id: string | null; project_id: string | null; kind: "visit" | "equipment" | "renewal"; title: string; notes: string | null;
+          every_unit: "weeks" | "months" | "years" | null; every_count: number | null; next_due: string; remind_days: number; assigned_to: string | null;
+          status: "active" | "paused" | "ended"; last_done: string | null; supplier: string | null; reference: string | null; notice_days: number | null;
+          open_ticket_id: string | null; created_by: string | null; created_at: string; updated_at: string;
+        },
+        {
+          id?: string; customer_id: string; site_id?: string | null; project_id?: string | null; kind: "visit" | "equipment" | "renewal"; title: string; notes?: string | null;
+          every_unit?: "weeks" | "months" | "years" | null; every_count?: number | null; next_due: string; remind_days?: number; assigned_to?: string | null;
+          status?: "active" | "paused" | "ended"; supplier?: string | null; reference?: string | null; notice_days?: number | null; created_by?: string | null;
+        }
+      >;
+      as_maint_equipment: Table<
+        {
+          id: string; plan_id: string; location: string | null; kind: string; size: string | null; serial: string | null; manufactured: string | null;
+          last_service: string | null; next_test: string | null; status: "active" | "replaced" | "removed"; notes: string | null; position: number; created_at: string;
+        },
+        {
+          id?: string; plan_id: string; location?: string | null; kind: string; size?: string | null; serial?: string | null; manufactured?: string | null;
+          last_service?: string | null; next_test?: string | null; status?: "active" | "replaced" | "removed"; notes?: string | null; position?: number;
+        }
+      >;
+      as_maint_history: Table<
+        { id: string; plan_id: string; done_on: string; due_was: string | null; done_by: string | null; notes: string | null; ticket_id: string | null; equipment: string[]; created_at: string },
+        never
+      >;
       as_visit_people: Table<{ visit_id: string; user_id: string; added_at: string }, never>;
       as_visit_logs: Table<
         { id: string; visit_id: string; user_id: string; kind: "travel" | "onsite" | "pause"; started_at: string; ended_at: string | null; start_lat: number | null; start_lng: number | null; end_lat: number | null; end_lng: number | null; client_ref: string | null },
@@ -738,6 +765,9 @@ export type Database = {
       as_visit_action: { Args: { p_visit: string; p_action: string; p_at: string | null; p_lat: number | null; p_lng: number | null; p_client_ref: string | null }; Returns: string };
       as_sign_visit: { Args: { p_visit: string; p_customer_name: string | null; p_customer_signature: string | null; p_absent_reason: string | null; p_technician_signature: string; p_lat: number | null; p_lng: number | null }; Returns: undefined };
       as_reopen_visit: { Args: { p_visit: string; p_reason: string }; Returns: undefined };
+      as_maint_done: { Args: { p_plan: string; p_done_on: string | null; p_notes: string | null; p_equipment: string[] | null }; Returns: string | null };
+      as_maint_create_job: { Args: { p_plan: string }; Returns: number };
+      as_maint_list: { Args: Record<string, never>; Returns: Json };
       as_visit_time: { Args: { p_user: string; p_day: string }; Returns: { ticket_id: string; ref: string; subject: string; visit_number: number; start_at: string; end_at: string; work_min: number; pause_min: number }[] };
       open_direct_chat: { Args: { p_user: string }; Returns: string };
       move_daily_update_to_project: { Args: { p_update: string; p_project: string }; Returns: undefined };

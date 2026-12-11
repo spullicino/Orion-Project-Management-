@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-11-maintenance",
+    date: "2026-12-11",
+    title: "Maintenance plans in Aftersales",
+    body: "Aftersales → Maintenance keeps track of service visits (e.g. six-monthly AC), equipment (e.g. each fire extinguisher) and renewals (e.g. PBX subscription) for any customer — even old jobs that were never in the app. See what's overdue and due this month, or view it as a calendar. Managers create the job for the technician with one tap; Mark done keeps the history and works out the next date. Marking a project Completed offers to set it up.",
+    help: "/help#aftersales",
+  },
+  {
     id: "2026-12-10-managers-only-tasks",
     date: "2026-12-10",
     title: "Tasks for managers only",

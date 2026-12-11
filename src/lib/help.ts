@@ -1049,10 +1049,23 @@ export const HELP_TOPICS: HelpTopic[] = [
   },
   {
     id: "aftersales",
-    title: "Aftersales (support tickets)",
+    title: "Aftersales (tickets and maintenance)",
     icon: "Headset",
     summary: "Customers' aftersales and maintenance requests — only if an administrator gave you access.",
     guides: [
+      {
+        title: "Maintenance: service visits, equipment and renewals",
+        steps: [
+          "Open **Aftersales** → **Maintenance**. Plans are grouped into **Overdue**, **Due this month** (or within their reminder days), **Coming up** and **Later**. Tap **Calendar** to see them by month — repeating plans show on every date they fall.",
+          "Administrators and managers tap **New plan**. Choose the type: **Visit** (e.g. six-monthly AC service), **Equipment** (e.g. fire extinguishers) or **Renewal** (e.g. PBX yearly subscription — add the supplier, licence number and notice to cancel).",
+          "Choose the customer and site — any customer, even an old job that was never in the app (tap **New customer** in the picker). Set **How often**, the **Next due** date, the technician and how many days before to remind.",
+          "Equipment plans: open the plan and tap **Add item** for each unit (what it is, size, location, serial, made, last service). Give an item its own **Test / refill due** date if it needs one sooner — the plan then shows as due on that date.",
+          "When it's time, a manager taps **Create job**: a ticket with a visit is made for the technician. The technician does the visit as usual (timer, work done, signatures).",
+          "Afterwards the technician (or a manager) taps **Mark done**, ticks what was serviced and adds notes. It's kept in the **History**, and the next date is worked out: visits and equipment from the day done, renewals from the renewal date. A **Once only** plan ends.",
+          "Marking a project **Completed** (project ⚙ Settings → Project status) offers **Set up maintenance**, with the customer and site filled in.",
+        ],
+        tip: "**Pause** a plan if the client stops for a while, and **Restart** it later. Technicians see all plans (useful on site), but only administrators and managers change them.",
+      },
       {
         title: "Job visits: time it, write it up, get it signed",
         steps: [
