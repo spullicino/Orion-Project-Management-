@@ -180,6 +180,10 @@ export async function sendVisitReport(
   }
 }
 
+const NEED_0059 = "database update 0059 hasn't been run yet (Supabase → SQL Editor).";
+/** Skips that are normal and not worth telling anyone about. */
+export const QUIET = { notResolved: "not resolved", already: "already emailed" } as const;
+
 export type ResolvedEmailResult = { ok: true; to: string } | { ok: false; error: string } | { ok: "skipped"; reason: string };
 
 /**
@@ -188,23 +192,30 @@ export type ResolvedEmailResult = { ok: true; to: string } | { ok: false; error:
  * and only when switched on in Aftersales → Settings. Noted in the ticket's history.
  */
 export async function sendResolvedEmail(admin: Admin, ticketId: string, actorId: string | null): Promise<ResolvedEmailResult> {
-  const { data: t } = await admin
+  const { data: t, error: readError } = await admin
     .from("as_tickets")
     .select("id, number, subject, status, contact_id, gmail_thread_id, resolved_at, resolved_emailed_at")
     .eq("id", ticketId)
     .maybeSingle();
-  if (!t || t.status !== "resolved") return { ok: "skipped", reason: "not resolved" };
-  if (t.resolved_emailed_at && t.resolved_at && t.resolved_emailed_at >= t.resolved_at) return { ok: "skipped", reason: "already emailed" };
-  const g = await gmailFor(admin).catch(() => null);
-  if (!g?.settings.mailbox) return { ok: "skipped", reason: "Gmail isn't connected" };
-  if (!g.settings.auto_resolved) return { ok: "skipped", reason: "switched off" };
+  if (readError) return { ok: "skipped", reason: /resolved_emailed_at|does not exist|schema cache/.test(readError.message) ? NEED_0059 : readError.message };
+  if (!t || t.status !== "resolved") return { ok: "skipped", reason: QUIET.notResolved };
+  if (t.resolved_emailed_at && t.resolved_at && t.resolved_emailed_at >= t.resolved_at) return { ok: "skipped", reason: QUIET.already };
+  let g: Awaited<ReturnType<typeof gmailFor>>;
+  try {
+    g = await gmailFor(admin);
+  } catch (e) {
+    return { ok: false, error: `Gmail couldn't be reached — ${(e as Error).message}. Check Aftersales → Settings.` };
+  }
+  if (!g?.settings.mailbox) return { ok: "skipped", reason: "Gmail isn't connected (Aftersales → Settings)." };
+  if (typeof g.settings.auto_resolved !== "boolean") return { ok: "skipped", reason: NEED_0059 };
+  if (!g.settings.auto_resolved) return { ok: "skipped", reason: "it's switched off in Aftersales → Settings." };
   const to = await recipient(admin, t);
-  if (!to) return { ok: "skipped", reason: "no customer email" };
+  if (!to) return { ok: "skipped", reason: "this ticket has no customer email address — add a contact with an email." };
 
   // Claim it, so two clicks (or two people) can't send it twice.
   const claim = admin.from("as_tickets").update({ resolved_emailed_at: new Date().toISOString() }).eq("id", t.id);
   const { data: claimed } = await (t.resolved_emailed_at ? claim.eq("resolved_emailed_at", t.resolved_emailed_at) : claim.is("resolved_emailed_at", null)).select("id");
-  if (!claimed?.length) return { ok: "skipped", reason: "already emailed" };
+  if (!claimed?.length) return { ok: "skipped", reason: QUIET.already };
 
   const ref = ticketRef(t.number);
   try {

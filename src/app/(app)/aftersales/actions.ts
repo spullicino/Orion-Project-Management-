@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Result } from "@/app/(app)/projects/actions";
 import { getCurrentProfile } from "@/lib/auth/session";
-import { sendResolvedEmail, sendTicketReply } from "@/lib/mail/outbound";
+import { QUIET, sendResolvedEmail, sendTicketReply } from "@/lib/mail/outbound";
 import { getModuleLevel, type ModuleLevel } from "@/lib/modules";
 import { queuePush } from "@/lib/notify/queue";
 import { rateLimit } from "@/lib/rate-limit";
@@ -50,7 +50,7 @@ const refresh = (number?: number) => {
 // ---------------------------------------------------------------------------
 
 /** What happened to the "your ticket is closed" email after marking a ticket resolved. */
-export type ResolvedEmail = { emailed?: string; emailError?: string };
+export type ResolvedEmail = { emailed?: string; emailError?: string; emailSkipped?: string };
 const DONE = new Set(["resolved", "closed"]);
 
 /**
@@ -63,7 +63,9 @@ async function afterResolved(ticketId: string, before: string | undefined, tell:
   // Admin client: the mailbox keys are server-only. Checked: Aftersales member (callers), and
   // the ticket was just updated through the person's own (RLS) client.
   const res = await sendResolvedEmail(createAdminClient(), ticketId, actorId);
-  return res.ok === true ? { emailed: res.to } : res.ok === false ? { emailError: res.error } : {};
+  if (res.ok === true) return { emailed: res.to };
+  if (res.ok === false) return { emailError: res.error };
+  return Object.values(QUIET).includes(res.reason as (typeof QUIET)[keyof typeof QUIET]) ? {} : { emailSkipped: res.reason };
 }
 
 export async function createTicket(input: unknown): Promise<Result<{ number: number }>> {

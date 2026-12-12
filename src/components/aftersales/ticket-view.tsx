@@ -206,6 +206,7 @@ export function TicketView({
   function reportClosing(r: ResolvedEmail | undefined) {
     if (r?.emailed) toast.success(`Closing email sent to ${r.emailed}`);
     else if (r?.emailError) toast.error(`Resolved, but the closing email wasn't sent: ${r.emailError}`);
+    else if (r?.emailSkipped) toast.warning(`Resolved. No closing email was sent: ${r.emailSkipped}`, { duration: 10_000 });
   }
 
   async function save(field: string, patch: TicketPatch, ok?: string, tellCustomer?: boolean) {
