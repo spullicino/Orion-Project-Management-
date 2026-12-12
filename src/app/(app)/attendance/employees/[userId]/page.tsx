@@ -6,8 +6,20 @@ import { EmployeeForm } from "@/components/attendance/employee-form";
 import { DatabaseUpdateNotice } from "@/components/database-update-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { UserAvatar } from "@/components/ui/avatar";
-import { Card, CardContent } from "@/components/ui/card";
-import { EMPLOYEE_DEFAULTS, loadEmployeePrivate, loadEmployees, loadLeaveAdjustments, loadLeaveBalance, loadTaPeople } from "@/lib/data/attendance";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { AddLeaveButton, PersonLeaveList } from "@/components/attendance/leave-view";
+import { addDaysISO } from "@/lib/attendance";
+import {
+  EMPLOYEE_DEFAULTS,
+  loadEmployeePrivate,
+  loadEmployees,
+  loadHolidays,
+  loadLeaveAdjustments,
+  loadLeaveBalance,
+  loadLeaveRequests,
+  loadLeaveTypes,
+  loadTaPeople,
+} from "@/lib/data/attendance";
 import { LeaveAdjustCard } from "@/components/attendance/leave-adjust-card";
 import { maltaDate } from "@/lib/attendance";
 import { requireModule } from "@/lib/modules";
@@ -37,10 +49,21 @@ export default async function EmployeePage({ params }: { params: Promise<{ userI
   }
   if (!person) notFound();
   const e = employees.find((x) => x.user_id === userId);
-  const [balance, adjustments] = await Promise.all([
-    loadLeaveBalance(supabase, userId, Number(maltaDate(nowMs()).slice(0, 4))),
+  const today = maltaDate(nowMs());
+  const year = Number(today.slice(0, 4));
+  const isManager = level === "manager";
+  const [balance, adjustments, types, holidays, requests] = await Promise.all([
+    loadLeaveBalance(supabase, userId, year),
     loadLeaveAdjustments(supabase, userId),
+    loadLeaveTypes(supabase).catch(() => []),
+    loadHolidays(supabase, `${year}-01-01`, addDaysISO(today, 550)),
+    loadLeaveRequests(supabase, { user: userId, from: `${year - 1}-01-01` }).catch(() => []),
   ]);
+  const asPerson = (id: string, name: string) => {
+    const x = employees.find((y) => y.user_id === id);
+    return { id, name, daily_hours: x?.daily_hours ?? 8, work_days: x?.work_days ?? [1, 2, 3, 4, 5] };
+  };
+  const myName = `${profile.first_name ?? ""} ${profile.last_name ?? ""}`.trim() || profile.email;
   const pr = priv.find((x) => x.user_id === userId) ?? null;
   return (
     <>
@@ -74,6 +97,26 @@ export default async function EmployeePage({ params }: { params: Promise<{ userI
         </CardContent>
       </Card>
       {balance && <LeaveAdjustCard key={JSON.stringify(balance)} userId={userId} balance={balance} adjustments={adjustments} canAdjust={isHr} />}
+      {hasAccess && (
+        <Card>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+            <CardTitle className="text-base">Leave</CardTitle>
+            {isManager && (
+              <AddLeaveButton
+                me={asPerson(profile.id, myName)}
+                person={asPerson(userId, person.name)}
+                types={types}
+                holidays={holidays}
+                balance={balance}
+                isAdmin={profile.role === "admin"}
+              />
+            )}
+          </CardHeader>
+          <CardContent>
+            <PersonLeaveList requests={requests} types={types} today={today} canChange={isManager} />
+          </CardContent>
+        </Card>
+      )}
       </div>
     </>
   );

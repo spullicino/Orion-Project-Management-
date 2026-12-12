@@ -17,6 +17,9 @@ import {
   editPunchSchema,
   employeeSchema,
   leaveAdjustmentSchema,
+  leaveBulkAdjustSchema,
+  leaveCancelDaysSchema,
+  leaveChangeSchema,
   leaveDecisionSchema,
   leaveRequestSchema,
   leaveTypeSchema,
@@ -312,8 +315,10 @@ export async function requestLeave(raw: unknown): Promise<Result<{ id: string }>
     p_unit: v.unit,
     p_hours: v.unit === "hours" ? v.hours : null,
     p_note: v.note,
+    // Only sent when used, so applying works before database update 0058.
+    ...(v.approve ? { p_approve: true } : {}),
   });
-  if (error) return fail(need0045(error.message));
+  if (error) return fail(need0058(error.message));
   await queuePush();
   refreshLeave();
   return { ok: true, data: { id: data as string } };
@@ -343,6 +348,61 @@ export async function cancelLeave(requestId: string): Promise<Result> {
   await queuePush();
   refreshLeave();
   return { ok: true };
+}
+
+const need0058 = (m: string) => (/p_approve|ta_change_leave|ta_cancel_leave_days/.test(m) && /function|schema cache/.test(m) ? "Run database update 0058 first." : need0045(m));
+
+/** Managers: cancel some days of a request (e.g. they came back early). */
+export async function cancelLeaveDays(raw: unknown): Promise<Result<{ status: string }>> {
+  const me = await member("manager");
+  if (!me) return fail("Only Time & Attendance managers and administrators change leave.");
+  const parsed = leaveCancelDaysSchema.safeParse(raw);
+  if (!parsed.success) return fail(first(parsed.error));
+  const v = parsed.data;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("ta_cancel_leave_days", { p_request: v.request_id, p_days: v.days, p_reason: v.reason });
+  if (error) return fail(need0058(error.message));
+  await queuePush();
+  refreshLeave();
+  return { ok: true, data: { status: data as string } };
+}
+
+/** Managers: change the type, dates or how much of a request. */
+export async function changeLeave(raw: unknown): Promise<Result<{ status: string }>> {
+  const me = await member("manager");
+  if (!me) return fail("Only Time & Attendance managers and administrators change leave.");
+  const parsed = leaveChangeSchema.safeParse(raw);
+  if (!parsed.success) return fail(first(parsed.error));
+  const v = parsed.data;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("ta_change_leave", {
+    p_request: v.request_id,
+    p_type: v.type_id,
+    p_from: v.from,
+    p_to: v.to,
+    p_unit: v.unit,
+    p_hours: v.unit === "hours" ? v.hours : null,
+    p_reason: v.reason,
+  });
+  if (error) return fail(need0058(error.message));
+  await queuePush();
+  refreshLeave();
+  return { ok: true, data: { status: data as string } };
+}
+
+/** Administrators and HR: opening balances for several people at once. */
+export async function adjustLeaveBulk(raw: unknown): Promise<Result<{ count: number }>> {
+  const me = await hr();
+  if (!me) return fail("Only administrators and HR can change leave balances.");
+  const parsed = leaveBulkAdjustSchema.safeParse(raw);
+  if (!parsed.success) return fail(first(parsed.error));
+  const { year, reason, rows } = parsed.data;
+  const supabase = await createClient();
+  const { error } = await supabase.from("ta_leave_adjustments").insert(rows.map((r) => ({ user_id: r.user_id, year, hours: r.hours, reason, created_by: me.id })));
+  if (error) return fail(need0045(error.message));
+  refreshLeave();
+  revalidatePath("/attendance/employees", "layout");
+  return { ok: true, data: { count: rows.length } };
 }
 
 /** Administrators and HR: add or take off hours (e.g. leave already taken before using the app). */

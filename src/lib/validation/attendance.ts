@@ -90,6 +90,8 @@ export const leaveRequestSchema = z
     unit: z.enum(["day", "half_am", "half_pm", "hours"]),
     hours: z.number().gt(0).max(24).nullable().default(null),
     note: z.string().trim().max(1000).nullable().default(null),
+    /** Managers adding leave for someone: approve it straight away (database update 0058). */
+    approve: z.boolean().default(false),
   })
   .refine((v) => v.to >= v.from, { message: "The end date is before the start date", path: ["to"] })
   .refine((v) => v.unit === "day" || v.from === v.to, { message: "A half day or hours is for one date", path: ["to"] })
@@ -106,6 +108,36 @@ export const leaveAdjustmentSchema = z.object({
   year: z.number().int().min(2000).max(2100),
   hours: z.number().min(-1000).max(1000).refine((n) => n !== 0, "Enter the hours to add or take off"),
   reason: z.string().trim().min(3, "Write the reason").max(300),
+});
+
+export const leaveCancelDaysSchema = z.object({
+  request_id: z.string().uuid(),
+  days: z.array(isoDate).min(1, "Choose the days to cancel").max(400),
+  reason: z.string().trim().max(300).nullable().default(null),
+});
+
+export const leaveChangeSchema = z
+  .object({
+    request_id: z.string().uuid(),
+    type_id: z.string().uuid("Choose the type of leave"),
+    from: isoDate,
+    to: isoDate,
+    unit: z.enum(["day", "half_am", "half_pm", "hours"]),
+    hours: z.number().gt(0).max(24).nullable().default(null),
+    reason: z.string().trim().max(300).nullable().default(null),
+  })
+  .refine((v) => v.to >= v.from, { message: "The end date is before the start date", path: ["to"] })
+  .refine((v) => v.unit === "day" || v.from === v.to, { message: "A half day or hours is for one date", path: ["to"] })
+  .refine((v) => v.unit !== "hours" || v.hours, { message: "Enter the hours", path: ["hours"] });
+
+/** Opening balances: several people at once, one reason. */
+export const leaveBulkAdjustSchema = z.object({
+  year: z.number().int().min(2000).max(2100),
+  reason: z.string().trim().min(3, "Write the reason").max(300),
+  rows: z
+    .array(z.object({ user_id: z.string().uuid(), hours: z.number().min(-1000).max(1000).refine((n) => n !== 0) }))
+    .min(1, "Enter the hours for at least one person")
+    .max(500),
 });
 
 export const certificateSchema = z.object({

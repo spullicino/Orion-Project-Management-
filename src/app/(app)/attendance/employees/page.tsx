@@ -1,9 +1,10 @@
-import { ChevronRight } from "lucide-react";
+import { CalendarRange, ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DatabaseUpdateNotice } from "@/components/database-update-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { UserAvatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { loadEmployeePrivate, loadEmployees, loadTaPeople } from "@/lib/data/attendance";
 import { requireModule } from "@/lib/modules";
@@ -31,6 +32,15 @@ export default async function EmployeesPage() {
       <PageHeader
         title="Employees"
         description={`Everyone with Time & Attendance. ${isHr ? "Tap a person to fill in or change their details." : "Only administrators and HR can change details."}`}
+        actions={
+          isHr ? (
+            <Button variant="outline" asChild>
+              <Link href="/attendance/employees/balances">
+                <CalendarRange aria-hidden /> Leave balances
+              </Link>
+            </Button>
+          ) : undefined
+        }
       />
       {missing > 0 && isHr && (
         <p className="mb-4 rounded-lg bg-warning/15 px-3 py-2 text-sm">

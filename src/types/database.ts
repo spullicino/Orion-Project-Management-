@@ -751,7 +751,9 @@ export type Database = {
       ta_last_punches: { Args: Record<string, never>; Returns: Database["public"]["Tables"]["ta_punches"]["Row"][] };
       queue_attendance_reminders: { Args: Record<string, never>; Returns: number };
       my_id_card_no: { Args: Record<string, never>; Returns: string | null };
-      ta_request_leave: { Args: { p_user: string; p_type: string; p_from: string; p_to: string; p_unit: string; p_hours: number | null; p_note: string | null }; Returns: string };
+      ta_request_leave: { Args: { p_user: string; p_type: string; p_from: string; p_to: string; p_unit: string; p_hours: number | null; p_note: string | null; p_approve?: boolean }; Returns: string };
+      ta_cancel_leave_days: { Args: { p_request: string; p_days: string[]; p_reason: string | null }; Returns: string };
+      ta_change_leave: { Args: { p_request: string; p_type: string; p_from: string; p_to: string; p_unit: string; p_hours: number | null; p_reason: string | null }; Returns: string };
       ta_decide_leave: { Args: { p_request: string; p_approve: string[]; p_note: string | null }; Returns: string };
       ta_cancel_leave: { Args: { p_request: string }; Returns: undefined };
       ta_attach_certificate: { Args: { p_request: string; p_path: string; p_name: string }; Returns: undefined };

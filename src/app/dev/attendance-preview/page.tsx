@@ -6,6 +6,7 @@ import { computeCosting } from "@/lib/costing";
 import { DayEditor } from "@/components/attendance/day-editor";
 import { DaysList } from "@/components/attendance/days-list";
 import { LeaveCalendar } from "@/components/attendance/leave-calendar";
+import { LeaveBalancesView } from "@/components/attendance/leave-balances-view";
 import { LeaveView } from "@/components/attendance/leave-view";
 import { DayRows } from "@/components/attendance/day-rows";
 import { EmployeeForm } from "@/components/attendance/employee-form";
@@ -125,12 +126,28 @@ export default async function AttendancePreview({ searchParams }: { searchParams
                 others={[req("r2", "a", "t2", "2026-11-23", "2026-11-23", "approved", ["2026-11-23"])]}
                 types={types}
                 holidays={[{ day: "2026-12-08", name: "Immaculate Conception" }]}
-                people={[{ id: "me", name: names.me, daily_hours: 8, work_days: [1, 2, 3, 4, 5] }]}
+                people={[
+                  { id: "me", name: names.me, daily_hours: 8, work_days: [1, 2, 3, 4, 5] },
+                  { id: "a", name: names.a, daily_hours: 8, work_days: [1, 2, 3, 4, 5] },
+                  { id: "b", name: names.b, daily_hours: 8, work_days: [1, 2, 3, 4, 5] },
+                ]}
+                isAdmin
                 names={names}
                 reviewId={null}
               />
             );
           })()}
+          {view === "balances" && (
+            <LeaveBalancesView
+              year={2027}
+              years={[2026, 2027, 2028]}
+              rows={[
+                { id: "a", name: "Joseph Borg", daily_hours: 8, balance: { year: 2027, allowance: 192, adjustments: 0, taken: 0, booked: 16, pending: 0, remaining: 176, daily_hours: 8 } },
+                { id: "b", name: "Maria Camilleri", daily_hours: 8, balance: { year: 2027, allowance: 200, adjustments: 24, taken: 0, booked: 0, pending: 8, remaining: 224, daily_hours: 8 } },
+                { id: "c", name: "Karl Vella", daily_hours: 7.5, balance: { year: 2027, allowance: 180, adjustments: 0, taken: 0, booked: 0, pending: 0, remaining: 180, daily_hours: 7.5 } },
+              ]}
+            />
+          )}
           {view === "days" && (
             <DaysList
               date="2026-11-27" today="2026-11-30" label="Friday 27 November" prev="2026-11-26" next="2026-11-28" canApprove

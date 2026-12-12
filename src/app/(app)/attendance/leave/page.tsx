@@ -72,6 +72,7 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
         people={isManager ? peopleList : null}
         names={names}
         reviewId={review ?? null}
+        isAdmin={profile.role === "admin"}
       />
     </>
   );

@@ -944,10 +944,21 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "You get a notification when someone asks for leave. Open **Time & Attendance → Leave**: requests are under **Waiting for approval**.",
           "All the days are ticked. Untick any you can't give, add a comment if you like, and tap **Approve** — or **Don't approve**.",
-          "The person is told straight away. Managers can also apply for leave for someone (choose the person in **For**).",
+          "The person is told straight away.",
           "**Leave calendar** shows who's off each day (solid = approved, striped = waiting) and the public holidays.",
         ],
         tip: "HR (view only) sees everyone's leave and balances but doesn't approve.",
+      },
+      {
+        title: "Add or change leave for someone (managers and administrators)",
+        steps: [
+          "**Add leave:** in **Leave** tap **Apply for leave** and choose the person in **For** — or open the person in **Employees** and tap **Add leave**. Keep **Approve now** ticked and it's approved straight away; the person is told.",
+          "**Change leave:** tap **Change** on any waiting or approved request (in **Leave**, or on the person's page in **Employees**).",
+          "**Cancel some days** — tap the days to drop, e.g. they came back early. Cancelling every day cancels the whole leave.",
+          "**Change dates or type** — e.g. turn annual leave into sick leave, move the dates or make it a half day. The days are worked out again (weekends and holidays skipped) and checked against their other leave. Approved leave stays approved.",
+          "Add a reason if you like — the person sees it in their notification. Every change is in the audit log, and the balance updates by itself.",
+        ],
+        tip: "Administrators can also tick **Approve now** for their own leave. Managers' own leave still needs another manager or an administrator.",
       },
       {
         title: "Leave balances (administrators and HR)",
@@ -955,6 +966,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Each person's annual leave is their allowance (in **Employees**, 192 hours by default) minus approved annual leave in the year.",
           "Starting to use the app part-way through the year? Open the person in **Employees** and, under **Adjust the balance**, **take off** the hours already taken this year, with a reason.",
           "You can also **add** hours, e.g. leave carried over from last year. Every change is in the audit log.",
+          "**Everyone at once:** in **Employees** tap **Leave balances**. Choose the year, write the reason (e.g. Carried over from 2026), switch to **Days** if easier, and type the hours or days next to each person (− to take off). You see what they'll have left; tap **Save all**.",
         ],
       },
       {

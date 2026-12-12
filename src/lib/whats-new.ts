@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-12-leave-admin",
+    date: "2026-12-12",
+    title: "Add and change leave for your team",
+    body: "Managers and administrators: add leave for someone and tick Approve now — it's approved straight away and they're told (also from the person's page in Employees → Add leave). Tap Change on any request to cancel some days (came back early) or change the dates or type (e.g. annual → sick). Administrators and HR can set everyone's opening balances at once in Employees → Leave balances.",
+    help: "/help#attendance",
+    minRole: "manager",
+  },
+  {
     id: "2026-12-11-maintenance-reminders",
     date: "2026-12-11",
     title: "Maintenance reminders, automatic jobs and a monthly report",

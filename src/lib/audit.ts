@@ -171,6 +171,7 @@ export function describeAudit(e: Pick<AuditEntry, "action" | "entity" | "title" 
       if (e.action === "approved") return `approved leave: ${e.title}${typeof c.days === "number" && c.days_approved !== c.days ? ` (${c.days_approved} of ${c.days} days)` : ""}${why}`;
       if (e.action === "rejected") return `didn't approve leave: ${e.title}${why}`;
       if (e.action === "cancelled") return `cancelled leave: ${e.title}`;
+      if (typeof c.before === "string") return `changed leave: ${value("before", c.before)} → ${e.title}${why}`;
       return `changed ${e.title}${why}`;
     }
     case "hours":
