@@ -425,6 +425,7 @@ export type Database = {
           last_staff_at: string | null;
           resolved_at: string | null;
           closed_at: string | null;
+          resolved_emailed_at: string | null;
           gmail_thread_id: string | null;
           first_response_due: string | null;
           resolve_due: string | null;
@@ -603,6 +604,8 @@ export type Database = {
         auto_ack: boolean;
         ack_text: string;
         signature: string;
+        auto_resolved: boolean;
+        resolved_text: string;
         updated_at: string;
       }>;
       as_sla_settings: Table<{
@@ -788,6 +791,7 @@ export type Database = {
       queue_ticket_sla_alerts: { Args: Record<string, never>; Returns: number };
       aftersales_mail_status: { Args: Record<string, never>; Returns: Json };
       set_aftersales_mail_options: { Args: { p_auto_ack: boolean; p_ack_text: string; p_signature: string }; Returns: undefined };
+      set_aftersales_resolved_email: { Args: { p_on: boolean; p_text: string }; Returns: undefined };
       module_members: { Args: { p_module: string }; Returns: { user_id: string; first_name: string; last_name: string; email: string; level: "agent" | "manager" | "viewer" }[] };
       my_banner_messages: { Args: Record<string, never>; Returns: Database["public"]["Tables"]["banner_messages"]["Row"][] };
       get_channel_messages: { Args: { p_channel: string; p_before?: string | null; p_limit?: number }; Returns: Json };

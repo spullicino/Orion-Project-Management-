@@ -4,7 +4,7 @@ import { CircleAlert, CircleCheck, Copy, Loader2, Mail, RefreshCw, Save, Unplug 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { checkMailNow, disconnectGmail, saveMailOptions } from "@/app/(app)/aftersales/mail-actions";
+import { checkMailNow, disconnectGmail, saveClosingEmail, saveMailOptions } from "@/app/(app)/aftersales/mail-actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm";
@@ -22,6 +22,9 @@ export type MailStatus = {
   auto_ack: boolean;
   ack_text: string;
   signature: string;
+  /** Database update 0059: the email sent when a ticket is resolved. */
+  auto_resolved?: boolean;
+  resolved_text?: string;
 };
 
 const when = (iso: string) =>
@@ -83,6 +86,8 @@ export function MailSettings({
   const [autoAck, setAutoAck] = useState(status?.auto_ack ?? true);
   const [ackText, setAckText] = useState(status?.ack_text ?? "");
   const [signature, setSignature] = useState(status?.signature ?? "");
+  const [autoResolved, setAutoResolved] = useState(status?.auto_resolved ?? true);
+  const [resolvedText, setResolvedText] = useState(status?.resolved_text ?? "");
   const r = result ? RESULT[result] : null;
 
   if (!status) {
@@ -99,6 +104,8 @@ export function MailSettings({
   }
   const running = !!status.last_sync_at && nowMs - new Date(status.last_sync_at).getTime() < 5 * 60_000;
   const changed = autoAck !== status.auto_ack || ackText !== status.ack_text || signature !== status.signature;
+  const hasClosing = typeof status.resolved_text === "string";
+  const closingChanged = hasClosing && (autoResolved !== status.auto_resolved || resolvedText !== status.resolved_text);
 
   return (
     <Card>
@@ -257,6 +264,43 @@ export function MailSettings({
               }}
             >
               {busy === "save" ? <Loader2 className="animate-spin" aria-hidden /> : <Save aria-hidden />} Save
+            </Button>
+          )}
+        </div>
+
+        <div className="grid gap-3 border-t pt-4">
+          <label className="flex min-h-11 items-center justify-between gap-3">
+            <span>
+              <span className="block font-medium">Email the customer when a ticket is resolved</span>
+              <span className="block text-sm text-muted-foreground">
+                {hasClosing ? "“Your ticket has been closed”, in the same email conversation. Whoever resolves a ticket can untick it for that ticket." : "Run database update 0059 first."}
+              </span>
+            </span>
+            <Switch checked={hasClosing && autoResolved} onCheckedChange={setAutoResolved} disabled={!isManager || !hasClosing} aria-label="Email when resolved" />
+          </label>
+          {hasClosing && (
+            <label className="grid gap-1 text-sm font-medium">
+              Closing email text
+              <Textarea value={resolvedText} onChange={(e) => setResolvedText(e.target.value)} rows={6} maxLength={4000} disabled={!isManager || !autoResolved} />
+              <span className="text-xs font-normal text-muted-foreground">
+                <code>{"{ticket}"}</code> becomes the ticket number, <code>{"{name}"}</code> the customer&apos;s name, <code>{"{subject}"}</code> the ticket&apos;s subject. The signature is added underneath.
+              </span>
+            </label>
+          )}
+          {isManager && hasClosing && (
+            <Button
+              className="justify-self-start"
+              disabled={!closingChanged || busy === "closing"}
+              onClick={async () => {
+                setBusy("closing");
+                const res = await saveClosingEmail({ on: autoResolved, text: resolvedText });
+                setBusy(null);
+                if (!res.ok) return void toast.error(res.error);
+                toast.success("Saved");
+                router.refresh();
+              }}
+            >
+              {busy === "closing" ? <Loader2 className="animate-spin" aria-hidden /> : <Save aria-hidden />} Save
             </Button>
           )}
         </div>

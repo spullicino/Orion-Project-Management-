@@ -57,4 +57,11 @@ describe("names and templates", () => {
   it("fills the automatic reply", () => {
     expect(fillTemplate("Logged as {ticket}. Thanks {name}", { ticket: "OGT-1024", name: "Anna" })).toBe("Logged as OGT-1024. Thanks Anna");
   });
+
+  it("fills in the closing email, with the ticket's subject", () => {
+    expect(fillTemplate('Dear {name}, your ticket {ticket} "{subject}" is closed.', { ticket: "OGT-1234", name: "Neriku", subject: "Gate stuck" })).toBe(
+      'Dear Neriku, your ticket OGT-1234 "Gate stuck" is closed.',
+    );
+    expect(fillTemplate("{ticket} {subject}", { ticket: "OGT-1" })).toBe("OGT-1 ");
+  });
 });

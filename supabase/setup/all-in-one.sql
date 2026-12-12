@@ -4,7 +4,7 @@
 --
 -- Use this ONLY for a brand-new, empty Supabase project. For an existing
 -- installation, run just the new files from supabase/migrations instead.
--- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql
+-- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql
 -- =====================================================================
 
 -- >>>>>>>>>>>>>>>>>>>> 20261119000001_foundation.sql
@@ -12052,3 +12052,66 @@ begin
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270109000059_ticket_resolved_email.sql
+-- Aftersales: an automatic email to the customer when their ticket is resolved
+-- ("Your ticket OGT-1234 has been closed"), sent from support@ in the same Gmail
+-- conversation. Managers switch it on/off and change the wording; the person
+-- resolving a ticket can choose not to email for that one ticket.
+
+alter table public.as_mail_settings
+  add column auto_resolved  boolean not null default true,
+  add column resolved_text  text not null default
+    E'Dear {name},\n\nYour ticket {ticket} "{subject}" has been resolved and closed.\n\nWe hope we have helped you to your satisfaction. If anything is still not right, just reply to this email and we will look at it again.',
+  add constraint as_mail_settings_resolved_text_len check (char_length(resolved_text) <= 4000);
+
+-- When the closing email was last sent for the ticket (the server sets it), so a
+-- ticket gets one email per time it is resolved — not again when it then closes.
+alter table public.as_tickets add column resolved_emailed_at timestamptz;
+
+-- What people with Aftersales may see about the mailbox (never the keys).
+create or replace function public.aftersales_mail_status()
+returns jsonb
+language sql stable security definer
+set search_path = ''
+as $$
+  select case when app.has_module('aftersales') then jsonb_build_object(
+    'mailbox', s.mailbox,
+    'connected', s.refresh_token is not null,
+    'connected_at', s.connected_at,
+    'connected_by', app.person_name(s.connected_by),
+    'last_sync_at', s.last_sync_at,
+    'last_error', s.last_error,
+    'last_error_at', s.last_error_at,
+    'auto_ack', s.auto_ack,
+    'ack_text', s.ack_text,
+    'signature', s.signature,
+    'auto_resolved', s.auto_resolved,
+    'resolved_text', s.resolved_text
+  ) end
+  from public.as_mail_settings s where s.id
+$$;
+revoke all on function public.aftersales_mail_status() from public, anon;
+grant execute on function public.aftersales_mail_status() to authenticated;
+
+-- Aftersales managers: the closing email on/off and its wording.
+create or replace function public.set_aftersales_resolved_email(p_on boolean, p_text text)
+returns void
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+begin
+  if not app.is_module_manager('aftersales') then
+    raise exception 'Only Aftersales managers can change the email settings' using errcode = '42501';
+  end if;
+  if position('{ticket}' in coalesce(p_text, '')) = 0 then
+    raise exception 'The closing email must include {ticket} (the ticket number)' using errcode = '22023';
+  end if;
+  update public.as_mail_settings
+     set auto_resolved = coalesce(p_on, true), resolved_text = left(trim(p_text), 4000), updated_at = now()
+   where id;
+end;
+$$;
+revoke all on function public.set_aftersales_resolved_email(boolean, text) from public, anon;
+grant execute on function public.set_aftersales_resolved_email(boolean, text) to authenticated;

@@ -179,3 +179,55 @@ export async function sendVisitReport(
     return { ok: false, error: (e as Error).message };
   }
 }
+
+export type ResolvedEmailResult = { ok: true; to: string } | { ok: false; error: string } | { ok: "skipped"; reason: string };
+
+/**
+ * "Your ticket OGT-1234 has been closed": emailed to the customer when the ticket is
+ * resolved, from support@ in the same conversation. Once per resolution (resolved_emailed_at),
+ * and only when switched on in Aftersales → Settings. Noted in the ticket's history.
+ */
+export async function sendResolvedEmail(admin: Admin, ticketId: string, actorId: string | null): Promise<ResolvedEmailResult> {
+  const { data: t } = await admin
+    .from("as_tickets")
+    .select("id, number, subject, status, contact_id, gmail_thread_id, resolved_at, resolved_emailed_at")
+    .eq("id", ticketId)
+    .maybeSingle();
+  if (!t || t.status !== "resolved") return { ok: "skipped", reason: "not resolved" };
+  if (t.resolved_emailed_at && t.resolved_at && t.resolved_emailed_at >= t.resolved_at) return { ok: "skipped", reason: "already emailed" };
+  const g = await gmailFor(admin).catch(() => null);
+  if (!g?.settings.mailbox) return { ok: "skipped", reason: "Gmail isn't connected" };
+  if (!g.settings.auto_resolved) return { ok: "skipped", reason: "switched off" };
+  const to = await recipient(admin, t);
+  if (!to) return { ok: "skipped", reason: "no customer email" };
+
+  // Claim it, so two clicks (or two people) can't send it twice.
+  const claim = admin.from("as_tickets").update({ resolved_emailed_at: new Date().toISOString() }).eq("id", t.id);
+  const { data: claimed } = await (t.resolved_emailed_at ? claim.eq("resolved_emailed_at", t.resolved_emailed_at) : claim.is("resolved_emailed_at", null)).select("id");
+  if (!claimed?.length) return { ok: "skipped", reason: "already emailed" };
+
+  const ref = ticketRef(t.number);
+  try {
+    const id = newMessageId(g.settings.mailbox);
+    const headers = await threadHeaders(admin, t.id);
+    const signature = g.settings.signature?.trim();
+    const text = fillTemplate(g.settings.resolved_text, { ticket: ref, name: to.name || "customer", subject: t.subject });
+    const raw = await compose({
+      from: g.settings.mailbox,
+      to,
+      subject: replySubject(ref, t.subject),
+      text: `${text}${signature ? `\n\n${signature}` : ""}`,
+      messageId: id,
+      ...headers,
+    });
+    const sent = await g.api.send(raw, t.gmail_thread_id);
+    await admin.from("as_messages").insert({ ticket_id: t.id, kind: "event", author_id: actorId, body: `Closing email sent to ${to.email}`, email_message_id: id, email_status: "sent", email_to: to.email });
+    if (!t.gmail_thread_id) await admin.from("as_tickets").update({ gmail_thread_id: sent.threadId }).eq("id", t.id);
+    return { ok: true, to: to.email };
+  } catch (e) {
+    const error = (e as Error).message;
+    await admin.from("as_tickets").update({ resolved_emailed_at: t.resolved_emailed_at }).eq("id", t.id);
+    await admin.from("as_messages").insert({ ticket_id: t.id, kind: "event", author_id: actorId, body: `Closing email not sent to ${to.email}: ${error}`.slice(0, 1000), email_status: "failed", email_to: to.email, email_error: error.slice(0, 500) });
+    return { ok: false, error };
+  }
+}

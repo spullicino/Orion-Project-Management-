@@ -1147,6 +1147,18 @@ export const HELP_TOPICS: HelpTopic[] = [
         tip: "Change the automatic reply and the signature in Aftersales → Settings (managers).",
       },
       {
+        title: "Tell the customer the ticket is closed",
+        steps: [
+          "When the job is done, set the ticket's **Status** to **Resolved**.",
+          "The app asks **Email … that the ticket is closed** — it's ticked, and you see the email as the customer will get it. Tap **Resolve and email**.",
+          "The customer gets “Your ticket OGT-1234 … has been resolved and closed” from support@, in the same email conversation. The ticket's history shows **Closing email sent to …**.",
+          "Untick it for tickets that don't need an email (e.g. ones you opened yourself) and tap **Resolve**.",
+          "Replying with **Then: Resolved**? Tick **Also email … that the ticket is closed** — it's sent straight after your reply.",
+          "If the customer replies, the ticket opens again. Resolve it again and they get a new closing email. When the ticket closes by itself after 7 days, no second email is sent.",
+        ],
+        tip: "Managers switch it off or change the wording in Aftersales → Settings → Email the customer when a ticket is resolved. It needs Gmail connected and a customer email on the ticket.",
+      },
+      {
         title: "The customer portal",
         steps: [
           "Customers open **orion-projects.vercel.app/portal**, enter their email address and get a sign-in link by email — no password. Only email addresses saved as **contacts** in Aftersales can sign in.",

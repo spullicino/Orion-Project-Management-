@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Result } from "@/app/(app)/projects/actions";
 import { getCurrentProfile } from "@/lib/auth/session";
-import { sendTicketReply } from "@/lib/mail/outbound";
+import { sendResolvedEmail, sendTicketReply } from "@/lib/mail/outbound";
 import { getModuleLevel, type ModuleLevel } from "@/lib/modules";
 import { queuePush } from "@/lib/notify/queue";
 import { rateLimit } from "@/lib/rate-limit";
@@ -49,6 +49,23 @@ const refresh = (number?: number) => {
 // Tickets
 // ---------------------------------------------------------------------------
 
+/** What happened to the "your ticket is closed" email after marking a ticket resolved. */
+export type ResolvedEmail = { emailed?: string; emailError?: string };
+const DONE = new Set(["resolved", "closed"]);
+
+/**
+ * Just marked resolved (it wasn't resolved or closed before): email the customer, unless
+ * the person chose not to. Skipped quietly when Gmail isn't connected, it's switched off,
+ * or there's no customer email.
+ */
+async function afterResolved(ticketId: string, before: string | undefined, tell: boolean | undefined, actorId: string): Promise<ResolvedEmail> {
+  if (tell === false || !before || DONE.has(before)) return {};
+  // Admin client: the mailbox keys are server-only. Checked: Aftersales member (callers), and
+  // the ticket was just updated through the person's own (RLS) client.
+  const res = await sendResolvedEmail(createAdminClient(), ticketId, actorId);
+  return res.ok === true ? { emailed: res.to } : res.ok === false ? { emailError: res.error } : {};
+}
+
 export async function createTicket(input: unknown): Promise<Result<{ number: number }>> {
   const me = await member();
   if (!me) return fail(NO_ACCESS);
@@ -75,18 +92,21 @@ export async function createTicket(input: unknown): Promise<Result<{ number: num
   return { ok: true, data: { number: data.number } };
 }
 
-export async function updateTicket(id: string, patch: unknown): Promise<Result> {
+export async function updateTicket(id: string, patch: unknown, opts: { tellCustomer?: boolean } = {}): Promise<Result<ResolvedEmail>> {
   const me = await member();
   if (!me) return fail(NO_ACCESS);
   const parsed = ticketPatchSchema.safeParse(patch);
   if (!parsed.success || !z.string().uuid().safeParse(id).success) return fail(parsed.success ? "Ticket not found" : first(parsed.error));
   const supabase = await createClient();
+  const resolving = parsed.data.status === "resolved";
+  const { data: before } = resolving ? await supabase.from("as_tickets").select("status").eq("id", id).maybeSingle() : { data: null };
   const { data, error } = await supabase.from("as_tickets").update(parsed.data).eq("id", id).select("number").maybeSingle();
   if (error) return fail(friendly(error.message));
   if (!data) return fail("Ticket not found");
+  const email = resolving ? await afterResolved(id, before?.status, opts.tellCustomer, me.id) : {};
   queuePush();
   refresh(data.number);
-  return { ok: true };
+  return { ok: true, data: email };
 }
 
 export async function deleteTicket(id: string): Promise<Result> {
@@ -105,13 +125,14 @@ export async function deleteTicket(id: string): Promise<Result> {
  * A reply to the customer, an internal note, or something the customer said (e.g. on the phone).
  * Replies are saved first; with `email`, files are uploaded and then sendTicketReplyEmail() sends it.
  */
-export async function addTicketMessage(input: unknown): Promise<Result<{ id: string }>> {
+export async function addTicketMessage(input: unknown): Promise<Result<{ id: string } & ResolvedEmail>> {
   const me = await member();
   if (!me) return fail(NO_ACCESS);
   const parsed = messageSchema.safeParse(input);
   if (!parsed.success) return fail(first(parsed.error));
-  const { ticket_id, kind, body, from_name, status } = parsed.data;
+  const { ticket_id, kind, body, from_name, status, tell_customer } = parsed.data;
   const supabase = await createClient();
+  const { data: before } = status === "resolved" ? await supabase.from("as_tickets").select("status").eq("id", ticket_id).maybeSingle() : { data: null };
   const { data, error } = await supabase
     .from("as_messages")
     .insert({ ticket_id, kind, body, author_id: me.id, from_name: kind === "customer" ? from_name : null })
@@ -121,9 +142,12 @@ export async function addTicketMessage(input: unknown): Promise<Result<{ id: str
   const { data: t } = status
     ? await supabase.from("as_tickets").update({ status }).eq("id", ticket_id).select("number").maybeSingle()
     : await supabase.from("as_tickets").select("number").eq("id", ticket_id).maybeSingle();
+  // A reply that's emailed next goes first; the closing email follows it (sendClosingEmail).
+  const wait = kind === "reply" && !!parsed.data.email_after;
+  const email = status === "resolved" && t && !wait ? await afterResolved(ticket_id, before?.status, tell_customer, me.id) : {};
   queuePush();
   refresh(t?.number);
-  return { ok: true, data: { id: data.id } };
+  return { ok: true, data: { id: data.id, ...email } };
 }
 
 /** After the reply's files are uploaded: email it from support@ (Gmail). */
@@ -139,6 +163,23 @@ export async function sendTicketReplyEmail(messageId: string): Promise<Result<{ 
   const res = await sendTicketReply(createAdminClient(), messageId);
   refresh();
   return res.ok ? { ok: true, data: { to: res.to } } : fail(res.error);
+}
+
+/**
+ * After a reply sent with "Then: Resolved" was emailed: the closing email, once.
+ * Only for a ticket resolved in the last few minutes that hasn't had it yet.
+ */
+export async function sendClosingEmail(ticketId: string): Promise<Result<ResolvedEmail>> {
+  const me = await member();
+  if (!me) return fail(NO_ACCESS);
+  if (!z.string().uuid().safeParse(ticketId).success) return fail("Ticket not found");
+  const supabase = await createClient();
+  const { data: t } = await supabase.from("as_tickets").select("status, resolved_at").eq("id", ticketId).maybeSingle();
+  if (!t) return fail("Ticket not found");
+  if (t.status !== "resolved" || !t.resolved_at || Date.now() - new Date(t.resolved_at).getTime() > 10 * 60_000) return { ok: true, data: {} };
+  const email = await afterResolved(ticketId, "in_progress", true, me.id);
+  refresh();
+  return { ok: true, data: email };
 }
 
 export async function deleteTicketMessage(id: string): Promise<Result> {

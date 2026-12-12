@@ -15,6 +15,11 @@ import type { AsLookups, TicketDetail, TicketRow } from "@/types/aftersales";
 const nowMs = () => Date.now();
 
 /** Development-only: Aftersales screens with sample data (?page=list|ticket|customer|modules). */
+const closingEmail = {
+  on: true,
+  text: 'Dear {name},\n\nYour ticket {ticket} "{subject}" has been resolved and closed.\n\nWe hope we have helped you to your satisfaction. If anything is still not right, just reply to this email and we will look at it again.',
+};
+
 export default async function AftersalesPreview({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   if (process.env.NODE_ENV !== "development") notFound();
   const page = (await searchParams).page ?? "list";
@@ -66,7 +71,7 @@ export default async function AftersalesPreview({ searchParams }: { searchParams
     files: [{ id: "f1", file_name: "panel-display.jpg", mime_type: "image/jpeg", size_bytes: 412_000, uploaded_by: null, uploader: "Anna Zammit", created_at: ago(5) }],
   };
 
-  if (page === "ticket") return <TicketView ticket={ticket} lookups={lookups} meId="me" isManager today="2026-11-27" mailbox="support@oriongroup.com.mt" nowMs={now} />;
+  if (page === "ticket") return <TicketView ticket={ticket} lookups={lookups} meId="me" isManager today="2026-11-27" mailbox="support@oriongroup.com.mt" closingEmail={closingEmail} nowMs={now} />;
   if (page === "customer")
     return <CustomerDetail customer={lookups.customers[0]} lookups={lookups} tickets={tickets.slice(0, 3)} clients={[]} projects={[]} isManager today="2026-11-27" nowMs={now} />;
   if (page === "mine")
@@ -104,7 +109,7 @@ export default async function AftersalesPreview({ searchParams }: { searchParams
     );
   }
   if (page === "settings") {
-    const base = { mailbox: "support@oriongroup.com.mt", connected: true, connected_at: ago(30), connected_by: "Sarah Pullicino", last_sync_at: ago(48), last_error: null, last_error_at: null, auto_ack: true, ack_text: "Thank you for contacting Orion Group. We have received your request and logged it as {ticket}.\n\nOur aftersales team will get back to you as soon as possible.", signature: "Orion Group — Aftersales\nsupport@oriongroup.com.mt" };
+    const base = { mailbox: "support@oriongroup.com.mt", connected: true, connected_at: ago(30), connected_by: "Sarah Pullicino", last_sync_at: ago(48), last_error: null, last_error_at: null, auto_ack: true, ack_text: "Thank you for contacting Orion Group. We have received your request and logged it as {ticket}.\n\nOur aftersales team will get back to you as soon as possible.", signature: "Orion Group — Aftersales\nsupport@oriongroup.com.mt", auto_resolved: true, resolved_text: closingEmail.text };
     return (
       <div className="grid gap-5">
         <MailSettings status={base} configured isManager isAdmin siteUrl="https://orion-projects.vercel.app" redirectUri="https://orion-projects.vercel.app/api/aftersales/gmail/callback" result="connected" nowMs={now} />

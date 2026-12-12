@@ -3695,3 +3695,40 @@ describe("Leave: managers add, approve at once and change leave (0058)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Aftersales: closing email when a ticket is resolved (0059)", () => {
+  type Row = Record<string, unknown>;
+  const grant = (u: string, level: "agent" | "manager") =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', 'aftersales', '${level}', '${USERS.admin}');`;
+  const status = async (db: { query: <R>(sql: string) => Promise<R[]> }) =>
+    (await db.query<Row>("select public.aftersales_mail_status() as s"))[0].s as Record<string, unknown>;
+
+  it("is on by default, with the ticket number in the text, and only managers change it", async () => {
+    await withSetup(grant(USERS.tech1, "agent"), USERS.tech1, async (db) => {
+      const s = await status(db);
+      expect(s.auto_resolved).toBe(true);
+      expect(String(s.resolved_text)).toMatch(/\{ticket\}.*has been resolved and closed/);
+      expect(await db.fails("select public.set_aftersales_resolved_email(false, 'Closed {ticket}')")).toMatch(/Only Aftersales managers/);
+    });
+    await withSetup(grant(USERS.manager, "manager"), USERS.manager, async (db) => {
+      expect(await db.fails("select public.set_aftersales_resolved_email(true, 'All done, thanks')")).toMatch(/must include \{ticket\}/);
+      await db.query("select public.set_aftersales_resolved_email(false, '  Your ticket {ticket} is closed.  ')");
+      expect(await status(db)).toMatchObject({ auto_resolved: false, resolved_text: "Your ticket {ticket} is closed." });
+    });
+  });
+
+  it("tickets carry when the closing email went out", async () => {
+    const T = "60000000-0000-4000-8000-0000000000f9";
+    await withSetup(
+      `${grant(USERS.manager, "manager")} insert into public.as_tickets (id, subject, source, created_by) values ('${T}', 'Gate stuck', 'staff', '${USERS.manager}');`,
+      USERS.manager,
+      async (db) => {
+        await db.query(`update public.as_tickets set status = 'resolved' where id = '${T}'`);
+        const [t] = await db.query<Row>(`select resolved_at, resolved_emailed_at from public.as_tickets where id = '${T}'`);
+        expect(t.resolved_at).not.toBeNull();
+        expect(t.resolved_emailed_at).toBeNull();
+      },
+    );
+  });
+});

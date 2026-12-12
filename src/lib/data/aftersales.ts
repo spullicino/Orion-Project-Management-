@@ -91,11 +91,15 @@ export async function loadTickets(supabase: Db, me: string, f: TicketFilters, lo
 }
 
 /** The connected support@ mailbox (null when not connected, or before database update 0035). */
-export async function loadMailbox(supabase: Db): Promise<string | null> {
+/** The connected mailbox and the automatic closing email (database update 0059; null before it). */
+export async function loadMailOptions(supabase: Db): Promise<{ mailbox: string | null; closingEmail: { on: boolean; text: string } | null }> {
   const { data, error } = await supabase.rpc("aftersales_mail_status");
-  if (error || !data) return null;
-  const s = data as { connected?: boolean; mailbox?: string | null };
-  return s.connected ? (s.mailbox ?? null) : null;
+  if (error || !data) return { mailbox: null, closingEmail: null };
+  const s = data as { connected?: boolean; mailbox?: string | null; auto_resolved?: boolean; resolved_text?: string };
+  return {
+    mailbox: s.connected ? (s.mailbox ?? null) : null,
+    closingEmail: typeof s.resolved_text === "string" ? { on: !!s.auto_resolved, text: s.resolved_text } : null,
+  };
 }
 
 /** One ticket with its conversation and files. */

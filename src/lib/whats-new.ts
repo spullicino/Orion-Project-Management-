@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-12-ticket-closed-email",
+    date: "2026-12-12",
+    title: "Customers are told when their ticket is closed",
+    body: "Aftersales: when you set a ticket to Resolved, the customer gets an email from support@ — “Your ticket OGT-1234 has been resolved and closed” — in the same email conversation. You see it before it goes and can untick it for that ticket. If they reply, the ticket opens again. Managers change the wording or switch it off in Aftersales → Settings.",
+    help: "/help#aftersales",
+  },
+  {
     id: "2026-12-12-leave-admin",
     date: "2026-12-12",
     title: "Add and change leave for your team",

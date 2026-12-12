@@ -89,6 +89,10 @@ export const messageSchema = z.object({
   from_name: opt(160),
   /** Optional: change the status at the same time (e.g. reply and set Waiting for customer). */
   status: statusEnum.optional(),
+  /** With status "resolved": email the customer that the ticket is closed (default yes). */
+  tell_customer: z.boolean().optional(),
+  /** The reply is emailed next (sendTicketReplyEmail): the closing email waits for it (sendClosingEmail). */
+  email_after: z.boolean().optional(),
 });
 export type MessageInput = z.input<typeof messageSchema>;
 

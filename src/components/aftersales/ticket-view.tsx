@@ -7,6 +7,8 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   addTicketMessage,
+  type ResolvedEmail,
+  sendClosingEmail,
   createTicketFileUpload,
   deleteTicket,
   deleteTicketFile,
@@ -71,6 +73,10 @@ export async function uploadTicketFile(
   return true;
 }
 
+/** The closing email as the customer will read it (same fields as fillTemplate on the server). */
+const fillClosing = (text: string, ticket: string, name: string | null, subject: string) =>
+  text.replaceAll("{ticket}", ticket).replaceAll("{name}", name || "customer").replaceAll("{subject}", subject).replaceAll("{portal}", "");
+
 type Mode = "reply" | "note" | "customer";
 const MODES: { value: Mode; label: string; icon: typeof Send; hint: string }[] = [
   { value: "reply", label: "Reply to customer", icon: MessageSquareReply, hint: "Saved on the ticket. Gmail isn't connected yet (Aftersales → Settings) — until then, send it from Gmail too." },
@@ -83,7 +89,7 @@ function Message({ m, canDelete, onDelete, onRetry }: { m: TicketMessage; canDel
   if (m.kind === "event") {
     return (
       <li className="flex justify-center px-2">
-        <span className="text-center text-xs text-muted-foreground">
+        <span className={cn("text-center text-xs text-muted-foreground", m.email_status === "failed" && "text-destructive")}>
           {m.body} · {m.author ?? "System"} · {when(m.created_at)}
         </span>
       </li>
@@ -152,9 +158,12 @@ export function TicketView({
   isManager,
   today,
   mailbox,
+  closingEmail = null,
   nowMs,
   visits,
 }: {
+  /** The automatic "your ticket is closed" email (database update 0059): on/off and its text. */
+  closingEmail?: { on: boolean; text: string } | null;
   /** Job visits section (database update 0048). */
   visits?: React.ReactNode;
   ticket: TicketDetail;
@@ -187,19 +196,40 @@ export function TicketView({
   // Who a reply goes to: the contact, else whoever last wrote.
   const replyTo = contact?.email ?? [...ticket.messages].reverse().find((m) => m.kind === "customer" && m.from_email)?.from_email ?? null;
   const willEmail = mode === "reply" && !!mailbox && !!replyTo && emailIt;
+  const replyName = contact?.name || [...ticket.messages].reverse().find((m) => m.kind === "customer" && m.from_email === replyTo)?.from_name || null;
+  // Marking it resolved emails the customer "your ticket is closed" (they can choose not to).
+  const canTellClosed = !!mailbox && !!replyTo && !!closingEmail?.on && ticket.status !== "resolved" && ticket.status !== "closed";
+  const [tellClosed, setTellClosed] = useState(true);
+  const [resolving, setResolving] = useState(false);
+  const closingPreview = closingEmail ? fillClosing(closingEmail.text, ticketRef(ticket.number), replyName, ticket.subject) : "";
 
-  async function save(field: string, patch: TicketPatch, ok?: string) {
+  function reportClosing(r: ResolvedEmail | undefined) {
+    if (r?.emailed) toast.success(`Closing email sent to ${r.emailed}`);
+    else if (r?.emailError) toast.error(`Resolved, but the closing email wasn't sent: ${r.emailError}`);
+  }
+
+  async function save(field: string, patch: TicketPatch, ok?: string, tellCustomer?: boolean) {
     setSaving(field);
-    const res = await updateTicket(ticket.id, patch);
+    const res = await updateTicket(ticket.id, patch, { tellCustomer });
     setSaving(null);
     if (!res.ok) return void toast.error(res.error);
     if (ok) toast.success(ok);
+    reportClosing(res.data);
     router.refresh();
   }
 
   async function send() {
     setSending(true);
-    const res = await addTicketMessage({ ticket_id: ticket.id, kind: mode, body, from_name: fromName, status: thenStatus || undefined });
+    const closing = thenStatus === "resolved" && canTellClosed;
+    const res = await addTicketMessage({
+      ticket_id: ticket.id,
+      kind: mode,
+      body,
+      from_name: fromName,
+      status: thenStatus || undefined,
+      tell_customer: closing ? tellClosed : false,
+      email_after: willEmail,
+    });
     if (!res.ok) {
       setSending(false);
       return void toast.error(res.error);
@@ -211,11 +241,17 @@ export function TicketView({
       const sent = await sendTicketReplyEmail(res.data!.id);
       if (sent.ok) emailed = sent.data!.to;
       else toast.error(`Saved, but the email wasn't sent: ${sent.error}`);
-    }
+      // The closing email follows the reply, in the same conversation.
+      if (sent.ok && closing && tellClosed) {
+        const c = await sendClosingEmail(ticket.id);
+        if (c.ok) reportClosing(c.data);
+      }
+    } else reportClosing(res.data);
     setSending(false);
     setBody("");
     setFromName("");
     setThenStatus("");
+    setTellClosed(true);
     setFiles([]);
     toast.success(mode === "note" ? "Note added" : emailed ? `Reply emailed to ${emailed}` : mode === "reply" ? "Reply saved" : "Saved");
     if (!allFiles) toast.error("Some files didn't upload — add them again.");
@@ -264,7 +300,13 @@ export function TicketView({
             <div className="grid grid-cols-2 gap-3">
               <label className={fieldLabel}>
                 Status
-                <NativeSelect value={ticket.status} disabled={saving === "status"} onChange={(e) => save("status", { status: e.target.value as TicketStatus })}>
+                <NativeSelect value={ticket.status} disabled={saving === "status"} onChange={(e) => {
+                    const status = e.target.value as TicketStatus;
+                    if (status === "resolved" && canTellClosed) {
+                      setTellClosed(true);
+                      setResolving(true);
+                    } else void save("status", { status });
+                  }}>
                   {TICKET_STATUSES.map((s) => (
                     <option key={s} value={s}>
                       {TICKET_STATUS[s].label}
@@ -547,6 +589,15 @@ export function TicketView({
                   <option value="in_progress">Then: In progress</option>
                   <option value="resolved">Then: Resolved</option>
                 </NativeSelect>
+                {thenStatus === "resolved" && canTellClosed && (
+                  <label className="flex min-h-11 w-full items-center gap-3 text-sm">
+                    <input type="checkbox" className="size-5 shrink-0 accent-[var(--primary)]" checked={tellClosed} onChange={(e) => setTellClosed(e.target.checked)} />
+                    <span className="min-w-0">
+                      Also email <strong className="break-all">{replyTo}</strong> that the ticket is closed
+                      <span className="block text-xs text-muted-foreground">Sent after your reply. Untick for tickets that don&apos;t need it.</span>
+                    </span>
+                  </label>
+                )}
                 <Button className="ml-auto" onClick={send} disabled={sending || !body.trim()}>
                   {sending ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
                   {mode === "note" ? "Add note" : willEmail ? "Send" : "Save"}
@@ -578,6 +629,39 @@ export function TicketView({
           )}
         </div>
       </div>
+
+      {resolving && (
+        <Dialog open onOpenChange={(o) => !o && saving !== "status" && setResolving(false)}>
+          <DialogContent title="Mark as resolved" description={`${ticketRef(ticket.number)} · ${ticket.subject}`}>
+            <form
+              className="grid gap-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await save("status", { status: "resolved" }, tellClosed ? undefined : "Resolved", tellClosed);
+                setResolving(false);
+              }}
+            >
+              <label className="flex min-h-11 items-center gap-3 text-sm">
+                <input type="checkbox" className="size-5 shrink-0 accent-[var(--primary)]" checked={tellClosed} onChange={(e) => setTellClosed(e.target.checked)} />
+                <span className="min-w-0">
+                  Email <strong className="break-all">{replyTo}</strong> that the ticket is closed
+                  <span className="block text-xs text-muted-foreground">From {mailbox}, in the same email conversation. If they reply, the ticket opens again.</span>
+                </span>
+              </label>
+              {tellClosed && <p className="whitespace-pre-wrap rounded-xl border bg-muted/50 p-3 text-sm">{closingPreview}</p>}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" disabled={saving === "status"} onClick={() => setResolving(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={saving === "status"}>
+                  {saving === "status" ? <Loader2 className="animate-spin" aria-hidden /> : tellClosed ? <Send aria-hidden /> : null}
+                  {tellClosed ? "Resolve and email" : "Resolve"}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {editSubject && <SubjectDialog subject={ticket.subject} onClose={() => setEditSubject(false)} onSave={(s) => save("subject", { subject: s }, "Saved")} />}
     </div>

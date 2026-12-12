@@ -4,7 +4,7 @@ import { TicketView } from "@/components/aftersales/ticket-view";
 import { VisitsSection } from "@/components/aftersales/visits-section";
 import { ticketRef } from "@/lib/aftersales";
 import { hasRole } from "@/lib/auth/roles";
-import { loadLookups, loadMailbox, loadTicket } from "@/lib/data/aftersales";
+import { loadLookups, loadMailOptions, loadTicket } from "@/lib/data/aftersales";
 import { loadVisits } from "@/lib/data/visits";
 import { requireModule } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
@@ -22,7 +22,7 @@ export default async function TicketPage({ params }: { params: Promise<{ number:
   const { number } = await params;
   if (!/^\d{1,9}$/.test(number)) notFound();
   const supabase = await createClient();
-  const [ticket, lookups, mailbox] = await Promise.all([loadTicket(supabase, Number(number)), loadLookups(supabase), loadMailbox(supabase)]);
+  const [ticket, lookups, mail] = await Promise.all([loadTicket(supabase, Number(number)), loadLookups(supabase), loadMailOptions(supabase)]);
   if (!ticket) notFound();
   const now = nowMs();
   const visits = await loadVisits(supabase, ticket.id, now);
@@ -33,7 +33,8 @@ export default async function TicketPage({ params }: { params: Promise<{ number:
       meId={profile.id}
       isManager={level === "manager"}
       today={maltaToday()}
-      mailbox={mailbox}
+      mailbox={mail.mailbox}
+      closingEmail={mail.closingEmail}
       nowMs={now}
       visits={<VisitsSection ticketId={ticket.id} ticketNumber={ticket.number} visits={visits} canWork={hasRole(profile.role, "technician")} />}
     />

@@ -34,6 +34,19 @@ export async function saveMailOptions(input: unknown): Promise<Result> {
   return { ok: true };
 }
 
+/** Managers: the automatic "your ticket is closed" email when a ticket is resolved. */
+export async function saveClosingEmail(input: unknown): Promise<Result> {
+  if (!(await member("manager"))) return fail("Only Aftersales managers can change the email settings.");
+  const parsed = z.object({ on: z.boolean(), text: z.string().trim().min(1, "Write the email").max(4000) }).safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the text");
+  if (!parsed.data.text.includes("{ticket}")) return fail("The closing email must include {ticket} (the ticket number).");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_aftersales_resolved_email", { p_on: parsed.data.on, p_text: parsed.data.text });
+  if (error) return fail(/does not exist|schema cache/.test(error.message) ? "Run database update 0059 first." : error.message);
+  revalidatePath("/aftersales/settings");
+  return { ok: true };
+}
+
 /** Managers: stop reading and sending from support@ (Google's permission is removed too). */
 export async function disconnectGmail(): Promise<Result> {
   if (!(await member("manager"))) return fail("Only Aftersales managers can do that.");
