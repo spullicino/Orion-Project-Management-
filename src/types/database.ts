@@ -216,6 +216,18 @@ export type Database = {
         { title: string; description?: string | null; client_id?: string | null; due_date?: string | null; priority?: Priority; created_by?: string; checklist?: Json }
       >;
       general_task_assignees: Table<{ task_id: string; user_id: string; added_at: string }, { task_id: string; user_id: string }>;
+      comment_followups: Table<{
+        id: string;
+        task_comment_id: string | null;
+        general_comment_id: string | null;
+        author_id: string;
+        remind_at: string | null;
+        auto_sent_at: string | null;
+        nudged_at: string | null;
+        nudge_count: number;
+        done_at: string | null;
+        created_at: string;
+      }>;
       general_task_comments: Table<{ id: string; task_id: string; author_id: string | null; body: string; created_at: string; mentions?: string[]; edited_at?: string | null }, { task_id: string; body: string; author_id?: string; mentions?: string[] }>;
       general_task_comment_files: Table<
         { id: string; comment_id: string; task_id: string; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string | null; created_at: string },
@@ -775,6 +787,11 @@ export type Database = {
       as_maint_list: { Args: Record<string, never>; Returns: Json };
       as_maint_report: { Args: { p_from: string; p_to: string }; Returns: Json };
       queue_maint_reminders: { Args: Record<string, never>; Returns: number };
+      comment_nudge: { Args: { p_comment: string }; Returns: number };
+      comment_set_reminder: { Args: { p_comment: string; p_days: number }; Returns: string | null };
+      comment_stop_waiting: { Args: { p_comment: string }; Returns: undefined };
+      my_waiting_comments: { Args: Record<string, never>; Returns: Json };
+      queue_comment_reminders: { Args: Record<string, never>; Returns: number };
       as_visit_time: { Args: { p_user: string; p_day: string }; Returns: { ticket_id: string; ref: string; subject: string; visit_number: number; start_at: string; end_at: string; work_min: number; pause_min: number }[] };
       open_direct_chat: { Args: { p_user: string }; Returns: string };
       move_daily_update_to_project: { Args: { p_update: string; p_project: string }; Returns: undefined };

@@ -19,6 +19,9 @@ import {
   updateTask,
 } from "@/app/(app)/projects/actions";
 import { CommentEditForm, CommentFileList, COMMENT_FILE_TYPES, FILES_ONLY, PendingFiles } from "@/components/comments/comment-files";
+import { CommentNudge, RemindPicker, saveReminderAfterPost } from "@/components/comments/comment-nudge";
+import { loadCommentFollowups } from "@/app/(app)/my-tasks/nudge-actions";
+import { nudgeableComment, type CommentFollowup } from "@/lib/nudges";
 import { UserAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
@@ -133,6 +136,9 @@ function DrawerBody({ task }: { task: BoardTask }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [sendingComment, setSendingComment] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
+  const [remindDays, setRemindDays] = useState(0);
+  const [followups, setFollowups] = useState<Record<string, CommentFollowup>>({});
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const commentFileInput = useRef<HTMLInputElement>(null);
   const [copyOpen, setCopyOpen] = useState(false);
   const [duplicateOpen, setDuplicateOpen] = useState(false);
@@ -149,6 +155,11 @@ function DrawerBody({ task }: { task: BoardTask }) {
     if (res.ok) {
       setDetail(res.data ?? null);
       setError(null);
+      setNowMs(Date.now());
+      // Nudges and reminders on the comments (database update 0060; none before it).
+      const ids = (res.data?.comments ?? []).map((c) => c.id);
+      const f = ids.length ? await loadCommentFollowups(ids) : null;
+      setFollowups(f?.ok ? (f.data ?? {}) : {});
     } else setError(res.error);
   }, [task.id, loadTaskDetail]);
 
@@ -170,6 +181,9 @@ function DrawerBody({ task }: { task: BoardTask }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetching data from the server
     void load();
   }, [load, task.updated_at, task.comment_count, task.checklist_total, task.checklist_done, task.attachment_count]);
+
+  // The Nudge button goes on my latest comment while nobody has answered it.
+  const nudgeable = detail ? nudgeableComment(detail.comments, perms.meId) : null;
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, after?: () => void) =>
     start(async () => {
@@ -229,10 +243,12 @@ function DrawerBody({ task }: { task: BoardTask }) {
         toast.error((e as Error).message);
       }
     }
+    await saveReminderAfterPost(res.data!.id, remindDays);
     setSendingComment(false);
     setComment("");
     setTagged([]);
     setCommentFiles([]);
+    setRemindDays(0);
     if (!allSent) toast.error("Some files didn't attach — open the comment and try again with a better signal.");
     await load();
   }
@@ -555,6 +571,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
               <ul className="grid gap-3">
                 {detail.comments.map((c) => {
                   const files = detail.attachments.filter((a) => a.comment_id === c.id);
+                  const canNudge = nudgeable?.id === c.id && editing !== c.id;
                   return (
                   <li key={c.id} className="flex gap-3">
                     <UserAvatar person={c.author} src={board.members.find((m) => m.user_id === c.author_id)?.avatar_src} size={32} />
@@ -613,6 +630,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
                         </>
                       )}
                       {editing === c.id && progress && <p className="mt-1 text-xs text-muted-foreground">Uploading… {progress}</p>}
+                      <CommentNudge commentId={c.id} followup={followups[c.id]} canNudge={canNudge} nowMs={nowMs} onChanged={() => void load()} />
                     </div>
                   </li>
                   );
@@ -663,6 +681,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
                       {progress}
                     </Button>
                   </div>
+                  {(comment.trim() || remindDays > 0) && <RemindPicker value={remindDays} onChange={setRemindDays} disabled={sendingComment} />}
                 </form>
               ) : (
                 detail.comments.length === 0 && <p className="text-sm text-muted-foreground">No comments.</p>

@@ -20,6 +20,9 @@ import {
   updateGeneralTask,
 } from "@/app/(app)/my-tasks/general-actions";
 import { CommentEditForm, CommentFileList, COMMENT_FILE_TYPES, FILES_ONLY, PendingFiles } from "@/components/comments/comment-files";
+import { CommentNudge, RemindPicker, saveReminderAfterPost } from "@/components/comments/comment-nudge";
+import { loadCommentFollowups } from "@/app/(app)/my-tasks/nudge-actions";
+import { nudgeableComment, type CommentFollowup } from "@/lib/nudges";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
@@ -112,6 +115,10 @@ export function GeneralTaskSheet({
   const [checklist, setChecklist] = useState<ChecklistItem[]>(task?.checklist ?? []);
   const [newItem, setNewItem] = useState("");
   const [comments, setComments] = useState<GeneralTaskComment[] | null>(null);
+  const [followups, setFollowups] = useState<Record<string, CommentFollowup>>({});
+  const [followupsTick, setFollowupsTick] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [remindDays, setRemindDays] = useState(0);
   const [comment, setComment] = useState("");
   const [tagPeople, setTagPeople] = useState<MentionPerson[]>([]);
   const [tagged, setTagged] = useState<MentionPerson[]>([]);
@@ -147,6 +154,22 @@ export function GeneralTaskSheet({
       alive = false;
     };
   }, [task, open]);
+
+  // Nudges and reminders on the comments (database update 0060; none before it).
+  useEffect(() => {
+    const ids = (comments ?? []).map((c) => c.id);
+    if (!ids.length) return;
+    let alive = true;
+    void loadCommentFollowups(ids).then((r) => {
+      if (!alive) return;
+      setFollowups(r.ok ? (r.data ?? {}) : {});
+      setNowMs(Date.now());
+    });
+    return () => {
+      alive = false;
+    };
+  }, [comments, followupsTick]);
+  const nudgeable = comments ? nudgeableComment(comments, me.id) : null;
 
   const reloadComments = async () => {
     if (!task) return;
@@ -190,10 +213,12 @@ export function GeneralTaskSheet({
       return void toast.error(res.error);
     }
     const allSent = await attachFiles(res.data!.id, commentFiles);
+    await saveReminderAfterPost(res.data!.id, remindDays);
     setSending(false);
     setComment("");
     setTagged([]);
     setCommentFiles([]);
+    setRemindDays(0);
     if (!allSent) toast.error("Some files didn't attach — edit the comment (pencil) and add them again with a better signal.");
     await reloadComments();
     onChanged();
@@ -536,6 +561,13 @@ export function GeneralTaskSheet({
                             <CommentFileList files={c.files} href={(id) => `/api/general-files/${id}`} />
                           </>
                         )}
+                        <CommentNudge
+                          commentId={c.id}
+                          followup={followups[c.id]}
+                          canNudge={nudgeable?.id === c.id && editing !== c.id}
+                          nowMs={nowMs}
+                          onChanged={() => setFollowupsTick((t) => t + 1)}
+                        />
                       </li>
                     ))}
                   </ul>
@@ -584,6 +616,7 @@ export function GeneralTaskSheet({
                       {!editing && progress}
                     </Button>
                   </div>
+                  {(comment.trim() || remindDays > 0) && <RemindPicker value={remindDays} onChange={setRemindDays} disabled={sending} />}
                 </form>
               </section>
 

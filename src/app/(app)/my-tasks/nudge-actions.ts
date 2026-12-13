@@ -1,0 +1,80 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireActiveProfile } from "@/lib/auth/session";
+import { queuePush } from "@/lib/notify/queue";
+import { createClient } from "@/lib/supabase/server";
+import type { CommentFollowup, WaitingComment } from "@/lib/nudges";
+
+type Result<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
+const fail = (m: string): { ok: false; error: string } => ({
+  ok: false,
+  error: /does not exist|schema cache/.test(m) ? "Run database update 0060 first." : m,
+});
+const id = z.string().uuid();
+
+/** Nudge the people tagged in my comment (or the task's people): "… is waiting for your reply". */
+export async function nudgeComment(commentId: string): Promise<Result<{ told: number }>> {
+  await requireActiveProfile();
+  if (!id.safeParse(commentId).success) return fail("Comment not found");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("comment_nudge", { p_comment: commentId });
+  if (error) return fail(error.message);
+  queuePush();
+  revalidatePath("/home");
+  return { ok: true, data: { told: Number(data ?? 0) } };
+}
+
+/** "Remind them if there's no reply in N days" on my comment (0 = no reminder). */
+export async function setCommentReminder(commentId: string, days: number): Promise<Result<{ remindAt: string | null }>> {
+  await requireActiveProfile();
+  const parsed = z.object({ commentId: id, days: z.number().int().min(0).max(30) }).safeParse({ commentId, days });
+  if (!parsed.success) return fail("Choose between 1 and 30 days");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("comment_set_reminder", { p_comment: commentId, p_days: days });
+  if (error) return fail(error.message);
+  revalidatePath("/home");
+  return { ok: true, data: { remindAt: (data as string | null) ?? null } };
+}
+
+/** Off the "Waiting for a reply" list, and no automatic reminder. */
+export async function stopWaiting(commentId: string): Promise<Result> {
+  await requireActiveProfile();
+  if (!id.safeParse(commentId).success) return fail("Comment not found");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("comment_stop_waiting", { p_comment: commentId });
+  if (error) return fail(error.message);
+  revalidatePath("/home");
+  return { ok: true };
+}
+
+/** Nudges and reminders on these comments (whoever can see the comment). */
+export async function loadCommentFollowups(commentIds: string[]): Promise<Result<Record<string, CommentFollowup>>> {
+  await requireActiveProfile();
+  const ids = z.array(id).max(500).safeParse(commentIds);
+  if (!ids.success) return fail("Comments not found");
+  if (!ids.data.length) return { ok: true, data: {} };
+  const supabase = await createClient();
+  const list = ids.data.join(",");
+  const { data, error } = await supabase
+    .from("comment_followups")
+    .select("task_comment_id, general_comment_id, nudged_at, nudge_count, remind_at, auto_sent_at, done_at")
+    .or(`task_comment_id.in.(${list}),general_comment_id.in.(${list})`);
+  if (error) return /does not exist|schema cache/.test(error.message) ? { ok: true, data: {} } : fail(error.message);
+  const out: Record<string, CommentFollowup> = {};
+  for (const r of data ?? []) {
+    const key = r.task_comment_id ?? r.general_comment_id;
+    if (key) out[key] = { nudged_at: r.nudged_at, nudge_count: r.nudge_count, remind_at: r.remind_at, auto_sent_at: r.auto_sent_at, done_at: r.done_at };
+  }
+  return { ok: true, data: out };
+}
+
+/** Home → "Waiting for a reply". */
+export async function loadWaitingComments(): Promise<Result<WaitingComment[]>> {
+  await requireActiveProfile();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_waiting_comments");
+  if (error) return fail(error.message);
+  return { ok: true, data: (data ?? []) as WaitingComment[] };
+}

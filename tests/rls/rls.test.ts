@@ -3732,3 +3732,109 @@ describe("Aftersales: closing email when a ticket is resolved (0059)", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Comment nudges, waiting for a reply and automatic reminders (0060)", () => {
+  type Row = Record<string, unknown>;
+  const C = "c6000000-0000-4000-8000-000000000001";
+  const R = "c6000000-0000-4000-8000-000000000002";
+  const G = "9a000000-0000-4000-8000-000000000060";
+  const GC = "c6000000-0000-4000-8000-000000000003";
+  // Partition walls (Valletta) is given to tech1. The manager asks a question.
+  const comment = (mentions = "{}", ago = "1 hour") =>
+    `insert into public.comments (id, task_id, author_id, body, mentions, created_at) values ('${C}', '${TASKS.vallettaPartitions}', '${USERS.manager}', 'Which board size?', '${mentions}', now() - interval '${ago}');`;
+  const reply = `insert into public.comments (id, task_id, author_id, body) values ('${R}', '${TASKS.vallettaPartitions}', '${USERS.tech1}', '600 mm');`;
+  const nudges = async (db: { query: <T>(s: string) => Promise<T[]> }) =>
+    (await db.query<Row>("select title from public.notifications where type = 'comment.nudge' order by created_at, title")).map((r) => String(r.title));
+
+  it("nudge: once a day, to the people tagged or else the people the task is given to, only until someone replies", async () => {
+    await withSetup(comment(), USERS.manager, async (db) => {
+      expect((await db.query<Row>(`select public.comment_nudge('${C}') as n`))[0].n).toBe(1);
+      expect(await db.fails(`select public.comment_nudge('${C}')`)).toMatch(/already nudged about this today/);
+      const [f] = await db.query<Row>(`select nudge_count, nudged_at from public.comment_followups where task_comment_id = '${C}'`);
+      expect(f.nudge_count).toBe(1);
+    });
+    await withSetup(`${comment()} select public.comment_nudge('${C}') from (select set_config('request.jwt.claims', '{"sub":"${USERS.manager}","role":"authenticated"}', true)) s;`, USERS.tech1, async (db) => {
+      expect(await nudges(db)).toEqual([expect.stringMatching(/ is waiting for your reply on “Partition walls”$/)]);
+      expect(await count(db, `select 1 from public.comment_followups where task_comment_id = '${C}'`)).toBe(1); // who can see the comment sees it was nudged
+      expect(await db.fails(`select public.comment_nudge('${C}')`)).toMatch(/only nudge about your own comments/);
+      expect(await db.fails(`update public.comment_followups set nudge_count = 0`)).toMatch(/permission denied/);
+    });
+    await withSetup(comment(`{${USERS.basic}}`), USERS.manager, async (db) => {
+      await db.query(`select public.comment_nudge('${C}')`);
+    });
+    await withSetup(`${comment(`{${USERS.basic}}`)} ${reply}`, USERS.manager, async (db) => {
+      expect(await db.fails(`select public.comment_nudge('${C}')`)).toMatch(/already replied/);
+    });
+    await withSetup(comment(), USERS.tech2, async (db) => {
+      expect(await db.fails(`select public.comment_nudge('${C}')`)).toMatch(/Comment not found/);
+    });
+  });
+
+  it("tagged people get the nudge instead of the assignee", async () => {
+    const setup = `${comment(`{${USERS.basic}}`)}
+      select set_config('request.jwt.claims', '{"sub":"${USERS.manager}","role":"authenticated"}', true);
+      select public.comment_nudge('${C}');`;
+    await withSetup(setup, USERS.basic, async (db) => {
+      expect(await nudges(db)).toHaveLength(1);
+    });
+    await withSetup(setup, USERS.tech1, async (db) => {
+      expect(await nudges(db)).toEqual([]);
+    });
+  });
+
+  it("waiting for a reply: comments that tag someone or have a reminder, until answered or stopped", async () => {
+    await withSetup(comment(), USERS.manager, async (db) => {
+      expect(await count(db, "select * from public.my_waiting_comments()")).toBe(0); // tags nobody, no reminder
+      const [due] = await db.query<Row>(`select public.comment_set_reminder('${C}', 2) as d`);
+      expect(due.d).not.toBeNull();
+      const [w] = await db.query<Row>("select * from public.my_waiting_comments()");
+      expect(w).toMatchObject({ comment_id: C, kind: "task", task_title: "Partition walls", link: expect.stringContaining(`task=${TASKS.vallettaPartitions}`) });
+      expect(String(w.people)).toMatch(/\S/);
+      await db.query(`select public.comment_stop_waiting('${C}')`);
+      expect(await count(db, "select * from public.my_waiting_comments()")).toBe(0);
+      expect(await db.fails(`select public.comment_set_reminder('${C}', 45)`)).toMatch(/between 1 and 30/);
+    });
+    await withSetup(comment(`{${USERS.basic}}`), USERS.manager, async (db) => {
+      expect(await count(db, "select * from public.my_waiting_comments()")).toBe(1);
+    });
+    await withSetup(`${comment(`{${USERS.basic}}`)} ${reply}`, USERS.manager, async (db) => {
+      expect(await count(db, "select * from public.my_waiting_comments()")).toBe(0);
+    });
+    await withSetup(comment(`{${USERS.basic}}`), USERS.basic, async (db) => {
+      expect(await count(db, "select * from public.my_waiting_comments()")).toBe(0); // only your own
+    });
+  });
+
+  it("automatic reminder: sent once when due, not when someone replied; server only", async () => {
+    const remind = `select set_config('request.jwt.claims', '{"sub":"${USERS.manager}","role":"authenticated"}', true); select public.comment_set_reminder('${C}', 1);`;
+    await withSetup(`${comment("{}", "2 days")} ${remind} select public.queue_comment_reminders(); select public.queue_comment_reminders();`, USERS.tech1, async (db) => {
+      expect(await nudges(db)).toEqual([expect.stringMatching(/ is still waiting for your reply on “Partition walls”$/)]);
+    });
+    await withSetup(`${comment("{}", "2 days")} ${remind}`, USERS.tech1, async (db) => {
+      expect(await db.fails("select public.queue_comment_reminders()")).toMatch(/permission denied/);
+    });
+    await withSetup(`${comment("{}", "2 days")} ${remind} ${reply} select public.queue_comment_reminders();`, USERS.tech1, async (db) => {
+      expect(await nudges(db)).toEqual([]);
+    });
+    await withSetup(`${comment("{}", "3 hours")} ${remind} select public.queue_comment_reminders();`, USERS.tech1, async (db) => {
+      expect(await nudges(db)).toEqual([]); // not due yet
+    });
+  });
+
+  it("General tasks: the people it's given to and its creator are nudged", async () => {
+    const setup = `select set_config('request.jwt.claims', '{"sub":"${USERS.manager}","role":"authenticated"}', true);
+      insert into public.general_tasks (id, title, created_by) values ('${G}', 'Chase the tender', '${USERS.manager}');
+      insert into public.general_task_assignees (task_id, user_id) values ('${G}', '${USERS.tech1}');
+      insert into public.general_task_comments (id, task_id, author_id, body) values ('${GC}', '${G}', '${USERS.tech1}', 'Did they answer?');
+      select set_config('request.jwt.claims', '{"sub":"${USERS.tech1}","role":"authenticated"}', true);
+      select public.comment_nudge('${GC}');`;
+    await withSetup(setup, USERS.manager, async (db) => {
+      expect(await nudges(db)).toEqual([expect.stringMatching(/ is waiting for your reply on “Chase the tender”$/)]);
+    });
+    await withSetup(setup, USERS.tech2, async (db) => {
+      expect(await nudges(db)).toEqual([]);
+      expect(await count(db, "select 1 from public.comment_followups")).toBe(0);
+    });
+  });
+});

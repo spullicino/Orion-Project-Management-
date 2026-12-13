@@ -42,6 +42,8 @@ import { canManageMaint, loadMaintList } from "@/lib/data/maintenance";
 import { getModuleLevel } from "@/lib/modules";
 import { PunchPanel } from "@/components/attendance/punch-panel";
 import { myLastPunch } from "@/lib/data/attendance";
+import { WaitingHome } from "@/components/home/waiting-home";
+import type { WaitingComment } from "@/lib/nudges";
 
 const nowMs = () => Date.now();
 
@@ -111,6 +113,9 @@ export default async function HomePage({
     supabase.auth.getUser(),
     getModuleLevel(profile, "attendance"),
   ]);
+  // My comments nobody has answered (database update 0060; before it this errors and is ignored).
+  const { data: waitingData, error: waitingError } = await supabase.rpc("my_waiting_comments");
+  const waiting = waitingError ? [] : ((waitingData ?? []) as unknown as WaitingComment[]);
   const lastPunch = attendanceAccess ? await myLastPunch(supabase, profile.id) : null;
   const hasTickets = !!ticketAccess;
   const [myTickets, maintPlans] = hasTickets
@@ -120,6 +125,7 @@ export default async function HomePage({
     ...(attendanceAccess ? (["attendance"] as const) : []),
     ...(isManager ? (["daily", "materials"] as const) : []),
     "tasks",
+    "waiting",
     ...(hasTickets ? (["tickets"] as const) : []),
     ...(maintPlans ? (["maintenance"] as const) : []),
     ...(can.seeAllProjects(profile.role) ? (["attention"] as const) : []),
@@ -369,6 +375,10 @@ export default async function HomePage({
                 </Card>
               </Link>
             ),
+          },
+          {
+            id: "waiting" as const,
+            node: waiting.length ? <WaitingHome items={waiting} nowMs={nowMs()} /> : null,
           },
           ...(hasTickets
             ? [

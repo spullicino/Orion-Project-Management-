@@ -16,6 +16,7 @@ const TYPES: { key: string; label: string }[] = [
   { key: "chat.message", label: "New chat messages (chats you can read; mute a chat to silence it)" },
   { key: "mention", label: "Someone @mentions me in a chat" },
   { key: "task.comment", label: "Comments on my tasks" },
+  { key: "comment.nudge", label: "Someone is waiting for my reply on a task comment (nudges)" },
   { key: "task.status", label: "Status changes on my tasks" },
   { key: "task.due_soon", label: "My tasks are due today or tomorrow" },
   { key: "task.overdue", label: "My tasks are overdue" },

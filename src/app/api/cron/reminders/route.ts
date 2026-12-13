@@ -33,8 +33,10 @@ async function handle(request: NextRequest) {
     const { data: tickets } = await admin.rpc("queue_ticket_sla_alerts");
     // Time & Attendance: "Still punched in?" after 12 hours (database update 0040).
     const { data: attendance } = await admin.rpc("queue_attendance_reminders");
+    // Task comments: "still waiting for your reply" when a reminder is due (database update 0060).
+    const { data: nudges } = await admin.rpc("queue_comment_reminders");
     const push = await sendPendingPush();
-    return NextResponse.json({ ok: true, reminded, messages: messages ?? 0, tickets: tickets ?? 0, attendance: attendance ?? 0, push });
+    return NextResponse.json({ ok: true, reminded, messages: messages ?? 0, tickets: tickets ?? 0, attendance: attendance ?? 0, nudges: nudges ?? 0, push });
   } catch (e) {
     console.error("reminder job failed", e);
     return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });

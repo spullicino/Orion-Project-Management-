@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-13-comment-nudges",
+    date: "2026-12-13",
+    title: "Nudge people who haven't replied",
+    body: "Asked something in a task comment and heard nothing? Tap Nudge under your comment — the people you tagged (or the task's people) get “… is waiting for your reply”. When you post, you can also choose “Remind them if no reply in 1 day / 2 days / 1 week” and the app nudges them for you. Home has a new “Waiting for a reply” card with everything you're still waiting on.",
+    help: "/help#tasks",
+  },
+  {
     id: "2026-12-12-ticket-closed-email",
     date: "2026-12-12",
     title: "Customers are told when their ticket is closed",
