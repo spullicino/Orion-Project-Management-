@@ -4,6 +4,7 @@ import { Paperclip, Send } from "lucide-react";
 import { notFound } from "next/navigation";
 import { useState } from "react";
 import { CommentNudge, RemindPicker } from "@/components/comments/comment-nudge";
+import { CommentReactions } from "@/components/comments/comment-reactions";
 import { WaitingHome } from "@/components/home/waiting-home";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -32,6 +33,18 @@ export default function NudgePreview() {
         <li className="rounded-xl bg-muted/60 px-3 py-2">
           <p className="text-sm font-semibold">Mark Camilleri <span className="text-xs font-normal text-muted-foreground">2d ago</span></p>
           <p className="text-sm">Boards arrive Monday.</p>
+          <CommentReactions
+            commentId="a"
+            kind="task"
+            meId="me"
+            canReact
+            onChanged={() => {}}
+            reactions={[
+              { emoji: "👍", user_id: "me", name: "Sarah Pullicino" },
+              { emoji: "👍", user_id: "t", name: "Tina Vella" },
+              { emoji: "🎉", user_id: "j", name: "John Zammit" },
+            ]}
+          />
           <CommentNudge commentId="a" followup={{ nudged_at: ago(50), nudge_count: 2, remind_at: null, auto_sent_at: null, done_at: null }} canNudge={false} nowMs={NOW} onChanged={() => {}} />
         </li>
         <li className="rounded-xl bg-muted/60 px-3 py-2">

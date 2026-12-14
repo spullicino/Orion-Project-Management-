@@ -207,12 +207,22 @@ export const HELP_TOPICS: HelpTopic[] = [
         ],
       },
       {
+        title: "React to a comment with an emoji",
+        steps: [
+          "Under any comment on a task, tap the 🙂 button and pick 👍 ❤️ 😂 😮 🎉 ✅ 🙏 or 👀.",
+          "It shows as a chip, e.g. **👍 2**. Tap your chip again to take your reaction back. Who reacted is shown underneath (on a computer, hover on a chip to see who chose that emoji).",
+          "The person who wrote the comment is told (“Mark reacted 👍 to your comment on …”). Switch this off in Notifications → Settings.",
+          "A reaction counts as a reply: a quick 👍 or ✅ is enough to stop a nudge or reminder.",
+        ],
+        tip: "Works on project tasks and General tasks, for everyone who can open the task.",
+      },
+      {
         title: "Chase a comment nobody answered (Nudge and reminders)",
         steps: [
           "Asked something in a comment and nobody replied? Under your latest comment, tap **Nudge**. The people you **@tagged** get “… is waiting for your reply on <task>” — or, if you tagged nobody, the people the task is given to.",
           "You can nudge once a day. Under the comment everyone sees **Nudged · 1 day ago**.",
           "**Remind them for you:** when you write a comment, choose **Remind them if no reply in 1 day / 2 days / 1 week** under the comment box. If nobody has answered by then, they're nudged automatically (once). Tap **✕** next to **Reminder …** to cancel it.",
-          "As soon as someone else comments on the task, it counts as the reply: the Nudge button goes away and the reminder isn't sent.",
+          "As soon as someone else comments on the task — or reacts to your comment with an emoji — it counts as the reply: the Nudge button goes away and the reminder isn't sent.",
           "**Home → Waiting for a reply** lists your comments nobody has answered yet (ones that tag someone, or that you nudged or set a reminder on) from the last 30 days, oldest first. Tap one to open the task, **Nudge** to chase it, or **✕** to take it off the list.",
         ],
         tip: "Works on project tasks and General tasks. Turn nudges off for yourself in Notifications → Settings.",

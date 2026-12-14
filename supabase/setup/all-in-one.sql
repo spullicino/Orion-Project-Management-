@@ -4,7 +4,7 @@
 --
 -- Use this ONLY for a brand-new, empty Supabase project. For an existing
 -- installation, run just the new files from supabase/migrations instead.
--- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql, 20270110000060_comment_nudges.sql
+-- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql, 20270110000060_comment_nudges.sql, 20270111000061_comment_reactions.sql
 -- =====================================================================
 
 -- >>>>>>>>>>>>>>>>>>>> 20261119000001_foundation.sql
@@ -12440,3 +12440,100 @@ grant execute on function public.comment_nudge(uuid), public.comment_set_reminde
   public.comment_stop_waiting(uuid), public.my_waiting_comments() to authenticated;
 revoke all on function public.queue_comment_reminders() from public, anon, authenticated;
 grant execute on function public.queue_comment_reminders() to service_role;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270111000061_comment_reactions.sql
+-- =====================================================================
+-- 0061 · Emoji reactions on task comments (project tasks and General tasks)
+--   • Anyone who can open the task reacts with 👍 ❤️ 😂 😮 🎉 ✅ 🙏 👀 (the
+--     same set as Chats); tap again to take it back.
+--   • The comment's author is told ("Mark reacted 👍 to your comment on …";
+--     notification type comment.reaction, can be switched off).
+--   • A reaction from someone else counts as the reply for nudges (0060): the
+--     Nudge button goes, the automatic reminder isn't sent, and the comment
+--     leaves "Waiting for a reply".
+-- Needs 0060 (comment nudges).
+-- =====================================================================
+
+create table public.comment_reactions (
+  id                 uuid primary key default gen_random_uuid(),
+  task_comment_id    uuid references public.comments (id) on delete cascade,
+  general_comment_id uuid references public.general_task_comments (id) on delete cascade,
+  user_id            uuid not null references public.profiles (id) on delete cascade default auth.uid(),
+  emoji              text not null check (emoji in ('👍', '❤️', '😂', '😮', '🎉', '✅', '🙏', '👀')),
+  created_at         timestamptz not null default now(),
+  check ((task_comment_id is null) <> (general_comment_id is null)),
+  unique (task_comment_id, user_id, emoji),
+  unique (general_comment_id, user_id, emoji)
+);
+create index comment_reactions_general_idx on public.comment_reactions (general_comment_id) where general_comment_id is not null;
+
+alter table public.comment_reactions enable row level security;
+revoke all on public.comment_reactions from public, anon, authenticated;
+grant select, insert, delete on public.comment_reactions to authenticated;
+grant all on public.comment_reactions to service_role;
+
+-- Whoever can open the task sees the reactions and can react.
+create or replace function app.can_react_comment(p_task_comment uuid, p_general_comment uuid)
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select app.is_active() and coalesce(
+    (select app.can_see_task(c.task_id) from public.comments c where c.id = p_task_comment),
+    (select app.can_see_general_task(c.task_id) from public.general_task_comments c where c.id = p_general_comment),
+    false)
+$$;
+revoke all on function app.can_react_comment(uuid, uuid) from public, anon;
+grant execute on function app.can_react_comment(uuid, uuid) to authenticated, service_role;
+
+create policy "comment reactions: read with the task" on public.comment_reactions
+  for select to authenticated using (app.can_react_comment(task_comment_id, general_comment_id));
+create policy "comment reactions: add own" on public.comment_reactions
+  for insert to authenticated with check (user_id = auth.uid() and app.can_react_comment(task_comment_id, general_comment_id));
+create policy "comment reactions: remove own" on public.comment_reactions
+  for delete to authenticated using (user_id = auth.uid());
+
+-- Tell the comment's author (not for reacting to your own comment).
+create or replace function app.on_comment_reaction()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  x record;
+begin
+  select * into x from app.comment_ctx(coalesce(new.task_comment_id, new.general_comment_id));
+  if x.task_id is null or x.author_id is null or x.author_id = new.user_id then
+    return null;
+  end if;
+  perform app.notify(x.author_id, 'comment.reaction',
+    app.person_name(new.user_id) || ' reacted ' || new.emoji || ' to your comment on “' || x.task_title || '”',
+    case when x.body = '📎' then 'A file' else left(x.body, 200) end,
+    x.link, x.project_id, case when x.kind = 'task' then x.task_id end, new.user_id);
+  return null;
+end;
+$$;
+create trigger comment_reactions_notify after insert on public.comment_reactions
+  for each row execute function app.on_comment_reaction();
+
+-- Answered (for nudges): someone else commented on the task afterwards, or reacted to the comment.
+create or replace function app.comment_answered(p_comment uuid)
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.comments c join public.comments r on r.task_id = c.task_id
+    where c.id = p_comment and r.created_at > c.created_at and r.author_id is distinct from c.author_id
+  ) or exists (
+    select 1 from public.general_task_comments c join public.general_task_comments r on r.task_id = c.task_id
+    where c.id = p_comment and r.created_at > c.created_at and r.author_id is not null and r.author_id is distinct from c.author_id
+  ) or exists (
+    select 1 from public.comment_reactions x
+    left join public.comments c on c.id = x.task_comment_id
+    left join public.general_task_comments g on g.id = x.general_comment_id
+    where (x.task_comment_id = p_comment or x.general_comment_id = p_comment)
+      and x.user_id is distinct from coalesce(c.author_id, g.author_id)
+  )
+$$;

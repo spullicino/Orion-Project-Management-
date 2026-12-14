@@ -3838,3 +3838,48 @@ describe("Comment nudges, waiting for a reply and automatic reminders (0060)", (
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Emoji reactions on task comments (0061)", () => {
+  type Row = Record<string, unknown>;
+  const C = "c6100000-0000-4000-8000-000000000001";
+  const as = (u: string) => `select set_config('request.jwt.claims', '{"sub":"${u}","role":"authenticated"}', true);`;
+  // The manager asks tech1 (Partition walls, Valletta) something and sets a reminder.
+  const comment = `insert into public.comments (id, task_id, author_id, body, mentions, created_at) values ('${C}', '${TASKS.vallettaPartitions}', '${USERS.manager}', 'Which board size?', '{${USERS.tech1}}', now() - interval '2 days');
+    ${as(USERS.manager)} select public.comment_set_reminder('${C}', 1);`;
+  const react = (u: string, e = "👍") => `${as(u)} insert into public.comment_reactions (task_comment_id, user_id, emoji) values ('${C}', '${u}', '${e}');`;
+
+  it("people who can open the task react; the author is told; others can't add or remove someone else's", async () => {
+    await withSetup(comment, USERS.tech1, async (db) => {
+      await db.query(`insert into public.comment_reactions (task_comment_id, user_id, emoji) values ('${C}', '${USERS.tech1}', '👍')`);
+      expect(await db.fails(`insert into public.comment_reactions (task_comment_id, user_id, emoji) values ('${C}', '${USERS.tech1}', '👍')`)).toMatch(/duplicate|unique/);
+      expect(await db.fails(`insert into public.comment_reactions (task_comment_id, user_id, emoji) values ('${C}', '${USERS.basic}', '❤️')`)).toMatch(/row-level security/);
+      expect(await db.fails(`insert into public.comment_reactions (task_comment_id, user_id, emoji) values ('${C}', '${USERS.tech1}', '💩')`)).toMatch(/check constraint/);
+    });
+    await withSetup(comment, USERS.tech2, async (db) => {
+      expect(await db.fails(`insert into public.comment_reactions (task_comment_id, user_id, emoji) values ('${C}', '${USERS.tech2}', '👍')`)).toMatch(/row-level security/);
+    });
+    await withSetup(`${comment} ${react(USERS.tech1)} ${react(USERS.manager, "✅")}`, USERS.manager, async (db) => {
+      const titles = (await db.query<Row>("select title from public.notifications where type = 'comment.reaction'")).map((r) => r.title);
+      expect(titles).toEqual([expect.stringMatching(/ reacted 👍 to your comment on “Partition walls”$/)]); // not for your own reaction
+      expect(await count(db, `select 1 from public.comment_reactions where task_comment_id = '${C}'`)).toBe(2);
+      expect(await db.query(`delete from public.comment_reactions where user_id = '${USERS.tech1}' returning 1`)).toHaveLength(0);
+    });
+    await withSetup(`${comment} ${react(USERS.tech1)}`, USERS.tech2, async (db) => {
+      expect(await count(db, "select 1 from public.comment_reactions")).toBe(0);
+    });
+  });
+
+  it("a reaction from someone else counts as the reply: no nudge, no reminder, off the waiting list", async () => {
+    await withSetup(`${comment} ${react(USERS.manager)}`, USERS.manager, async (db) => {
+      expect(await count(db, "select * from public.my_waiting_comments()")).toBe(1); // own reaction doesn't count
+    });
+    await withSetup(`${comment} ${react(USERS.tech1)}`, USERS.manager, async (db) => {
+      expect(await count(db, "select * from public.my_waiting_comments()")).toBe(0);
+      expect(await db.fails(`select public.comment_nudge('${C}')`)).toMatch(/already replied/);
+    });
+    await withSetup(`${comment} ${react(USERS.tech1)} reset role; select public.queue_comment_reminders();`, USERS.tech1, async (db) => {
+      expect(await count(db, "select 1 from public.notifications where type = 'comment.nudge'")).toBe(0);
+    });
+  });
+});

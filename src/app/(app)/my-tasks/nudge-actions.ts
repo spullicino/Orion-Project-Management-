@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireActiveProfile } from "@/lib/auth/session";
 import { queuePush } from "@/lib/notify/queue";
 import { createClient } from "@/lib/supabase/server";
-import type { CommentFollowup, WaitingComment } from "@/lib/nudges";
+import { REACTION_EMOJI, type CommentFollowup, type CommentReaction, type WaitingComment } from "@/lib/nudges";
 
 type Result<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 const fail = (m: string): { ok: false; error: string } => ({
@@ -77,4 +77,54 @@ export async function loadWaitingComments(): Promise<Result<WaitingComment[]>> {
   const { data, error } = await supabase.rpc("my_waiting_comments");
   if (error) return fail(error.message);
   return { ok: true, data: (data ?? []) as WaitingComment[] };
+}
+
+/** Emoji reactions on these comments (database update 0061; none before it). */
+export async function loadCommentReactions(commentIds: string[]): Promise<Result<Record<string, CommentReaction[]>>> {
+  await requireActiveProfile();
+  const ids = z.array(id).max(500).safeParse(commentIds);
+  if (!ids.success) return fail("Comments not found");
+  if (!ids.data.length) return { ok: true, data: {} };
+  const supabase = await createClient();
+  const list = ids.data.join(",");
+  const { data, error } = await supabase
+    .from("comment_reactions")
+    .select("task_comment_id, general_comment_id, user_id, emoji, created_at, profiles(first_name, last_name)")
+    .or(`task_comment_id.in.(${list}),general_comment_id.in.(${list})`)
+    .order("created_at");
+  if (error) return /does not exist|schema cache|relationship/.test(error.message) ? { ok: true, data: {} } : fail(error.message);
+  const out: Record<string, CommentReaction[]> = {};
+  for (const r of data ?? []) {
+    const key = r.task_comment_id ?? r.general_comment_id;
+    if (!key) continue;
+    const p = (Array.isArray(r.profiles) ? r.profiles[0] : r.profiles) as { first_name: string | null; last_name: string | null } | null;
+    const name = [p?.first_name, p?.last_name].filter(Boolean).join(" ") || "Someone";
+    (out[key] ??= []).push({ emoji: r.emoji, user_id: r.user_id, name });
+  }
+  return { ok: true, data: out };
+}
+
+/** Add my reaction, or take it back if I already reacted with that emoji. */
+export async function toggleCommentReaction(commentId: string, kind: "task" | "general", emoji: string): Promise<Result<{ added: boolean }>> {
+  const me = await requireActiveProfile();
+  if (!id.safeParse(commentId).success || !(REACTION_EMOJI as readonly string[]).includes(emoji)) return fail("Choose a reaction");
+  const supabase = await createClient();
+  const column = kind === "task" ? "task_comment_id" : "general_comment_id";
+  const { data: removed, error: delError } = await supabase
+    .from("comment_reactions")
+    .delete()
+    .eq(column, commentId)
+    .eq("user_id", me.id)
+    .eq("emoji", emoji)
+    .select("id");
+  if (delError) return fail(delError.message);
+  if (removed?.length) return { ok: true, data: { added: false } };
+  const row: { task_comment_id?: string; general_comment_id?: string; user_id: string; emoji: string } = { user_id: me.id, emoji };
+  if (kind === "task") row.task_comment_id = commentId;
+  else row.general_comment_id = commentId;
+  const { error } = await supabase.from("comment_reactions").insert(row);
+  if (error) return fail(/row-level security/.test(error.message) ? "You can't react on this task." : error.message);
+  queuePush();
+  revalidatePath("/home");
+  return { ok: true, data: { added: true } };
 }

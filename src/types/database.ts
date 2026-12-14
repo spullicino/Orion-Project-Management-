@@ -216,6 +216,10 @@ export type Database = {
         { title: string; description?: string | null; client_id?: string | null; due_date?: string | null; priority?: Priority; created_by?: string; checklist?: Json }
       >;
       general_task_assignees: Table<{ task_id: string; user_id: string; added_at: string }, { task_id: string; user_id: string }>;
+      comment_reactions: Table<
+        { id: string; task_comment_id: string | null; general_comment_id: string | null; user_id: string; emoji: string; created_at: string },
+        { task_comment_id?: string; general_comment_id?: string; user_id: string; emoji: string }
+      >;
       comment_followups: Table<{
         id: string;
         task_comment_id: string | null;

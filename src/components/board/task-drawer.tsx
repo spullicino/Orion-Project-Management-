@@ -20,8 +20,9 @@ import {
 } from "@/app/(app)/projects/actions";
 import { CommentEditForm, CommentFileList, COMMENT_FILE_TYPES, FILES_ONLY, PendingFiles } from "@/components/comments/comment-files";
 import { CommentNudge, RemindPicker, saveReminderAfterPost } from "@/components/comments/comment-nudge";
-import { loadCommentFollowups } from "@/app/(app)/my-tasks/nudge-actions";
-import { nudgeableComment, type CommentFollowup } from "@/lib/nudges";
+import { CommentReactions } from "@/components/comments/comment-reactions";
+import { loadCommentFollowups, loadCommentReactions } from "@/app/(app)/my-tasks/nudge-actions";
+import { nudgeableComment, type CommentFollowup, type CommentReaction } from "@/lib/nudges";
 import { UserAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
@@ -138,6 +139,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
   const [progress, setProgress] = useState<string | null>(null);
   const [remindDays, setRemindDays] = useState(0);
   const [followups, setFollowups] = useState<Record<string, CommentFollowup>>({});
+  const [reactions, setReactions] = useState<Record<string, CommentReaction[]>>({});
   const [nowMs, setNowMs] = useState(() => Date.now());
   const commentFileInput = useRef<HTMLInputElement>(null);
   const [copyOpen, setCopyOpen] = useState(false);
@@ -158,8 +160,9 @@ function DrawerBody({ task }: { task: BoardTask }) {
       setNowMs(Date.now());
       // Nudges and reminders on the comments (database update 0060; none before it).
       const ids = (res.data?.comments ?? []).map((c) => c.id);
-      const f = ids.length ? await loadCommentFollowups(ids) : null;
+      const [f, r] = ids.length ? await Promise.all([loadCommentFollowups(ids), loadCommentReactions(ids)]) : [null, null];
       setFollowups(f?.ok ? (f.data ?? {}) : {});
+      setReactions(r?.ok ? (r.data ?? {}) : {});
     } else setError(res.error);
   }, [task.id, loadTaskDetail]);
 
@@ -183,7 +186,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
   }, [load, task.updated_at, task.comment_count, task.checklist_total, task.checklist_done, task.attachment_count]);
 
   // The Nudge button goes on my latest comment while nobody has answered it.
-  const nudgeable = detail ? nudgeableComment(detail.comments, perms.meId) : null;
+  const nudgeable = detail ? nudgeableComment(detail.comments, perms.meId, reactions) : null;
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, after?: () => void) =>
     start(async () => {
@@ -630,6 +633,16 @@ function DrawerBody({ task }: { task: BoardTask }) {
                         </>
                       )}
                       {editing === c.id && progress && <p className="mt-1 text-xs text-muted-foreground">Uploading… {progress}</p>}
+                      {editing !== c.id && (
+                        <CommentReactions
+                          commentId={c.id}
+                          kind="task"
+                          reactions={reactions[c.id]}
+                          meId={perms.meId}
+                          canReact={!!(perms.canComment ?? perms.canEdit)}
+                          onChanged={() => void load()}
+                        />
+                      )}
                       <CommentNudge commentId={c.id} followup={followups[c.id]} canNudge={canNudge} nowMs={nowMs} onChanged={() => void load()} />
                     </div>
                   </li>

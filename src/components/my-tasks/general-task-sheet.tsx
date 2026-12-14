@@ -21,8 +21,9 @@ import {
 } from "@/app/(app)/my-tasks/general-actions";
 import { CommentEditForm, CommentFileList, COMMENT_FILE_TYPES, FILES_ONLY, PendingFiles } from "@/components/comments/comment-files";
 import { CommentNudge, RemindPicker, saveReminderAfterPost } from "@/components/comments/comment-nudge";
-import { loadCommentFollowups } from "@/app/(app)/my-tasks/nudge-actions";
-import { nudgeableComment, type CommentFollowup } from "@/lib/nudges";
+import { CommentReactions } from "@/components/comments/comment-reactions";
+import { loadCommentFollowups, loadCommentReactions } from "@/app/(app)/my-tasks/nudge-actions";
+import { nudgeableComment, type CommentFollowup, type CommentReaction } from "@/lib/nudges";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
@@ -116,6 +117,7 @@ export function GeneralTaskSheet({
   const [newItem, setNewItem] = useState("");
   const [comments, setComments] = useState<GeneralTaskComment[] | null>(null);
   const [followups, setFollowups] = useState<Record<string, CommentFollowup>>({});
+  const [reactions, setReactions] = useState<Record<string, CommentReaction[]>>({});
   const [followupsTick, setFollowupsTick] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [remindDays, setRemindDays] = useState(0);
@@ -160,16 +162,17 @@ export function GeneralTaskSheet({
     const ids = (comments ?? []).map((c) => c.id);
     if (!ids.length) return;
     let alive = true;
-    void loadCommentFollowups(ids).then((r) => {
+    void Promise.all([loadCommentFollowups(ids), loadCommentReactions(ids)]).then(([f, r]) => {
       if (!alive) return;
-      setFollowups(r.ok ? (r.data ?? {}) : {});
+      setFollowups(f.ok ? (f.data ?? {}) : {});
+      setReactions(r.ok ? (r.data ?? {}) : {});
       setNowMs(Date.now());
     });
     return () => {
       alive = false;
     };
   }, [comments, followupsTick]);
-  const nudgeable = comments ? nudgeableComment(comments, me.id) : null;
+  const nudgeable = comments ? nudgeableComment(comments, me.id, reactions) : null;
 
   const reloadComments = async () => {
     if (!task) return;
@@ -560,6 +563,16 @@ export function GeneralTaskSheet({
                             {c.body !== FILES_ONLY && <MentionText text={c.body} people={tagPeople} />}
                             <CommentFileList files={c.files} href={(id) => `/api/general-files/${id}`} />
                           </>
+                        )}
+                        {editing !== c.id && (
+                          <CommentReactions
+                            commentId={c.id}
+                            kind="general"
+                            reactions={reactions[c.id]}
+                            meId={me.id}
+                            canReact
+                            onChanged={() => setFollowupsTick((t) => t + 1)}
+                          />
                         )}
                         <CommentNudge
                           commentId={c.id}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canNudgeAgain, isAnswered, nudgeableComment, waitedFor } from "@/lib/nudges";
+import { canNudgeAgain, groupReactions, isAnswered, nudgeableComment, waitedFor } from "@/lib/nudges";
 
 const at = (h: number) => new Date(Date.UTC(2027, 0, 10, h)).toISOString();
 const c = (id: string, author: string | null, h: number) => ({ id, author_id: author, created_at: at(h) });
@@ -33,5 +33,28 @@ describe("comment nudges", () => {
     expect(waitedFor(at(19), now)).toBe("1 hour");
     expect(waitedFor(at(15), now)).toBe("5 hours");
     expect(waitedFor(new Date(now - 3 * 86_400_000).toISOString(), now)).toBe("3 days");
+  });
+
+  it("someone else's reaction counts as the reply; my own doesn't", () => {
+    const list = [c("1", "joe", 8), c("2", "me", 9)];
+    expect(nudgeableComment(list, "me", { "2": [{ user_id: "me" }] })?.id).toBe("2");
+    expect(nudgeableComment(list, "me", { "2": [{ user_id: "joe" }] })).toBeNull();
+    expect(nudgeableComment(list, "me", { "1": [{ user_id: "ann" }] })?.id).toBe("2");
+  });
+
+  it("groups reactions into chips", () => {
+    const g = groupReactions(
+      [
+        { emoji: "👍", user_id: "joe", name: "Joe Borg" },
+        { emoji: "❤️", user_id: "ann", name: "Ann Vella" },
+        { emoji: "👍", user_id: "me", name: "Me" },
+      ],
+      "me",
+    );
+    expect(g).toEqual([
+      { emoji: "👍", count: 2, names: ["Joe Borg", "You"], mine: true },
+      { emoji: "❤️", count: 1, names: ["Ann Vella"], mine: false },
+    ]);
+    expect(groupReactions(undefined, "me")).toEqual([]);
   });
 });

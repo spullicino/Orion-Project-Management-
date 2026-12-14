@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-14-comment-reactions",
+    date: "2026-12-14",
+    title: "React to task comments with an emoji",
+    body: "Under any comment on a task, tap 🙂 and pick 👍 ❤️ 😂 😮 🎉 ✅ 🙏 or 👀 — the person who wrote it is told. A reaction counts as a reply, so a quick 👍 also stops a nudge or reminder.",
+    help: "/help#tasks",
+  },
+  {
     id: "2026-12-13-comment-nudges",
     date: "2026-12-13",
     title: "Nudge people who haven't replied",

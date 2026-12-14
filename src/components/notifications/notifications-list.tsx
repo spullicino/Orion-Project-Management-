@@ -1,6 +1,6 @@
 "use client";
 
-import { AtSign, Bell, BellRing, NotebookTabs, Package, CalendarClock, CheckCheck, ClipboardPenLine, Loader2, MessageSquare, RefreshCw, UserPlus, AlertTriangle, Megaphone } from "lucide-react";
+import { AtSign, Bell, BellRing, SmilePlus, NotebookTabs, Package, CalendarClock, CheckCheck, ClipboardPenLine, Loader2, MessageSquare, RefreshCw, UserPlus, AlertTriangle, Megaphone } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ const ICONS: Record<string, typeof Bell> = {
   "task.status": RefreshCw,
   "task.comment": MessageSquare,
   "comment.nudge": BellRing,
+  "comment.reaction": SmilePlus,
   "task.due_soon": CalendarClock,
   "task.overdue": AlertTriangle,
   mention: AtSign,
