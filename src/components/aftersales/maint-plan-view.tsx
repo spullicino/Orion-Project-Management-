@@ -18,6 +18,7 @@ import { addDays, dueGroup, dueLabel, nextDate, repeatLabel } from "@/lib/mainte
 import { cn, formatDate } from "@/lib/utils";
 import type { AsLookups, MaintEquipment, MaintHistory, MaintPlan } from "@/types/aftersales";
 import { MaintPlanDialog } from "./maint-plan-dialog";
+import { SetDateButton } from "./maint-set-date";
 import { KindPill } from "./maintenance-view";
 
 const pill = "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold";
@@ -56,7 +57,8 @@ export function MaintPlanView({
   const person = lookups.people.find((p) => p.id === plan.assigned_to);
   const inUse = equipment.filter((e) => e.status === "active");
   const earliestTest = inUse.map((e) => e.next_test).filter((d): d is string => !!d).sort()[0];
-  const due = earliestTest && earliestTest < plan.next_due ? earliestTest : plan.next_due;
+  // No date yet ("Date to confirm") — an item's test date can still be due.
+  const due = plan.next_due ? (earliestTest && earliestTest < plan.next_due ? earliestTest : plan.next_due) : null;
   const canMark = plan.status !== "ended" && (canManage || plan.assigned_to === meId);
   const g = dueGroup(due, today, plan.remind_days);
 
@@ -78,7 +80,7 @@ export function MaintPlanView({
         <div className="flex flex-wrap items-center gap-1.5">
           <KindPill kind={plan.kind} />
           {plan.status === "active" ? (
-            <span className={cn(pill, g === "overdue" ? "bg-red-600 text-white" : g === "month" ? "bg-amber-500/25 text-amber-900 dark:text-amber-300" : "bg-muted text-muted-foreground")}>{dueLabel(due, today)}</span>
+            <span className={cn(pill, g === "overdue" ? "bg-red-600 text-white" : g === "month" || g === "undated" ? "bg-amber-500/25 text-amber-900 dark:text-amber-300" : "bg-muted text-muted-foreground")}>{dueLabel(due, today)}</span>
           ) : (
             <span className={cn(pill, "bg-muted text-muted-foreground")}>{plan.status === "paused" ? "Paused" : "Ended"}</span>
           )}
@@ -159,13 +161,15 @@ export function MaintPlanView({
           {site ? `${site.name}${site.address ? ` · ${site.address}` : ""}` : "—"}
         </Detail>
         <Detail icon={CalendarCheck2} label={plan.kind === "renewal" ? "Renewal date" : "Next due"}>
-          <span className="font-medium">{formatDate(plan.next_due)}</span> · {repeatLabel(plan.every_unit, plan.every_count)}
-          {earliestTest && earliestTest < plan.next_due && <span className="block text-xs text-amber-700 dark:text-amber-300">An item&apos;s test is due earlier: {formatDate(earliestTest)}</span>}
+          {plan.next_due ? <span className="font-medium">{formatDate(plan.next_due)}</span> : <span className="font-medium text-amber-800 dark:text-amber-300">Date to confirm</span>} · {repeatLabel(plan.every_unit, plan.every_count)}
+          {!plan.next_due && <span className="block text-xs text-muted-foreground">Waiting for the client. No reminders or jobs until a date is set.</span>}
+          {!plan.next_due && canManage && plan.status === "active" && <SetDateButton planId={plan.id} title={plan.title} today={today} className="mt-2" />}
+          {earliestTest && plan.next_due && earliestTest < plan.next_due && <span className="block text-xs text-amber-700 dark:text-amber-300">An item&apos;s test is due earlier: {formatDate(earliestTest)}</span>}
         </Detail>
         <Detail icon={UserRound} label={plan.kind === "renewal" ? "Looked after by" : "Technician"}>
           {person?.name ?? "Not given to anyone"}
         </Detail>
-        <Detail label="Reminder">{plan.remind_days ? `${plan.remind_days} days before (from ${formatDate(addDays(plan.next_due, -plan.remind_days))})` : "On the day"}</Detail>
+        <Detail label="Reminder">{!plan.next_due ? `${plan.remind_days ? `${plan.remind_days} days before` : "On the day"} — once there's a date` : plan.remind_days ? `${plan.remind_days} days before (from ${formatDate(addDays(plan.next_due, -plan.remind_days))})` : "On the day"}</Detail>
         {plan.kind !== "renewal" && (
           <Detail label="Job">{plan.auto_job ? "Made by itself on the first reminder day" : "A manager taps Create job"} · signing the visit marks it done</Detail>
         )}
@@ -183,7 +187,7 @@ export function MaintPlanView({
             <Detail label="Licence / contract no.">{plan.reference ?? "—"}</Detail>
             {plan.notice_days != null && (
               <Detail label="Notice to cancel">
-                {plan.notice_days} days — by {formatDate(addDays(plan.next_due, -plan.notice_days))}
+                {plan.notice_days} days{plan.next_due ? ` — by ${formatDate(addDays(plan.next_due, -plan.notice_days))}` : ""}
               </Detail>
             )}
           </>
@@ -320,7 +324,7 @@ function MarkDoneDialog({ plan, equipment, openTicket, today, onClose }: { plan:
   const [ticked, setTicked] = useState<string[]>(equipment.map((e) => e.id));
   const [busy, setBusy] = useState(false);
   // What the next date will be (the database works it out the same way).
-  let next = nextDate(plan.kind === "renewal" ? plan.next_due : doneOn, plan.every_unit, plan.every_count);
+  let next = nextDate(plan.kind === "renewal" ? (plan.next_due ?? doneOn) : doneOn, plan.every_unit, plan.every_count);
   while (plan.kind === "renewal" && next && next <= doneOn) next = nextDate(next, plan.every_unit, plan.every_count);
 
   return (

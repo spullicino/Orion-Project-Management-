@@ -24,6 +24,12 @@ describe("maintenance dates", () => {
     expect(dueLabel("2027-06-11", today)).toBe("Due in 6 months");
   });
 
+  it("plans with no date yet go under Date to confirm and stay off the calendar", () => {
+    expect(dueGroup(null, "2026-12-11")).toBe("undated");
+    expect(dueLabel(null, "2026-12-11")).toBe("Date to confirm");
+    expect(occurrences({ next_due: null, every_unit: "months", every_count: 6 }, "2026-12-01", "2027-12-31")).toEqual([]);
+  });
+
   it("labels and calendar dates", () => {
     expect(repeatLabel("months", 6)).toBe("Every 6 months");
     expect(repeatLabel("years", 1)).toBe("Every year");

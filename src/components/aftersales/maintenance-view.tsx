@@ -11,9 +11,11 @@ import { DUE_GROUPS, MAINT_KIND, MAINT_KINDS, dueGroup, dueLabel, monthGrid, occ
 import { cn, formatDate } from "@/lib/utils";
 import type { AsLookups, MaintListItem } from "@/types/aftersales";
 import { MaintPlanDialog, type PlanPreset } from "./maint-plan-dialog";
+import { SetDateButton } from "./maint-set-date";
 
 const pill = "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold";
 const DUE_TONE: Record<DueGroup, string> = {
+  undated: "bg-amber-500/25 text-amber-900 dark:text-amber-300",
   overdue: "bg-red-600 text-white",
   month: "bg-amber-500/25 text-amber-900 dark:text-amber-300",
   soon: "bg-muted text-muted-foreground",
@@ -138,18 +140,19 @@ export function MaintenanceView({
       ) : mode === "list" ? (
         <div className="grid gap-6">
           {DUE_GROUPS.map((g) => {
-            const rows = active.filter((p) => dueGroup(p.due, today, p.remind_days) === g.key);
+            const rows = active.filter((p) => dueGroup(p.next_due ? p.due : null, today, p.remind_days) === g.key);
             if (!rows.length && g.key !== "overdue" && g.key !== "month") return null;
             return (
               <section key={g.key} aria-labelledby={`g-${g.key}`}>
                 <h2 id={`g-${g.key}`} className="mb-2 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
                   {g.label}
-                  <span className={cn(pill, rows.length && g.key === "overdue" ? DUE_TONE.overdue : "bg-muted text-muted-foreground")}>{rows.length}</span>
+                  <span className={cn(pill, rows.length && (g.key === "overdue" || g.key === "undated") ? DUE_TONE[g.key] : "bg-muted text-muted-foreground")}>{rows.length}</span>
                 </h2>
+                {g.key === "undated" && rows.length > 0 && <p className="mb-2 text-sm text-muted-foreground">Waiting for the client to confirm a date. No reminders or jobs until a date is set.</p>}
                 {rows.length ? (
                   <ul className="grid gap-2">
                     {rows.map((p) => (
-                      <PlanRow key={p.id} p={p} today={today} />
+                      <PlanRow key={p.id} p={p} today={today} canManage={canManage} />
                     ))}
                   </ul>
                 ) : (
@@ -182,15 +185,17 @@ export function MaintenanceView({
   );
 }
 
-function PlanRow({ p, today }: { p: MaintListItem; today: string }) {
-  const g = dueGroup(p.due, today, p.remind_days);
+function PlanRow({ p, today, canManage = false }: { p: MaintListItem; today: string; canManage?: boolean }) {
+  const due = p.next_due ? p.due : null;
+  const g = dueGroup(due, today, p.remind_days);
+  const setDate = canManage && p.status === "active" && !p.next_due;
   return (
-    <li>
+    <li className={cn(setDate && "relative")}>
       <Link href={`/aftersales/maintenance/${p.id}`} className="block rounded-xl border bg-card p-3 hover:bg-accent/50">
         <div className="flex flex-wrap items-center gap-1.5">
           <KindPill kind={p.kind} />
           {p.status === "active" ? (
-            <span className={cn(pill, DUE_TONE[g])}>{dueLabel(p.due, today)}</span>
+            <span className={cn(pill, DUE_TONE[g])}>{dueLabel(due, today)}</span>
           ) : (
             <span className={cn(pill, "bg-muted text-muted-foreground")}>{p.status === "paused" ? "Paused" : "Ended"}</span>
           )}
@@ -202,12 +207,14 @@ function PlanRow({ p, today }: { p: MaintListItem; today: string }) {
           {p.site ? ` · ${p.site.name}` : ""}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          {formatDate(p.due)} · {repeatLabel(p.every_unit, p.every_count)}
+          {due ? formatDate(due) : "No date yet"} · {repeatLabel(p.every_unit, p.every_count)}
           {p.equipment_count > 0 && ` · ${p.equipment_count} item${p.equipment_count === 1 ? "" : "s"}`}
           {p.kind === "renewal" && p.supplier ? ` · ${p.supplier}` : ""}
           {` · ${p.assigned_name ?? "Not given to anyone"}`}
         </p>
+        {setDate && <span className="block h-12" aria-hidden />}
       </Link>
+      {setDate && <SetDateButton planId={p.id} title={p.title} today={today} className="absolute bottom-3 left-3" />}
     </li>
   );
 }
@@ -220,6 +227,7 @@ function MaintCalendar({ plans, today }: { plans: MaintListItem[]; today: string
   const byDay = useMemo(() => {
     const map = new Map<string, MaintListItem[]>();
     for (const p of plans) {
+      if (!p.due) continue; // "Date to confirm" — not on the calendar until it has a date
       const dates = new Set(occurrences(p, from, to));
       if (p.due !== p.next_due && p.due >= from && p.due <= to) dates.add(p.due); // an equipment test date
       for (const d of dates) map.set(d, [...(map.get(d) ?? []), p]);

@@ -76,7 +76,6 @@ export function MaintPlanDialog({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!customer) return void toast.error("Choose the customer");
-    if (!nextDue) return void toast.error("Choose when it's next due");
     setBusy(true);
     const res = await savePlan(plan?.id ?? null, {
       customer_id: customer.id,
@@ -87,7 +86,7 @@ export function MaintPlanDialog({
       notes,
       every_unit: unit,
       every_count: count,
-      next_due: nextDue,
+      next_due: nextDue || null,
       remind_days: Number(remind) || 0,
       assigned_to: assignee || null,
       supplier,
@@ -201,9 +200,17 @@ export function MaintPlanDialog({
             </label>
             <label className="grid min-w-0 gap-1 text-sm font-medium">
               {kind === "renewal" ? "Renewal date" : "Next due"}
-              <DateInput value={nextDue} onChange={(e) => setNextDue(e.target.value)} min={plan ? undefined : addYearsBack(today)} required aria-label={kind === "renewal" ? "Renewal date" : "Next due"} />
+              <DateInput value={nextDue} onChange={(e) => setNextDue(e.target.value)} min={plan ? undefined : addYearsBack(today)} placeholder="Date to confirm" aria-label={kind === "renewal" ? "Renewal date" : "Next due"} />
             </label>
           </div>
+          <p className="-mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            {nextDue ? "Reminders and the calendar start from this date." : "Leave empty if the client hasn't confirmed yet — the plan goes under Date to confirm."}
+            {nextDue && (
+              <button type="button" className="inline-flex h-11 items-center font-medium text-primary hover:underline md:h-auto" onClick={() => setNextDue("")}>
+                Clear date (to confirm)
+              </button>
+            )}
+          </p>
           {repeat === "custom" && (
             <div className="grid grid-cols-[auto_1fr_1fr] items-center gap-2 text-sm font-medium">
               Every
@@ -267,7 +274,7 @@ export function MaintPlanDialog({
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
               Cancel
             </Button>
-            <Button type="submit" disabled={busy || !title.trim() || !customer || !nextDue}>
+            <Button type="submit" disabled={busy || !title.trim() || !customer}>
               {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Save aria-hidden />} {plan ? "Save" : "Add plan"}
             </Button>
           </div>

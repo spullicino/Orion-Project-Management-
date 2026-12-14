@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-14-maint-date-to-confirm",
+    date: "2026-12-14",
+    title: "Maintenance plans without a date",
+    body: "Aftersales → Maintenance: the client hasn't confirmed a date yet? Leave the date empty and save the plan. It goes under a new “Date to confirm” group — no reminders or jobs until you tap Set date. If it's still without a date after 14 days, the person in charge is reminded to chase the client (then weekly). Home and the monthly report show how many plans need a date.",
+    help: "/help#aftersales",
+  },
+  {
     id: "2026-12-14-comment-reactions",
     date: "2026-12-14",
     title: "React to task comments with an emoji",

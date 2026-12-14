@@ -8,7 +8,7 @@ import type { AsLookups, MaintListItem } from "@/types/aftersales";
 
 const maltaToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Malta" }).format(new Date());
 
-/** Development-only: Maintenance screens with sample data (?page=list|plan|new). */
+/** Development-only: Maintenance screens with sample data (?page=list|plan|undated|new|home|report). */
 export default async function MaintenancePreview({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   if (process.env.NODE_ENV !== "development") notFound();
   const page = (await searchParams).page ?? "list";
@@ -42,6 +42,7 @@ export default async function MaintenancePreview({ searchParams }: { searchParam
     { ...base, id: "p3", kind: "renewal", title: "PBX yearly subscription", every_unit: "years", every_count: 1, next_due: shift(16), due: shift(16), remind_days: 30, customer: { id: "k3", name: "Borg & Partners Advocates" }, site: null, assigned_to: "me", assigned_name: "Sarah Pullicino", supplier: "3CX" },
     { ...base, id: "p4", kind: "visit", title: "Fire alarm panel – quarterly check", every_unit: "months", every_count: 3, next_due: shift(45), due: shift(45), customer: { id: "k2", name: "Solair Owners Association" }, site: { id: "s2", name: "Solair Apartments – Block B" }, assigned_to: null, assigned_name: null },
     { ...base, id: "p5", kind: "renewal", title: "Microsoft 365 licences", every_unit: "years", every_count: 1, next_due: shift(200), due: shift(200), customer: { id: "k3", name: "Borg & Partners Advocates" }, site: null, assigned_to: "me", assigned_name: "Sarah Pullicino", supplier: "Microsoft" },
+    { ...base, id: "p6", kind: "visit", title: "CCTV yearly check", every_unit: "years", every_count: 1, next_due: null, due: null, customer: { id: "k1", name: "Harbour View Hotel" }, site: { id: "s1", name: "Main building" }, assigned_to: "me", assigned_name: "Sarah Pullicino" },
   ];
   return (
     <main className="mx-auto max-w-5xl p-4 md:p-8">
@@ -58,8 +59,21 @@ export default async function MaintenancePreview({ searchParams }: { searchParam
               { id: "h1", plan_id: "p2", title: "Six-monthly AC service", kind: "visit", customer: "Solair Owners Association", site: "Solair Apartments – Block B", done_on: shift(-6), due_was: shift(-8), done_by: "Joe Vella", done_by_id: "u2", ticket_number: 1027, equipment_count: 6, notes: null },
               { id: "h2", plan_id: "p5", title: "Microsoft 365 licences", kind: "renewal", customer: "Borg & Partners Advocates", site: null, done_on: shift(-3), due_was: shift(-1), done_by: "Sarah Pullicino", done_by_id: "me", ticket_number: null, equipment_count: 0, notes: null },
             ],
+            undated: 1,
             open: [{ plan_id: "p1", title: "Fire extinguishers – yearly service", kind: "equipment", customer: "Harbour View Hotel", site: "Main building", due: shift(-4), assigned: "Joe Vella", assigned_id: "u2" }],
           }}
+        />
+      ) : page === "undated" ? (
+        <MaintPlanView
+          plan={{ id: "p6", customer_id: "k1", site_id: "s1", project_id: null, kind: "visit", title: "CCTV yearly check", notes: null, every_unit: "years", every_count: 1, next_due: null, remind_days: 14, assigned_to: "me", status: "active", last_done: null, supplier: null, reference: null, notice_days: null, open_ticket_id: null }}
+          equipment={[]}
+          history={[]}
+          openTicket={null}
+          lookups={lookups}
+          projects={[]}
+          canManage
+          meId="me"
+          today={today}
         />
       ) : page === "plan" ? (
         <MaintPlanView

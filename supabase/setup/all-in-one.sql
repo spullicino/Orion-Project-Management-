@@ -4,7 +4,7 @@
 --
 -- Use this ONLY for a brand-new, empty Supabase project. For an existing
 -- installation, run just the new files from supabase/migrations instead.
--- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql, 20270110000060_comment_nudges.sql, 20270111000061_comment_reactions.sql
+-- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql, 20270110000060_comment_nudges.sql, 20270111000061_comment_reactions.sql, 20270112000062_maint_date_to_confirm.sql
 -- =====================================================================
 
 -- >>>>>>>>>>>>>>>>>>>> 20261119000001_foundation.sql
@@ -12537,3 +12537,265 @@ as $$
       and x.user_id is distinct from coalesce(c.author_id, g.author_id)
   )
 $$;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270112000062_maint_date_to_confirm.sql
+-- =====================================================================
+-- 0062 · Maintenance plans without a date yet ("Date to confirm")
+--   • A plan can be saved with no next date while the client confirms it.
+--   • Until it has a date: no due/overdue reminders, no automatic job, not on
+--     the calendar or in the report's due list (the report counts them).
+--   • Marked done before it had a date: a repeating plan carries on from the
+--     day it was done.
+--   • No date after 14 days: the person it's given to (or the Aftersales
+--     managers) is told "Still needs a date: …", then once a week.
+-- Needs 0056 and 0057 (maintenance).
+-- =====================================================================
+
+alter table public.as_maint_plans alter column next_due drop not null;
+alter table public.as_maint_plans
+  add column undated_since timestamptz, -- when it last lost (or was made without) a date
+  add column chased_at     timestamptz; -- last "still needs a date" reminder
+
+update public.as_maint_plans set undated_since = created_at where next_due is null and undated_since is null;
+
+create or replace function app.maint_undated()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.next_due is null then
+    if tg_op = 'INSERT' or old.next_due is not null then
+      new.undated_since := now();
+      new.chased_at := null;
+    end if;
+  else
+    new.undated_since := null;
+    new.chased_at := null;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists as_maint_plans_undated on public.as_maint_plans;
+create trigger as_maint_plans_undated before insert or update of next_due on public.as_maint_plans
+  for each row execute function app.maint_undated();
+
+-- Marking done: a plan with no date yet repeats from the day it was done.
+create or replace function app.maint_complete(p_plan uuid, p_done_on date, p_notes text, p_equipment uuid[], p_by uuid)
+returns date
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  p public.as_maint_plans%rowtype;
+  d date := coalesce(p_done_on, public.malta_today());
+  serviced uuid[];
+  next_date date;
+begin
+  select * into p from public.as_maint_plans where id = p_plan for update;
+  if not found then
+    raise exception 'Maintenance plan not found' using errcode = 'P0002';
+  end if;
+  if p.status = 'ended' then
+    raise exception 'This plan has ended' using errcode = '22023';
+  end if;
+
+  -- Equipment: the units ticked (default: every unit in use).
+  select coalesce(array_agg(e.id), '{}') into serviced from public.as_maint_equipment e
+  where e.plan_id = p.id and e.status = 'active' and (p_equipment is null or e.id = any (p_equipment));
+  update public.as_maint_equipment set last_service = d where id = any (serviced);
+
+  insert into public.as_maint_history (plan_id, done_on, due_was, done_by, notes, ticket_id, equipment)
+  values (p.id, d, p.next_due, p_by, nullif(trim(left(coalesce(p_notes, ''), 4000)), ''), p.open_ticket_id, serviced);
+
+  -- No date yet ("date to confirm"): repeat from the day it was done.
+  next_date := app.maint_next(case when p.kind = 'renewal' then coalesce(p.next_due, d) else d end, p.every_unit, p.every_count);
+  -- A late renewal: skip ahead to the next date that hasn't passed.
+  while p.kind = 'renewal' and next_date is not null and next_date <= d loop
+    next_date := app.maint_next(next_date, p.every_unit, p.every_count);
+  end loop;
+
+  update public.as_maint_plans
+  set last_done = greatest(coalesce(last_done, d), d),
+      next_due = coalesce(next_date, next_due),
+      status = case when next_date is null then 'ended' else status end,
+      open_ticket_id = null
+  where id = p.id;
+  return next_date;
+end;
+$$;
+
+-- Jobs for a plan with no date yet say "(date to confirm)".
+create or replace function app.maint_make_job(p_plan uuid, p_actor uuid, p_auto boolean default false)
+returns integer
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  p public.as_maint_plans%rowtype;
+  t_id uuid;
+  t_no integer;
+begin
+  select * into p from public.as_maint_plans where id = p_plan for update;
+  if not found then
+    raise exception 'Maintenance plan not found' using errcode = 'P0002';
+  end if;
+  if p.kind = 'renewal' then
+    raise exception 'Renewals don''t need a job visit' using errcode = '22023';
+  end if;
+  if p.open_ticket_id is not null then
+    select number into t_no from public.as_tickets where id = p.open_ticket_id;
+    if found then return t_no; end if;
+  end if;
+
+  insert into public.as_tickets (subject, status, priority, customer_id, site_id, assigned_to, source, created_by)
+  values (left('Maintenance: ' || p.title || coalesce(' (due ' || to_char(p.next_due, 'DD Mon YYYY') || ')', ' (date to confirm)'), 300),
+          case when p.assigned_to is null then 'new' else 'assigned' end, 'normal',
+          p.customer_id, p.site_id, p.assigned_to, 'staff', p_actor)
+  returning id, number into t_id, t_no;
+  insert into public.as_visits (ticket_id, created_by) values (t_id, p_actor);
+  insert into public.as_messages (ticket_id, kind, author_id, body)
+  values (t_id, 'event', p_actor,
+          case when p_auto then 'Job created by itself from the maintenance plan' else 'Job created from the maintenance plan' end
+          || ' — signing the visit marks the plan done.');
+  if p.notes is not null then
+    insert into public.as_messages (ticket_id, kind, author_id, body)
+    values (t_id, 'note', p_actor, left('Maintenance plan notes: ' || p.notes, 8000));
+  end if;
+  update public.as_maint_plans set open_ticket_id = t_id where id = p.id;
+  return t_no;
+end;
+$$;
+revoke all on function app.maint_make_job(uuid, uuid, boolean) from public, anon, authenticated;
+
+-- Daily job: plans with no date are skipped by the due/overdue checks (their date is empty), and chased after 14 days.
+create or replace function public.queue_maint_reminders()
+returns integer
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  today date := public.malta_today();
+  r record;
+  n integer := 0;
+  u uuid;
+  link text;
+  what text;
+  body text;
+  deadline date;
+begin
+  for r in
+    select p.*, c.name as customer_name, s.name as site_name,
+           least(p.next_due, (select min(e.next_test) from public.as_maint_equipment e where e.plan_id = p.id and e.status = 'active')) as due
+    from public.as_maint_plans p
+    join public.as_customers c on c.id = p.customer_id
+    left join public.as_sites s on s.id = p.site_id
+    where p.status = 'active'
+  loop
+    link := '/aftersales/maintenance/' || r.id;
+    what := case when r.kind = 'renewal' then 'Renewal' else 'Maintenance' end;
+    body := r.customer_name || coalesce(' · ' || r.site_name, '');
+
+    -- Coming up (once per due date): the person it's given to, or the managers.
+    if r.due >= today and today >= r.due - r.remind_days and r.reminded_due is distinct from r.due then
+      if r.assigned_to is not null then
+        n := n + app.maint_tell(r.assigned_to, 'maint.due', what || ' due ' || to_char(r.due, 'DD Mon') || ': ' || r.title, body, link);
+      else
+        for u in select app.maint_manager_people() loop
+          n := n + app.maint_tell(u, 'maint.due', what || ' due ' || to_char(r.due, 'DD Mon') || ' (nobody has it): ' || r.title, body, link);
+        end loop;
+      end if;
+      update public.as_maint_plans set reminded_due = r.due where id = r.id;
+    end if;
+
+    -- Make the job by itself on the first reminder day (or later, if it was missed).
+    if r.auto_job and r.kind <> 'renewal' and r.open_ticket_id is null and today >= r.due - r.remind_days then
+      perform app.maint_make_job(r.id, null, true);
+    end if;
+
+    -- Overdue: the day after, then once a week — the person and the managers.
+    if r.due < today and ((today - r.due) = 1 or (today - r.due) % 7 = 0) then
+      for u in select distinct x from (select r.assigned_to as x union all select app.maint_manager_people()) q where x is not null loop
+        n := n + app.maint_tell(u, 'maint.overdue', what || ' overdue (' || (today - r.due) || ' day' || case when today - r.due = 1 then '' else 's' end || '): ' || r.title, body, link);
+      end loop;
+    end if;
+
+    -- Renewals: a week before, and on, the last day to cancel.
+    if r.kind = 'renewal' and r.notice_days is not null then
+      deadline := r.next_due - r.notice_days;
+      if today = deadline - 7 or today = deadline then
+        for u in select distinct x from (select r.assigned_to as x union all select app.maint_manager_people()) q where x is not null loop
+          n := n + app.maint_tell(u, 'maint.due',
+            case when today = deadline then 'Last day to cancel: ' else 'Cancel by ' || to_char(deadline, 'DD Mon') || ' if not renewing: ' end || r.title,
+            body || coalesce(' · ' || r.supplier, ''), link);
+        end loop;
+      end if;
+    end if;
+  end loop;
+
+  -- No date yet for 14 days: chase the client — the person it's given to (or the managers), then once a week.
+  for r in
+    select p.*, c.name as customer_name, s.name as site_name
+    from public.as_maint_plans p
+    join public.as_customers c on c.id = p.customer_id
+    left join public.as_sites s on s.id = p.site_id
+    where p.status = 'active' and p.next_due is null
+      and p.undated_since <= now() - interval '14 days'
+      and (p.chased_at is null or p.chased_at <= now() - interval '7 days' + interval '1 hour')
+  loop
+    link := '/aftersales/maintenance/' || r.id;
+    body := r.customer_name || coalesce(' · ' || r.site_name, '') || ' — chase the client for a date.';
+    if r.assigned_to is not null then
+      n := n + app.maint_tell(r.assigned_to, 'maint.due', 'Still needs a date: ' || r.title, body, link);
+    else
+      for u in select app.maint_manager_people() loop
+        n := n + app.maint_tell(u, 'maint.due', 'Still needs a date (nobody has it): ' || r.title, body, link);
+      end loop;
+    end if;
+    update public.as_maint_plans set chased_at = now() where id = r.id;
+  end loop;
+  return n;
+end;
+$$;
+revoke all on function public.queue_maint_reminders() from public, anon, authenticated;
+grant execute on function public.queue_maint_reminders() to service_role;
+
+-- The report also counts plans waiting for a date.
+create or replace function public.as_maint_report(p_from date, p_to date)
+returns jsonb
+language sql stable security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'done', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', h.id, 'plan_id', p.id, 'title', p.title, 'kind', p.kind,
+        'customer', c.name, 'site', s.name,
+        'done_on', h.done_on, 'due_was', h.due_was,
+        'done_by', app.person_name(h.done_by), 'done_by_id', h.done_by,
+        'ticket_number', (select t.number from public.as_tickets t where t.id = h.ticket_id),
+        'equipment_count', cardinality(h.equipment), 'notes', h.notes
+      ) order by h.done_on, p.title)
+      from public.as_maint_history h
+      join public.as_maint_plans p on p.id = h.plan_id
+      join public.as_customers c on c.id = p.customer_id
+      left join public.as_sites s on s.id = p.site_id
+      where h.done_on between p_from and p_to
+    ), '[]'),
+    'open', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'plan_id', p.id, 'title', p.title, 'kind', p.kind,
+        'customer', c.name, 'site', s.name, 'due', p.next_due,
+        'assigned', app.person_name(p.assigned_to), 'assigned_id', p.assigned_to
+      ) order by p.next_due, p.title)
+      from public.as_maint_plans p
+      join public.as_customers c on c.id = p.customer_id
+      left join public.as_sites s on s.id = p.site_id
+      where p.status = 'active' and p.next_due <= p_to
+    ), '[]'),
+    'undated', (select count(*) from public.as_maint_plans p where p.status = 'active' and p.next_due is null)
+  )
+$$;
+revoke all on function public.as_maint_report(date, date) from public, anon;
+grant execute on function public.as_maint_report(date, date) to authenticated;

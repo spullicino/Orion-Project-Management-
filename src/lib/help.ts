@@ -1089,9 +1089,10 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Maintenance: service visits, equipment and renewals",
         steps: [
-          "Open **Aftersales** → **Maintenance**. Plans are grouped into **Overdue**, **Due this month** (or within their reminder days), **Coming up** and **Later**. Tap **Calendar** to see them by month — repeating plans show on every date they fall.",
+          "Open **Aftersales** → **Maintenance**. Plans are grouped into **Date to confirm**, **Overdue**, **Due this month** (or within their reminder days), **Coming up** and **Later**. Tap **Calendar** to see them by month — repeating plans show on every date they fall.",
           "Administrators and managers tap **New plan**. Choose the type: **Visit** (e.g. six-monthly AC service), **Equipment** (e.g. fire extinguishers) or **Renewal** (e.g. PBX yearly subscription — add the supplier, licence number and notice to cancel).",
           "Choose the customer and site — any customer, even an old job that was never in the app (tap **New customer** in the picker). Set **How often**, the **Next due** date, the technician and how many days before to remind.",
+          "**No date from the client yet?** Leave the date empty and save — the plan goes under **Date to confirm**, with no reminders, jobs or calendar dates. When the client confirms, tap **Set date** (on the list or on the plan). You can also tap **Clear date (to confirm)** in **Edit** to put a plan back on hold for a date.",
           "Equipment plans: open the plan and tap **Add item** for each unit (what it is, size, location, serial, made, last service). Give an item its own **Test / refill due** date if it needs one sooner — the plan then shows as due on that date.",
           "When it's time, a manager taps **Create job**: a ticket with a visit is made for the technician. Or switch on **Make the job by itself** in the plan, and the job is made on the first reminder day. The technician does the visit as usual (timer, work done, signatures).",
           "**Signing the visit marks the plan done** by itself (the work done becomes the note). You can also tap **Mark done** — the technician or a manager — to tick what was serviced and add notes. It's kept in the **History**, and the next date is worked out: visits and equipment from the day done, renewals from the renewal date. A **Once only** plan ends.",
@@ -1104,9 +1105,10 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "Every morning the app sends reminders (in the app and to your phone): when a plan comes into its reminder days, the person it's given to is told — or the managers, if nobody has it.",
           "Overdue plans remind the person and the managers the day after, then once a week until done.",
+          "Plans with **Date to confirm**: if a plan is still without a date after 14 days, the person it's given to (or the managers, if nobody has it) gets “Still needs a date” — then once a week until a date is set.",
           "Renewals with a **notice to cancel**: a reminder a week before the last day to cancel, and on the day.",
-          "The **Maintenance due** card on Home shows what's due for you (managers also see everything overdue, and plans nobody has). Move or hide it with **Arrange** on Home.",
-          "**Maintenance** → **Report**: pick a month to see what was done, how much was on time, what's still open, and a count per person. Download it for Excel or print it.",
+          "The **Maintenance due** card on Home shows what's due for you (managers also see everything overdue, and plans nobody has), plus how many plans **need a date**. Move or hide it with **Arrange** on Home.",
+          "**Maintenance** → **Report**: pick a month to see what was done, how much was on time, what's still open, how many plans are waiting for a date, and a count per person. Download it for Excel or print it.",
         ],
         tip: "Turn the reminders off in **Profile** → **Notifications** (Maintenance). Reminders go to Orion staff only — not to clients.",
       },

@@ -394,7 +394,7 @@ export default async function HomePage({
             ? [
                 {
                   id: "maintenance" as const,
-                  node: pickMaintHome(maintPlans, profile.id, today, maintManager).rows.length ? (
+                  node: ((h) => h.rows.length || h.undated)(pickMaintHome(maintPlans, profile.id, today, maintManager)) ? (
                     <MaintHome
                       plans={maintPlans}
                       meId={profile.id}

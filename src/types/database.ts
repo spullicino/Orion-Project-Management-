@@ -565,13 +565,13 @@ export type Database = {
       as_maint_plans: Table<
         {
           id: string; customer_id: string; site_id: string | null; project_id: string | null; kind: "visit" | "equipment" | "renewal"; title: string; notes: string | null;
-          every_unit: "weeks" | "months" | "years" | null; every_count: number | null; next_due: string; remind_days: number; assigned_to: string | null;
+          every_unit: "weeks" | "months" | "years" | null; every_count: number | null; next_due: string | null; remind_days: number; assigned_to: string | null;
           status: "active" | "paused" | "ended"; last_done: string | null; supplier: string | null; reference: string | null; notice_days: number | null;
-          open_ticket_id: string | null; created_by: string | null; created_at: string; updated_at: string; auto_job?: boolean; reminded_due?: string | null;
+          open_ticket_id: string | null; created_by: string | null; created_at: string; updated_at: string; auto_job?: boolean; reminded_due?: string | null; undated_since?: string | null; chased_at?: string | null;
         },
         {
           id?: string; customer_id: string; site_id?: string | null; project_id?: string | null; kind: "visit" | "equipment" | "renewal"; title: string; notes?: string | null;
-          every_unit?: "weeks" | "months" | "years" | null; every_count?: number | null; next_due: string; remind_days?: number; assigned_to?: string | null;
+          every_unit?: "weeks" | "months" | "years" | null; every_count?: number | null; next_due?: string | null; remind_days?: number; assigned_to?: string | null;
           status?: "active" | "paused" | "ended"; supplier?: string | null; reference?: string | null; notice_days?: number | null; created_by?: string | null; auto_job?: boolean;
         }
       >;

@@ -17,7 +17,8 @@ export type MaintDoneLine = {
   notes: string | null;
 };
 export type MaintOpenLine = { plan_id: string; title: string; kind: MaintKind; customer: string; site: string | null; due: string; assigned: string | null; assigned_id: string | null };
-export type MaintReportData = { done: MaintDoneLine[]; open: MaintOpenLine[] };
+/** `undated`: active plans still waiting for the client to confirm a date (database update 0062). */
+export type MaintReportData = { done: MaintDoneLine[]; open: MaintOpenLine[]; undated?: number };
 
 /** Days late (0 when on time or with no due date). */
 export const daysLate = (l: Pick<MaintDoneLine, "done_on" | "due_was">) => (l.due_was ? Math.max(0, daysBetween(l.due_was, l.done_on)) : 0);

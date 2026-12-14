@@ -12,7 +12,9 @@ const fail = (error: string): Result<never> => ({ ok: false, error });
 const uuid = z.string().uuid();
 const first = (e: z.ZodError) => e.issues[0]?.message ?? "Check the details";
 const friendly = (m: string) =>
-  /auto_job|reminded_due|as_maint_report|queue_maint/.test(m) && /does not exist|schema cache|Could not find/.test(m)
+  /undated_since|chased_at|null value in column "next_due"/.test(m)
+    ? "Run database update 0062 first."
+    : /auto_job|reminded_due|as_maint_report|queue_maint/.test(m) && /does not exist|schema cache|Could not find/.test(m)
     ? "Run database update 0057 first."
     : /as_maint|maint_/.test(m) && /does not exist|schema cache|Could not find/.test(m)
     ? "Run database update 0056 first."
@@ -67,6 +69,18 @@ export async function setPlanStatus(id: string, status: "active" | "paused" | "e
   if (error) return fail(friendly(error.message));
   refresh(id);
   return { ok: true };
+}
+
+/** Fill in the date once the client confirms it (for plans saved with "Date to confirm"). */
+export async function setPlanDate(id: string, date: string): Promise<Result> {
+  if (!(await member(true))) return fail(MANAGERS);
+  if (!uuid.safeParse(id).success) return fail("Invalid plan");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) return fail("Choose a date");
+  const supabase = await createClient();
+  const { error } = await supabase.from("as_maint_plans").update({ next_due: date }).eq("id", id);
+  if (error) return fail(friendly(error.message));
+  refresh(id);
+  return { ok: true, message: "Date set" };
 }
 
 export async function deletePlan(id: string): Promise<Result> {

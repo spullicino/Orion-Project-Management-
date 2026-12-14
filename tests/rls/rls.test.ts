@@ -3883,3 +3883,62 @@ describe("Emoji reactions on task comments (0061)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Maintenance plans with no date yet (0062)", () => {
+  type Row = Record<string, unknown>;
+  const grant = (u: string, level: "agent" | "manager") =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', 'aftersales', '${level}', '${USERS.admin}');`;
+  const C = "60000000-0000-4000-8000-0000000006d1";
+  const P = "60000000-0000-4000-8000-0000000006d2";
+  const base = `${grant(USERS.tech1, "agent")}
+    insert into public.as_customers (id, name, created_by) values ('${C}', 'Harbour Hotel', '${USERS.admin}');`;
+  const plan = (kind = "visit", cols = "", vals = "") =>
+    `insert into public.as_maint_plans (id, customer_id, kind, title, every_unit, every_count, next_due, auto_job, assigned_to, created_by${cols})
+     values ('${P}', '${C}', '${kind}', 'AC service', 'months', 6, null, true, '${USERS.tech1}', '${USERS.admin}'${vals});`;
+  const notes = async (db: { query: <T>(s: string) => Promise<T[]> }) =>
+    (await db.query<Row>("select title from public.notifications where type like 'maint.%' order by title")).map((r) => String(r.title));
+
+  it("saves without a date: no reminders, no automatic job, not in the report's due list (but counted)", async () => {
+    await withSetup(`${base} ${plan()} select public.queue_maint_reminders();`, USERS.tech1, async (db) => {
+      expect(await notes(db)).toEqual([]);
+      const [p] = await db.query<Row>(`select next_due, open_ticket_id, undated_since from public.as_maint_plans where id = '${P}'`);
+      expect(p).toMatchObject({ next_due: null, open_ticket_id: null });
+      expect(p.undated_since).not.toBeNull();
+      const [{ r }] = await db.query<Row>("select public.as_maint_report(public.malta_today() - 30, public.malta_today() + 30) as r");
+      expect(r).toMatchObject({ open: [], undated: 1 });
+      const list = (await db.query<Row>("select public.as_maint_list() as l"))[0].l as Row[];
+      expect(list[0]).toMatchObject({ next_due: null, due: null });
+    });
+  });
+
+  it("after 14 days with no date the person is told to chase the client, then once a week", async () => {
+    const old = `${base} ${plan()} update public.as_maint_plans set undated_since = now() - interval '15 days' where id = '${P}';`;
+    await withSetup(`${old} select public.queue_maint_reminders(); select public.queue_maint_reminders();`, USERS.tech1, async (db) => {
+      expect(await notes(db)).toEqual(["Still needs a date: AC service"]);
+      expect((await db.query<Row>(`select chased_at from public.as_maint_plans where id = '${P}'`))[0].chased_at).not.toBeNull();
+    });
+    await withSetup(`${base} ${plan()} update public.as_maint_plans set undated_since = now() - interval '10 days' where id = '${P}'; select public.queue_maint_reminders();`, USERS.tech1, async (db) => {
+      expect(await notes(db)).toEqual([]);
+    });
+    // Given a date: the chasing stops and the plan runs as usual.
+    await withSetup(`${old} update public.as_maint_plans set next_due = public.malta_today() + 60 where id = '${P}'; select public.queue_maint_reminders();`, USERS.tech1, async (db) => {
+      expect(await notes(db)).toEqual([]);
+      expect((await db.query<Row>(`select undated_since from public.as_maint_plans where id = '${P}'`))[0].undated_since).toBeNull();
+    });
+  });
+
+  it("done before it had a date: a repeating plan carries on from the day it was done; a job says date to confirm", async () => {
+    await withSetup(`${base} ${plan()}`, USERS.admin, async (db) => {
+      const [{ n }] = await db.query<Row>(`select public.as_maint_create_job('${P}') as n`);
+      expect((await db.query<Row>(`select subject from public.as_tickets where number = ${n}`))[0].subject).toBe("Maintenance: AC service (date to confirm)");
+      await db.query(`select public.as_maint_done('${P}', public.malta_today(), null, null)`);
+      const [p] = await db.query<Row>(`select next_due = (public.malta_today() + interval '6 months')::date as ok, status from public.as_maint_plans where id = '${P}'`);
+      expect(p).toMatchObject({ ok: true, status: "active" });
+    });
+    await withSetup(`${base} ${plan("renewal")}`, USERS.admin, async (db) => {
+      await db.query(`select public.as_maint_done('${P}', public.malta_today(), null, null)`);
+      expect((await db.query<Row>(`select status, next_due > public.malta_today() as later from public.as_maint_plans where id = '${P}'`))[0]).toMatchObject({ status: "active", later: true });
+    });
+  });
+});

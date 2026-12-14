@@ -101,9 +101,10 @@ export type MaintListItem = {
   status: MaintStatus;
   every_unit: MaintUnit | null;
   every_count: number | null;
-  next_due: string;
-  /** The plan's date, or an earlier equipment test date. */
-  due: string;
+  /** Null = "Date to confirm" (database update 0062). */
+  next_due: string | null;
+  /** The plan's date, or an earlier equipment test date (null when neither is set). */
+  due: string | null;
   remind_days: number;
   last_done: string | null;
   customer: { id: string; name: string };
@@ -128,7 +129,8 @@ export type MaintPlan = {
   notes: string | null;
   every_unit: MaintUnit | null;
   every_count: number | null;
-  next_due: string;
+  /** Null = "Date to confirm" (database update 0062). */
+  next_due: string | null;
   remind_days: number;
   assigned_to: string | null;
   status: MaintStatus;

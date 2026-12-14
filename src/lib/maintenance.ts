@@ -53,12 +53,13 @@ export function repeatLabel(unit: MaintUnit | null, count: number | null) {
   return count === 1 ? `Every ${one}` : `Every ${count} ${unit}`;
 }
 
-export type DueGroup = "overdue" | "month" | "soon" | "later";
+export type DueGroup = "undated" | "overdue" | "month" | "soon" | "later";
 /**
- * Overdue (before today), Due this month (by the end of this month, or within its
+ * Date to confirm (no date yet — waiting for the client), Overdue (before today), Due this month (by the end of this month, or within its
  * reminder days), Coming up (the next 3 months) and Later.
  */
-export function dueGroup(due: string, today: string, remindDays = 14): DueGroup {
+export function dueGroup(due: string | null, today: string, remindDays = 14): DueGroup {
+  if (!due) return "undated";
   if (due < today) return "overdue";
   const [y, m] = parts(today);
   const monthEnd = isoDate(y, m, daysIn(y, m));
@@ -67,14 +68,16 @@ export function dueGroup(due: string, today: string, remindDays = 14): DueGroup 
   return "later";
 }
 export const DUE_GROUPS: { key: DueGroup; label: string }[] = [
+  { key: "undated", label: "Date to confirm" },
   { key: "overdue", label: "Overdue" },
   { key: "month", label: "Due this month" },
   { key: "soon", label: "Coming up (next 3 months)" },
   { key: "later", label: "Later" },
 ];
 
-/** "Due today", "Due in 5 days", "3 days overdue", "Due in 2 months". */
-export function dueLabel(due: string, today: string) {
+/** "Due today", "Due in 5 days", "3 days overdue", "Due in 2 months" — or "Date to confirm" when there's no date yet. */
+export function dueLabel(due: string | null, today: string) {
+  if (!due) return "Date to confirm";
   const n = daysBetween(today, due);
   if (n === 0) return "Due today";
   if (n === 1) return "Due tomorrow";
@@ -90,7 +93,7 @@ export function dueLabel(due: string, today: string) {
  * The dates a plan falls on between `from` and `to` (inclusive), starting from its
  * next due date and repeating — for the calendar. Capped so a weekly plan can't run away.
  */
-export function occurrences(plan: { next_due: string; every_unit: MaintUnit | null; every_count: number | null }, from: string, to: string, max = 60) {
+export function occurrences(plan: { next_due: string | null; every_unit: MaintUnit | null; every_count: number | null }, from: string, to: string, max = 60) {
   const out: string[] = [];
   let d: string | null = plan.next_due;
   let guard = 0;

@@ -71,6 +71,13 @@ export function MaintReportView({ data, month, months, isPast }: { data: MaintRe
         <Tile label={isPast ? "Still open from this month" : "Due by month end, not done"} value={s.open} tone={s.open ? "text-destructive" : undefined} hint="as of today" />
       </div>
 
+      {(data.undated ?? 0) > 0 && (
+        <Link href="/aftersales/maintenance" className="flex min-h-11 items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm font-medium text-amber-900 hover:bg-amber-500/20 dark:text-amber-200 print:border-0 print:bg-transparent">
+          <span aria-hidden>📅</span>
+          {data.undated} plan{data.undated === 1 ? "" : "s"} waiting for a date from the client (not counted above)
+        </Link>
+      )}
+
       {s.people.length > 0 && (
         <Card>
           <CardHeader>

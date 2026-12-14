@@ -155,7 +155,8 @@ export const maintPlanSchema = z
     notes: opt(4000),
     every_unit: z.enum(["weeks", "months", "years"]).nullable(),
     every_count: z.number().int().min(1).max(120).nullable(),
-    next_due: isoDay,
+    /** Empty = "Date to confirm" until the client confirms (database update 0062). */
+    next_due: z.preprocess((v) => (v === "" ? null : v), isoDay.nullable()),
     remind_days: z.number().int().min(0).max(365),
     assigned_to: uuid.nullable().default(null),
     supplier: opt(160),
