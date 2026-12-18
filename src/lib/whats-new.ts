@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-18-notification-tick",
+    date: "2026-12-18",
+    title: "Tick off a notification without opening it",
+    body: "In the 🔔 notifications, a round ✓ now shows when you can already see the whole message — tap it to mark just that one as read. If the message is cut off or has files (📎), there's no ✓: open it to read the rest.",
+    help: "/help#notifications",
+  },
+  {
     id: "2026-12-18-notification-files",
     date: "2026-12-18",
     title: "📎 See which notifications have files",

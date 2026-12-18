@@ -814,6 +814,15 @@ export const HELP_TOPICS: HelpTopic[] = [
         tip: "On iPhone this only works when the app is installed on your Home Screen (iOS 16.4 or newer).",
       },
       {
+        title: "Mark one notification as read",
+        steps: [
+          "Tap the 🔔 bell. When you can already see the **whole** message, a round **✓** shows on the right — tap it to mark just that one as read, without opening it.",
+          "No ✓ (just the blue dot)? There's more to see: the text is cut off with “…”, it's a long message, or it has files (📎). Tap the notification to open it — that marks it as read.",
+          "**Mark all as read** still clears everything at once.",
+        ],
+        tip: "On a wider screen more text fits, so a message may get the ✓ on a tablet but not on a phone.",
+      },
+      {
         title: "📎 Notifications with files",
         steps: [
           "Tap the 🔔 bell. A notification shows a 📎 paperclip with a count when what it's about came with files — e.g. **📎 2 attachments** on a task comment, **📎 4 photos** on a daily update, or attachments on a customer's email to an Aftersales ticket.",

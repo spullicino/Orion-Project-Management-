@@ -1,12 +1,13 @@
 "use client";
 
-import { AtSign, Bell, BellRing, SmilePlus, NotebookTabs, Package, CalendarClock, CheckCheck, ClipboardPenLine, Loader2, MessageSquare, Paperclip, RefreshCw, UserPlus, AlertTriangle, Megaphone } from "lucide-react";
+import { AtSign, Bell, BellRing, Check, SmilePlus, NotebookTabs, Package, CalendarClock, CheckCheck, ClipboardPenLine, Loader2, MessageSquare, Paperclip, RefreshCw, UserPlus, AlertTriangle, Megaphone } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { loadNotifications, markNotificationsRead, type Notification } from "@/app/(app)/notifications/actions";
 import { Button } from "@/components/ui/button";
 import { listTime } from "@/lib/chat";
+import { wholeMessageShown } from "@/lib/notification-read";
 import { cn } from "@/lib/utils";
 import { useNotifications } from "./notifications-provider";
 
@@ -52,6 +53,17 @@ export function NotificationsList({ initial }: { initial: Notification[] }) {
     if (n.link) router.push(n.link);
   };
 
+  /** ✓ on a notification whose whole message is already on screen. */
+  const markOne = async (n: Notification) => {
+    setItems((xs) => xs.map((x) => (x.id === n.id ? { ...x, read_at: new Date().toISOString() } : x)));
+    const res = await markNotificationsRead([n.id]);
+    if (!res.ok) {
+      setItems((xs) => xs.map((x) => (x.id === n.id ? { ...x, read_at: null } : x)));
+      return void toast.error(res.error);
+    }
+    refresh();
+  };
+
   return (
     <div className="grid content-start gap-3">
       {unread > 0 && (
@@ -74,32 +86,9 @@ export function NotificationsList({ initial }: { initial: Notification[] }) {
         <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">You&apos;re all caught up. 🎉</p>
       ) : (
         <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-          {items.map((n) => {
-            const Icon = ICONS[n.type] ?? Bell;
-            return (
-              <li key={n.id}>
-                <button type="button" onClick={() => open(n)} className={cn("flex w-full gap-3 p-4 text-left hover:bg-accent/50", !n.read_at && "bg-primary/5")}>
-                  <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-full", n.type === "task.overdue" ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary")}>
-                    <Icon className="size-5" aria-hidden />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className={cn("block", !n.read_at ? "font-semibold" : "font-medium")}>{n.title}</span>
-                    {n.body && <span className="line-clamp-2 block text-sm text-muted-foreground">{n.body}</span>}
-                    <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                      {listTime(n.created_at)}
-                      {(n.files ?? 0) > 0 && (
-                        <span className="inline-flex items-center gap-0.5 font-medium text-foreground/80">
-                          <Paperclip className="size-3.5" aria-hidden />
-                          {fileLabel(n)}
-                        </span>
-                      )}
-                    </span>
-                  </span>
-                  {!n.read_at && <span className="mt-2 size-2.5 shrink-0 rounded-full bg-primary" aria-label="Unread" />}
-                </button>
-              </li>
-            );
-          })}
+          {items.map((n) => (
+            <NotificationRow key={n.id} n={n} onOpen={() => open(n)} onRead={() => markOne(n)} />
+          ))}
         </ul>
       )}
       {hasMore && (
@@ -120,5 +109,65 @@ export function NotificationsList({ initial }: { initial: Notification[] }) {
         </Button>
       )}
     </div>
+  );
+}
+
+function NotificationRow({ n, onOpen, onRead }: { n: Notification; onOpen: () => void; onRead: () => void }) {
+  const Icon = ICONS[n.type] ?? Bell;
+  const bodyRef = useRef<HTMLSpanElement>(null);
+  const [clamped, setClamped] = useState(true); // until measured: no ✓
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) {
+      setClamped(false);
+      return;
+    }
+    const check = () => setClamped(el.scrollHeight > el.clientHeight + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [n.body]);
+  const canTick = !n.read_at && wholeMessageShown(n, clamped);
+
+  return (
+    <li className={cn("flex items-stretch", !n.read_at && "bg-primary/5")}>
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 gap-3 p-4 text-left hover:bg-accent/50">
+        <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-full", n.type === "task.overdue" ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary")}>
+          <Icon className="size-5" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={cn("block", !n.read_at ? "font-semibold" : "font-medium")}>{n.title}</span>
+          {n.body && (
+            <span ref={bodyRef} className="line-clamp-2 break-words text-sm text-muted-foreground">
+              {n.body}
+            </span>
+          )}
+          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            {listTime(n.created_at)}
+            {(n.files ?? 0) > 0 && (
+              <span className="inline-flex items-center gap-0.5 font-medium text-foreground/80">
+                <Paperclip className="size-3.5" aria-hidden />
+                {fileLabel(n)}
+              </span>
+            )}
+          </span>
+        </span>
+        {!n.read_at && !canTick && <span className="mt-2 size-2.5 shrink-0 rounded-full bg-primary" aria-label="Unread — open it to read the rest" />}
+      </button>
+      {canTick && (
+        <button
+          type="button"
+          onClick={onRead}
+          aria-label={`Mark as read: ${n.title}`}
+          title="Mark as read"
+          className="group flex w-14 shrink-0 items-start justify-center pt-3 hover:bg-accent/50"
+        >
+          <span className="flex size-9 items-center justify-center rounded-full border-2 border-primary text-primary group-hover:bg-primary group-hover:text-primary-foreground">
+            <Check className="size-5" aria-hidden />
+          </span>
+        </button>
+      )}
+    </li>
   );
 }
