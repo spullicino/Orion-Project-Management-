@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-18-notification-files",
+    date: "2026-12-18",
+    title: "📎 See which notifications have files",
+    body: "In the 🔔 notifications, a paperclip now shows when a task comment, daily update or customer email came with files or photos — e.g. 📎 2 attachments or 📎 4 photos — so you know before you open it.",
+    help: "/help#notifications",
+  },
+  {
     id: "2026-12-18-remote-support",
     date: "2026-12-18",
     title: "Log remote support on tickets",

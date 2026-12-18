@@ -4,7 +4,7 @@
 --
 -- Use this ONLY for a brand-new, empty Supabase project. For an existing
 -- installation, run just the new files from supabase/migrations instead.
--- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql, 20270110000060_comment_nudges.sql, 20270111000061_comment_reactions.sql, 20270112000062_maint_date_to_confirm.sql, 20270113000063_remote_visits.sql
+-- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql, 20270110000060_comment_nudges.sql, 20270111000061_comment_reactions.sql, 20270112000062_maint_date_to_confirm.sql, 20270113000063_remote_visits.sql, 20270114000064_notification_files.sql
 -- =====================================================================
 
 -- >>>>>>>>>>>>>>>>>>>> 20261119000001_foundation.sql
@@ -13043,3 +13043,123 @@ begin
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270114000064_notification_files.sql
+-- =====================================================================
+-- Orion Projects — 0064 📎 on notifications that come with files
+--
+-- A notification now knows how many files came with what it's about:
+-- a task comment (project task or my-tasks), a daily update's photos, or a
+-- customer's email on an Aftersales ticket. Files are saved just after the
+-- comment / update / email, so when a file is added (or removed) the count is
+-- worked out again on the notifications made for it at that moment.
+-- Older notifications stay at 0.
+-- =====================================================================
+
+alter table public.notifications add column if not exists files integer not null default 0 check (files >= 0);
+
+-- The notifications made for one thing: same kind, same person who did it (customers'
+-- emails have nobody), made within a
+-- minute of it (they're made in the same step, files come a moment later).
+create or replace function app.notification_files_set(p_types text[], p_actor uuid, p_at timestamptz, p_link text, p_task uuid, p_files integer, p_match_actor boolean default true)
+returns void
+language sql volatile security definer
+set search_path = ''
+as $$
+  update public.notifications n set files = greatest(p_files, 0)
+  where n.type = any (p_types)
+    and n.created_at between p_at - interval '5 seconds' and p_at + interval '1 minute'
+    and (not p_match_actor or n.actor_id is not distinct from p_actor)
+    and (p_link is null or n.link = p_link)
+    and (p_task is null or n.task_id = p_task)
+    and n.files is distinct from greatest(p_files, 0)
+$$;
+
+-- Project task comments (attachments.comment_id).
+create or replace function app.on_comment_file()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  cid uuid := coalesce(new.comment_id, old.comment_id);
+  c public.comments%rowtype;
+begin
+  if cid is null then return null; end if;
+  select * into c from public.comments where id = cid;
+  if not found then return null; end if;
+  perform app.notification_files_set(array['task.comment', 'mention'], c.author_id, c.created_at, null, c.task_id,
+    (select count(*)::integer from public.attachments a where a.comment_id = cid));
+  return null;
+end;
+$$;
+drop trigger if exists attachments_notification_files on public.attachments;
+create trigger attachments_notification_files after insert or delete on public.attachments
+  for each row execute function app.on_comment_file();
+
+-- My-tasks (general task) comments.
+create or replace function app.on_general_comment_file()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  cid uuid := coalesce(new.comment_id, old.comment_id);
+  c public.general_task_comments%rowtype;
+begin
+  select * into c from public.general_task_comments where id = cid;
+  if not found then return null; end if;
+  perform app.notification_files_set(array['task.comment', 'mention'], c.author_id, c.created_at, '/my-tasks?general=' || c.task_id, null,
+    (select count(*)::integer from public.general_task_comment_files f where f.comment_id = cid));
+  return null;
+end;
+$$;
+drop trigger if exists general_comment_files_notification_files on public.general_task_comment_files;
+create trigger general_comment_files_notification_files after insert or delete on public.general_task_comment_files
+  for each row execute function app.on_general_comment_file();
+
+-- Daily update photos.
+create or replace function app.on_daily_photo()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := coalesce(new.daily_update_id, old.daily_update_id);
+  d public.daily_updates%rowtype;
+begin
+  select * into d from public.daily_updates where id = uid;
+  if not found then return null; end if;
+  perform app.notification_files_set(array['daily.new'], d.author_id, d.created_at, null, null,
+    (select count(*)::integer from public.daily_update_photos p where p.daily_update_id = uid));
+  return null;
+end;
+$$;
+drop trigger if exists daily_photos_notification_files on public.daily_update_photos;
+create trigger daily_photos_notification_files after insert or delete on public.daily_update_photos
+  for each row execute function app.on_daily_photo();
+
+-- Files on an Aftersales message (e.g. a customer's email with attachments).
+create or replace function app.on_ticket_file()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  mid uuid := coalesce(new.message_id, old.message_id);
+  m public.as_messages%rowtype;
+  num integer;
+begin
+  if mid is null then return null; end if;
+  select * into m from public.as_messages where id = mid;
+  if not found then return null; end if;
+  select t.number into num from public.as_tickets t where t.id = m.ticket_id;
+  perform app.notification_files_set(array['ticket.customer', 'ticket.new'], null, m.created_at, '/aftersales/tickets/' || num, null,
+    (select count(*)::integer from public.as_files f where f.message_id = mid and coalesce(f.file_role, '') not in ('report')), false);
+  return null;
+end;
+$$;
+drop trigger if exists as_files_notification_files on public.as_files;
+create trigger as_files_notification_files after insert or delete on public.as_files
+  for each row execute function app.on_ticket_file();

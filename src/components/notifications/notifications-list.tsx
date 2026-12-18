@@ -1,6 +1,6 @@
 "use client";
 
-import { AtSign, Bell, BellRing, SmilePlus, NotebookTabs, Package, CalendarClock, CheckCheck, ClipboardPenLine, Loader2, MessageSquare, RefreshCw, UserPlus, AlertTriangle, Megaphone } from "lucide-react";
+import { AtSign, Bell, BellRing, SmilePlus, NotebookTabs, Package, CalendarClock, CheckCheck, ClipboardPenLine, Loader2, MessageSquare, Paperclip, RefreshCw, UserPlus, AlertTriangle, Megaphone } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -26,6 +26,13 @@ const ICONS: Record<string, typeof Bell> = {
   "material.new": Package,
   "material.status": Package,
   "material.comment": Package,
+};
+
+/** "2 photos", "1 file"… — daily updates only ever have photos. */
+const fileLabel = (n: Notification) => {
+  const k = n.files ?? 0;
+  const noun = n.type === "daily.new" ? "photo" : "attachment";
+  return `${k} ${noun}${k === 1 ? "" : "s"}`;
 };
 
 export function NotificationsList({ initial }: { initial: Notification[] }) {
@@ -78,7 +85,15 @@ export function NotificationsList({ initial }: { initial: Notification[] }) {
                   <span className="min-w-0 flex-1">
                     <span className={cn("block", !n.read_at ? "font-semibold" : "font-medium")}>{n.title}</span>
                     {n.body && <span className="line-clamp-2 block text-sm text-muted-foreground">{n.body}</span>}
-                    <span className="mt-0.5 block text-xs text-muted-foreground">{listTime(n.created_at)}</span>
+                    <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                      {listTime(n.created_at)}
+                      {(n.files ?? 0) > 0 && (
+                        <span className="inline-flex items-center gap-0.5 font-medium text-foreground/80">
+                          <Paperclip className="size-3.5" aria-hidden />
+                          {fileLabel(n)}
+                        </span>
+                      )}
+                    </span>
                   </span>
                   {!n.read_at && <span className="mt-2 size-2.5 shrink-0 rounded-full bg-primary" aria-label="Unread" />}
                 </button>

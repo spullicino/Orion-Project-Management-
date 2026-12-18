@@ -4031,3 +4031,51 @@ describe("Remote support visits (0063)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("📎 file counts on notifications (0064)", () => {
+  type Row = Record<string, unknown>;
+  const C = "c1000000-0000-4000-8000-000000000064";
+  const files = async (db: { query: <T>(s: string) => Promise<T[]> }, type: string) =>
+    (await db.query<Row>(`select files from public.notifications where type = '${type}' order by created_at`)).map((r) => r.files);
+
+  it("a task comment's files and a daily update's photos are counted on their notifications (and go down when removed)", async () => {
+    const people = `insert into public.task_assignees (task_id, user_id) values ('${TASKS.vallettaPartitions}', '${USERS.manager}') on conflict do nothing;
+      insert into public.project_members (project_id, user_id) values ('${PROJECTS.valletta}', '${USERS.manager}') on conflict do nothing;`;
+    await withSetup("", USERS.admin, async (db) => {
+      await db.query("reset role");
+      await db.query(people);
+      await db.query(`insert into public.comments (id, task_id, author_id, body) values ('${C}', '${TASKS.vallettaPartitions}', '${USERS.tech1}', 'Photos of the wall')`);
+      const before = await files(db, "task.comment");
+      expect(before.length).toBeGreaterThan(0);
+      expect(before.every((f) => f === 0)).toBe(true);
+      for (const n of [1, 2])
+        await db.query(`insert into public.attachments (task_id, storage_path, file_name, uploaded_by, comment_id)
+          values ('${TASKS.vallettaPartitions}', '${PROJECTS.valletta}/tasks/${TASKS.vallettaPartitions}/p${n}.jpg', 'p${n}.jpg', '${USERS.tech1}', '${C}')`);
+      expect((await files(db, "task.comment")).every((f) => f === 2)).toBe(true);
+      await db.query(`delete from public.attachments where storage_path like '%/p1.jpg'`);
+      expect((await files(db, "task.comment")).every((f) => f === 1)).toBe(true);
+
+      const [{ id }] = await db.query<Row>(`insert into public.daily_updates (project_id, author_id, work_done) values ('${PROJECTS.valletta}', '${USERS.tech1}', 'Partitions up') returning id`);
+      expect((await files(db, "daily.new")).length).toBeGreaterThan(0);
+      await db.query(`insert into public.daily_update_photos (daily_update_id, project_id, storage_path) values ('${id}', '${PROJECTS.valletta}', 'daily/x1.jpg'), ('${id}', '${PROJECTS.valletta}', 'daily/x2.jpg'), ('${id}', '${PROJECTS.valletta}', 'daily/x3.jpg')`);
+      expect((await files(db, "daily.new")).every((f) => f === 3)).toBe(true);
+      // Other notifications are untouched.
+      expect(await count(db, "select 1 from public.notifications where files > 0 and type not in ('task.comment', 'mention', 'daily.new')")).toBe(0);
+    });
+  });
+
+  it("a customer's email with attachments shows them on 'the customer wrote'", async () => {
+    const T = "70000000-0000-4000-8000-0000000064a1";
+    const setup = `insert into public.module_access (user_id, module, level, granted_by) values ('${USERS.tech1}', 'aftersales', 'agent', '${USERS.admin}');
+      insert into public.as_tickets (id, subject, created_by, assigned_to) values ('${T}', 'Alarm beeping', '${USERS.admin}', '${USERS.tech1}');`;
+    await withSetup(setup, USERS.admin, async (db) => {
+      await db.query("reset role");
+      const [{ id }] = await db.query<Row>(`insert into public.as_messages (ticket_id, kind, from_name, body) values ('${T}', 'customer', 'Mr Borg', 'Photos attached') returning id`);
+      expect(await files(db, "ticket.customer")).toEqual([0]);
+      await db.query(`insert into public.as_files (id, ticket_id, message_id, storage_path, file_name) values
+        (gen_random_uuid(), '${T}', '${id}', 'tickets/${T}/a.jpg', 'a.jpg'), (gen_random_uuid(), '${T}', '${id}', 'tickets/${T}/b.pdf', 'b.pdf')`);
+      expect(await files(db, "ticket.customer")).toEqual([2]);
+    });
+  });
+});

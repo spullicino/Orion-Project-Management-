@@ -814,6 +814,14 @@ export const HELP_TOPICS: HelpTopic[] = [
         tip: "On iPhone this only works when the app is installed on your Home Screen (iOS 16.4 or newer).",
       },
       {
+        title: "📎 Notifications with files",
+        steps: [
+          "Tap the 🔔 bell. A notification shows a 📎 paperclip with a count when what it's about came with files — e.g. **📎 2 attachments** on a task comment, **📎 4 photos** on a daily update, or attachments on a customer's email to an Aftersales ticket.",
+          "Tap the notification to open it and see the files.",
+        ],
+        tip: "Only notifications from now on show the 📎 — older ones don't.",
+      },
+      {
         title: "Notifications won't turn on (Android)",
         steps: [
           "After tapping **Turn on notifications**, a yellow note explains what went wrong if it doesn't work within about 30 seconds.",

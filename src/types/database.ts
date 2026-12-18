@@ -404,6 +404,7 @@ export type Database = {
           read_at: string | null;
           pushed_at: string | null;
           created_at: string;
+          files?: number;
         },
         { user_id: string; type: string; title: string; body?: string | null; link?: string | null; project_id?: string | null; task_id?: string | null; actor_id?: string | null }
       >;

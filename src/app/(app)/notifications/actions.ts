@@ -17,6 +17,8 @@ export type Notification = {
   link: string | null;
   read_at: string | null;
   created_at: string;
+  /** Files that came with it (📎) — 0 before database update 0064. */
+  files?: number;
 };
 
 export type NotificationPrefs = {
@@ -34,11 +36,15 @@ export async function loadNotifications(before?: string | null): Promise<Result<
   const me = await getCurrentProfile();
   if (!me) return fail("SIGNED_OUT");
   const supabase = await createClient();
-  let q = supabase.from("notifications").select("id, type, title, body, link, read_at, created_at").order("created_at", { ascending: false }).limit(40);
+  // "*" so this keeps working before database update 0064 adds the file count.
+  let q = supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(40);
   if (before) q = q.lt("created_at", before);
   const { data, error } = await q;
   if (error) return fail(error.message);
-  return { ok: true, data: (data ?? []) as Notification[] };
+  return {
+    ok: true,
+    data: (data ?? []).map((n) => ({ id: n.id, type: n.type, title: n.title, body: n.body, link: n.link, read_at: n.read_at, created_at: n.created_at, files: n.files ?? 0 })),
+  };
 }
 
 export async function loadNotificationCount(): Promise<Result<number>> {
