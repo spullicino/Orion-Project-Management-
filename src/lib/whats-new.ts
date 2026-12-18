@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-18-remote-support",
+    date: "2026-12-18",
+    title: "Log remote support on tickets",
+    body: "Aftersales: helped a customer by phone or remote desktop? On the ticket tap New visit → Remote support. Choose how it was done, time it with the timer or add the time afterwards, write the work done and tap Confirm & finish — no signature needed. The Remote support report is saved with the ticket and emailed to the customer (you can untick it).",
+    help: "/help#aftersales",
+  },
+  {
     id: "2026-12-14-maint-date-to-confirm",
     date: "2026-12-14",
     title: "Maintenance plans without a date",

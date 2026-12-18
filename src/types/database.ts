@@ -5,6 +5,10 @@
  * you can regenerate the full file with:
  *   npx supabase gen types typescript --project-id <your-project-ref> > src/types/database.ts
  */
+export type VisitMode = "onsite" | "remote";
+export type RemoteMethod = "phone" | "remote_desktop" | "email" | "other";
+export type VisitLogKind = "travel" | "onsite" | "pause" | "remote";
+
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type AppRole = "admin" | "manager" | "technician" | "basic";
@@ -558,9 +562,10 @@ export type Database = {
           customer_name: string | null; customer_signature_path: string | null; customer_absent_reason: string | null; technician_signature_path: string | null;
           technician_signed_by: string | null; signed_at: string | null; sign_lat: number | null; sign_lng: number | null; version: number; reopened_reason: string | null;
           report_file_id: string | null; emailed_at: string | null; email_to: string | null; email_error: string | null;
+          mode?: VisitMode; remote_method?: RemoteMethod | null; remote_ref?: string | null;
         },
-        { id?: string; ticket_id: string; created_by?: string; number?: number },
-        { work_done?: string | null; report_file_id?: string | null; emailed_at?: string | null; email_to?: string | null; email_error?: string | null }
+        { id?: string; ticket_id: string; created_by?: string; number?: number; mode?: VisitMode; remote_method?: RemoteMethod | null },
+        { work_done?: string | null; remote_method?: RemoteMethod | null; remote_ref?: string | null; report_file_id?: string | null; emailed_at?: string | null; email_to?: string | null; email_error?: string | null }
       >;
       as_maint_plans: Table<
         {
@@ -591,7 +596,7 @@ export type Database = {
       >;
       as_visit_people: Table<{ visit_id: string; user_id: string; added_at: string }, never>;
       as_visit_logs: Table<
-        { id: string; visit_id: string; user_id: string; kind: "travel" | "onsite" | "pause"; started_at: string; ended_at: string | null; start_lat: number | null; start_lng: number | null; end_lat: number | null; end_lng: number | null; client_ref: string | null },
+        { id: string; visit_id: string; user_id: string; kind: VisitLogKind; started_at: string; ended_at: string | null; start_lat: number | null; start_lng: number | null; end_lat: number | null; end_lng: number | null; client_ref: string | null; manual?: boolean },
         never
       >;
       as_visit_materials: Table<
@@ -784,6 +789,9 @@ export type Database = {
       ta_decide_punch_fix: { Args: { p_request: string; p_approve: boolean; p_note: string | null }; Returns: undefined };
       ta_cancel_punch_fix: { Args: { p_request: string }; Returns: undefined };
       as_visit_action: { Args: { p_visit: string; p_action: string; p_at: string | null; p_lat: number | null; p_lng: number | null; p_client_ref: string | null }; Returns: string };
+      as_visit_add_time: { Args: { p_visit: string; p_start: string; p_end: string; p_client_ref: string | null }; Returns: string };
+      as_visit_remove_time: { Args: { p_log: string }; Returns: undefined };
+      as_finish_remote_visit: { Args: { p_visit: string; p_confirmed_by: string | null }; Returns: undefined };
       as_sign_visit: { Args: { p_visit: string; p_customer_name: string | null; p_customer_signature: string | null; p_absent_reason: string | null; p_technician_signature: string; p_lat: number | null; p_lng: number | null }; Returns: undefined };
       as_reopen_visit: { Args: { p_visit: string; p_reason: string }; Returns: undefined };
       as_maint_done: { Args: { p_plan: string; p_done_on: string | null; p_notes: string | null; p_equipment: string[] | null }; Returns: string | null };

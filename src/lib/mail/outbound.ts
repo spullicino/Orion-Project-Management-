@@ -142,7 +142,7 @@ export async function sendAcknowledgement(
  */
 export async function sendVisitReport(
   admin: Admin,
-  opts: { ticketId: string; visitNumber: number; pdf: Buffer; fileName: string; actorId: string },
+  opts: { ticketId: string; visitNumber: number; pdf: Buffer; fileName: string; actorId: string; remote?: boolean },
 ): Promise<{ ok: true; to: string } | { ok: false; error: string }> {
   const { data: t } = await admin.from("as_tickets").select("id, number, subject, contact_id, gmail_thread_id").eq("id", opts.ticketId).maybeSingle();
   if (!t) return { ok: false, error: "Ticket not found" };
@@ -158,8 +158,10 @@ export async function sendVisitReport(
     const raw = await compose({
       from: g.settings.mailbox,
       to,
-      subject: replySubject(ref, `Service report – visit ${opts.visitNumber}`),
-      text: `Dear ${to.name ?? "customer"},\n\nPlease find attached the service report for our visit (${ref}, visit ${opts.visitNumber}), as signed on site.\n\nThank you.${signature ? `\n\n${signature}` : ""}`,
+      subject: replySubject(ref, `${opts.remote ? "Remote support report" : "Service report"} – visit ${opts.visitNumber}`),
+      text: opts.remote
+        ? `Dear ${to.name ?? "customer"},\n\nPlease find attached the report for the remote support we gave you (${ref}), with the time spent and the work done.\n\nThank you.${signature ? `\n\n${signature}` : ""}`
+        : `Dear ${to.name ?? "customer"},\n\nPlease find attached the service report for our visit (${ref}, visit ${opts.visitNumber}), as signed on site.\n\nThank you.${signature ? `\n\n${signature}` : ""}`,
       messageId: id,
       ...headers,
       attachments: [{ filename: opts.fileName, content: opts.pdf, contentType: "application/pdf" }],
@@ -169,7 +171,7 @@ export async function sendVisitReport(
       ticket_id: t.id,
       kind: "event",
       author_id: opts.actorId,
-      body: `Service report for visit ${opts.visitNumber} emailed to ${to.email}`,
+      body: `${opts.remote ? "Remote support report" : "Service report"} for visit ${opts.visitNumber} emailed to ${to.email}`,
       email_message_id: id,
       email_status: "sent",
     });

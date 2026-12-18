@@ -12,13 +12,15 @@ import { getSiteUrl } from "@/lib/site-url";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { fullName } from "@/lib/utils";
-import { signVisitSchema, visitActionSchema, visitMaterialSchema } from "@/lib/validation/aftersales";
+import { addRemoteTimeSchema, finishRemoteSchema, remoteDetailsSchema, signVisitSchema, visitActionSchema, visitMaterialSchema } from "@/lib/validation/aftersales";
 import { buildVisitReport, type VisitReportData } from "@/lib/visit-report";
 
 const fail = (error: string): Result<never> => ({ ok: false, error });
 const uuid = z.string().uuid();
 const need0048 = (m: string) =>
-  /does not exist|schema cache/.test(m) && /as_visit|function|relation/.test(m)
+  /mode|remote_|as_visit_add_time|as_visit_remove_time|as_finish_remote_visit|manual/.test(m) && /does not exist|schema cache|Could not find/.test(m)
+    ? "Run database update 0063 first (remote support)."
+    : /does not exist|schema cache/.test(m) && /as_visit|function|relation/.test(m)
     ? "Run database update 0048 first."
     : /row-level security|permission denied/.test(m)
       ? "You can't change this visit (it may be signed already)."
@@ -39,14 +41,16 @@ async function refreshTicket(ticketId: string) {
 }
 
 /** A new visit on a ticket (the phone chooses the id, so sending it twice is harmless). */
-export async function createVisit(input: { id: string; ticket_id: string }): Promise<Result<{ id: string }>> {
+export async function createVisit(input: { id: string; ticket_id: string; mode?: "onsite" | "remote" }): Promise<Result<{ id: string }>> {
   const me = await worker();
   if (!me) return fail(NOT_ALLOWED);
   if (!uuid.safeParse(input.id).success || !uuid.safeParse(input.ticket_id).success) return fail("Invalid visit");
+  const remote = input.mode === "remote";
   const supabase = await createClient();
   const { data: existing } = await supabase.from("as_visits").select("id").eq("id", input.id).maybeSingle();
   if (!existing) {
-    const { error } = await supabase.from("as_visits").insert({ id: input.id, ticket_id: input.ticket_id, created_by: me.id });
+    // On-site visits leave the type out, so they still work before database update 0063.
+    const { error } = await supabase.from("as_visits").insert({ id: input.id, ticket_id: input.ticket_id, created_by: me.id, ...(remote ? { mode: "remote" as const } : {}) });
     if (error) return fail(need0048(error.message));
   }
   await refreshTicket(input.ticket_id);
@@ -101,6 +105,65 @@ const fromDataUrl = (url: string) => {
   const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(url);
   return m ? Buffer.from(m[1], "base64") : null;
 };
+
+/** Remote support: how it was given, and a reference (session ID, number called…). */
+export async function saveRemoteDetails(raw: unknown): Promise<Result> {
+  const me = await worker();
+  if (!me) return fail(NOT_ALLOWED);
+  const parsed = remoteDetailsSchema.safeParse(raw);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the details");
+  const v = parsed.data;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("as_visits")
+    .update({ remote_method: v.remote_method, remote_ref: v.remote_ref || null })
+    .eq("id", v.visit_id)
+    .select("id");
+  if (error) return fail(need0048(error.message));
+  if (!data?.length) return fail("This visit is finished and locked.");
+  return { ok: true };
+}
+
+/** Remote support: time added afterwards (a start and an end). */
+export async function addRemoteTime(raw: unknown): Promise<Result<{ id: string }>> {
+  const me = await worker();
+  if (!me) return fail(NOT_ALLOWED);
+  const parsed = addRemoteTimeSchema.safeParse(raw);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the times");
+  const v = parsed.data;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("as_visit_add_time", { p_visit: v.visit_id, p_start: v.start, p_end: v.end, p_client_ref: v.client_ref });
+  if (error) return fail(need0048(error.message));
+  return { ok: true, data: { id: data as string } };
+}
+
+/** Take back time you added afterwards (open visits). */
+export async function removeRemoteTime(logId: string): Promise<Result> {
+  const me = await worker();
+  if (!me) return fail(NOT_ALLOWED);
+  if (!uuid.safeParse(logId).success) return fail("Invalid time");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("as_visit_remove_time", { p_log: logId });
+  if (error) return fail(need0048(error.message));
+  return { ok: true };
+}
+
+/** Remote support: Confirm & finish (no signatures). Locks it, makes the report and emails it (unless unticked). */
+export async function finishRemoteVisit(raw: unknown): Promise<Result<{ emailedTo: string | null; emailError: string | null; emailed: boolean }>> {
+  const me = await worker();
+  if (!me) return fail(NOT_ALLOWED);
+  const parsed = finishRemoteSchema.safeParse(raw);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the details");
+  const f = parsed.data;
+  const supabase = await createClient();
+  const { data: v } = await supabase.from("as_visits").select("id, ticket_id").eq("id", f.visit_id).maybeSingle();
+  if (!v) return fail("Visit not found");
+  const { error } = await supabase.rpc("as_finish_remote_visit", { p_visit: v.id, p_confirmed_by: f.confirmed_by || null });
+  if (error) return fail(need0048(error.message));
+  const done = await finalizeReport(v.id, me.id, f.email);
+  await refreshTicket(v.ticket_id);
+  return { ok: true, data: { emailedTo: done.emailedTo, emailError: done.emailError, emailed: f.email } };
+}
 
 /** Customer and technician sign: the visit locks, then the report is made and emailed. */
 export async function signVisit(raw: unknown): Promise<Result<{ emailedTo: string | null; emailError: string | null }>> {
@@ -188,7 +251,8 @@ async function finalizeReport(visitId: string, actorId: string, email: boolean):
   const { data: t } = await admin.from("as_tickets").select("id, number, subject, customer_id, contact_id, site_id").eq("id", v.ticket_id).maybeSingle();
   if (!t) return { emailedTo: null, emailError: "Ticket not found" };
   const ref = ticketRef(t.number);
-  const fileName = `${ref} visit ${v.number}${v.version > 1 ? ` v${v.version}` : ""} service report.pdf`;
+  const remote = v.mode === "remote";
+  const fileName = `${ref} visit ${v.number}${v.version > 1 ? ` v${v.version}` : ""} ${remote ? "remote support" : "service"} report.pdf`;
 
   let pdf: Buffer | null = null;
   let fileId = v.report_file_id;
@@ -198,7 +262,12 @@ async function finalizeReport(visitId: string, actorId: string, email: boolean):
       t.contact_id ? admin.from("as_contacts").select("name").eq("id", t.contact_id).maybeSingle().then((r) => r.data?.name ?? null) : null,
       t.site_id ? admin.from("as_sites").select("name, address").eq("id", t.site_id).maybeSingle().then((r) => r.data) : null,
       admin.from("as_visit_people").select("user_id").eq("visit_id", v.id).then((r) => r.data ?? []),
-      admin.from("as_visit_logs").select("user_id, kind, started_at, ended_at").eq("visit_id", v.id).order("started_at").then((r) => r.data ?? []),
+      admin
+        .from("as_visit_logs")
+        .select("*")
+        .eq("visit_id", v.id)
+        .order("started_at")
+        .then((r) => r.data ?? []),
       admin.from("as_visit_materials").select("description, quantity, unit").eq("visit_id", v.id).order("position").order("created_at").then((r) => r.data ?? []),
       admin
         .from("as_files")
@@ -242,7 +311,8 @@ async function finalizeReport(visitId: string, actorId: string, email: boolean):
       site: site?.name ?? null,
       address: site?.address ?? null,
       technicians: ids.filter((id) => logs.some((l) => l.user_id === id) || id === v.technician_signed_by).map(name),
-      logs: logs.map((l) => ({ who: name(l.user_id), kind: l.kind, start: l.started_at, end: l.ended_at })),
+      logs: logs.map((l) => ({ who: name(l.user_id), kind: l.kind, start: l.started_at, end: l.ended_at, manual: !!l.manual })),
+      remote: remote ? { method: v.remote_method ?? null, ref: v.remote_ref ?? null } : null,
       workDone: v.work_done ?? "",
       materials: materials.map((m) => ({ description: m.description, quantity: Number(m.quantity), unit: m.unit })),
       photos: photoData,
@@ -279,7 +349,7 @@ async function finalizeReport(visitId: string, actorId: string, email: boolean):
     if (!data) return { emailedTo: null, emailError: "Report file not found" };
     pdf = Buffer.from(await data.arrayBuffer());
   }
-  const sent = await sendVisitReport(admin, { ticketId: t.id, visitNumber: v.number, pdf, fileName, actorId });
+  const sent = await sendVisitReport(admin, { ticketId: t.id, visitNumber: v.number, pdf, fileName, actorId, remote });
   await admin
     .from("as_visits")
     .update(sent.ok ? { emailed_at: new Date().toISOString(), email_to: sent.to, email_error: null } : { email_error: sent.error.slice(0, 500) })

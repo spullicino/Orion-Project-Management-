@@ -1,12 +1,13 @@
 "use client";
 
 import { getLocation } from "@/lib/geo";
-import { ArrowLeft, Camera, Car, CheckCircle2, CloudOff, FileText, Loader2, Mail, Pause, Play, Plus, RotateCcw, Square, Trash2 } from "lucide-react";
+import { ArrowLeft, Camera, Car, CheckCircle2, CloudOff, FileText, Loader2, Mail, Monitor, Pause, Play, Plus, RotateCcw, Square, TimerReset, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { removeMaterial, reopenVisit, resendVisitReport, saveMaterial, saveWorkDone, signVisit, visitAction } from "@/app/(app)/aftersales/visit-actions";
+import { RemoteDetails, RemoteFinishDialog, RemoteTimeDialog, removeAddedTime } from "@/components/aftersales/remote-visit";
 import { SignaturePad } from "@/components/aftersales/signature-pad";
 import { uploadTicketFile } from "@/components/aftersales/ticket-view";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { hm } from "@/lib/attendance";
 import type { VisitDetail, VisitLog } from "@/lib/data/visits";
 import { cn } from "@/lib/utils";
+import { LOG_KIND, REMOTE_METHOD } from "@/lib/visits";
 
 type Action = "travel" | "start" | "pause" | "resume" | "finish";
 type Material = VisitDetail["materials"][number];
@@ -26,8 +28,9 @@ type Queued =
   | { type: "material"; m: Material }
   | { type: "remove"; id: string };
 
+const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Europe/Malta" }).format(new Date(iso));
 const time = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Malta" }).format(new Date(iso));
-const KIND = { travel: "Travel", onsite: "On site", pause: "Pause" } as const;
+const KIND = LOG_KIND;
 const qKey = (id: string) => `orion:visit-queue:${id}`;
 const readQ = (id: string): Queued[] => {
   try {
@@ -67,7 +70,7 @@ async function send(visitId: string, item: Queued): Promise<boolean | string> {
 }
 
 /** The person's own timer state from the logs. */
-function myState(logs: VisitLog[], meId: string): "idle" | "travel" | "onsite" | "pause" | "finished" {
+function myState(logs: VisitLog[], meId: string): "idle" | VisitLog["kind"] | "finished" {
   const mine = logs.filter((l) => l.user_id === meId);
   if (!mine.length) return "idle";
   const open = mine.find((l) => !l.ended_at);
@@ -93,6 +96,9 @@ export function VisitView({
 }) {
   const router = useRouter();
   const locked = visit.status === "signed";
+  const remote = visit.mode === "remote";
+  const [addingTime, setAddingTime] = useState(false);
+  const [method, setMethod] = useState(visit.remote_method);
   const editable = canWork && !locked;
   const [logs, setLogs] = useState<VisitLog[]>(visit.logs);
   const [work, setWork] = useState(visit.work_done ?? "");
@@ -162,8 +168,8 @@ export function VisitView({
     setLogs((ls) => {
       const closed = ls.map((l) => (l.user_id === meId && !l.ended_at ? { ...l, ended_at: at } : l));
       if (action === "finish") return closed;
-      const kind = action === "travel" ? "travel" : action === "pause" ? "pause" : "onsite";
-      return [...closed, { id: crypto.randomUUID(), user_id: meId, who: meName, kind, started_at: at, ended_at: null }];
+      const kind = action === "pause" ? "pause" : remote ? "remote" : action === "travel" ? "travel" : "onsite";
+      return [...closed, { id: crypto.randomUUID(), user_id: meId, who: meName, kind, started_at: at, ended_at: null, manual: false }];
     });
     router.refresh();
   };
@@ -184,7 +190,12 @@ export function VisitView({
         <ArrowLeft className="size-4" aria-hidden /> {ticket.ref}
       </Link>
       <header>
-        <p className="text-sm font-semibold text-muted-foreground">
+        <p className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-muted-foreground">
+          {remote && (
+            <span className="inline-flex h-6 items-center gap-1 rounded-full bg-sky-500/15 px-2 text-xs font-semibold text-sky-800 dark:text-sky-300">
+              <Monitor className="size-3.5" aria-hidden /> Remote support
+            </span>
+          )}
           {ticket.ref} · Visit {visit.number}
           {visit.version > 1 ? ` (version ${visit.version})` : ""}
         </p>
@@ -201,16 +212,23 @@ export function VisitView({
         <Card className="border-success/40 bg-success/5">
           <CardContent className="grid gap-2 p-4">
             <p className="flex items-center gap-2 font-semibold text-success">
-              <CheckCircle2 className="size-5" aria-hidden /> Signed{visit.signed_at ? ` · ${time(visit.signed_at)}` : ""} — locked
+              <CheckCircle2 className="size-5" aria-hidden /> {remote ? "Finished" : "Signed"}
+              {visit.signed_at ? ` · ${time(visit.signed_at)}` : ""} — locked
             </p>
             <p className="text-sm">
-              {visit.customer_absent_reason ? `Customer didn't sign: ${visit.customer_absent_reason}` : `Signed by ${visit.customer_name ?? "the customer"}`}
+              {remote
+                ? visit.customer_name
+                  ? `Confirmed with ${visit.customer_name}`
+                  : "Given remotely — no signature needed"
+                : visit.customer_absent_reason
+                  ? `Customer didn't sign: ${visit.customer_absent_reason}`
+                  : `Signed by ${visit.customer_name ?? "the customer"}`}
             </p>
             <div className="flex flex-wrap gap-2">
               {visit.report_file_id && (
                 <Button asChild variant="outline">
                   <a href={`/api/aftersales-files/${visit.report_file_id}`} target="_blank" rel="noreferrer">
-                    <FileText aria-hidden /> Service report (PDF)
+                    <FileText aria-hidden /> {remote ? "Remote support report (PDF)" : "Service report (PDF)"}
                   </a>
                 </Button>
               )}
@@ -245,13 +263,15 @@ export function VisitView({
       )}
       {!locked && visit.reopened_reason && <p className="rounded-lg bg-muted px-3 py-2 text-sm">Reopened: {visit.reopened_reason}</p>}
 
+      {remote && <RemoteDetails visitId={visit.id} method={method} reference={visit.remote_ref} editable={editable} onMethod={setMethod} />}
+
       {/* Timer */}
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="flex items-center justify-between text-base">
             Time
             <span className="text-sm font-normal tabular-nums text-muted-foreground">
-              Travel {hm(minutes("travel"))} · On site {hm(minutes("onsite"))}
+              {remote ? `Remote ${hm(minutes("remote"))}` : `Travel ${hm(minutes("travel"))} · On site ${hm(minutes("onsite"))}`}
             </span>
           </CardTitle>
         </CardHeader>
@@ -264,17 +284,22 @@ export function VisitView({
                 </p>
               )}
               <div className="grid grid-cols-2 gap-2">
-                {(state === "idle" || state === "finished") && (
+                {!remote && (state === "idle" || state === "finished") && (
                   <Button variant="outline" className="h-14" disabled={!!busy} onClick={() => act("travel")}>
                     {busy === "travel" ? <Loader2 className="animate-spin" aria-hidden /> : <Car aria-hidden />} On my way
                   </Button>
                 )}
                 {(state === "idle" || state === "travel" || state === "finished") && (
                   <Button className="h-14 bg-success text-white hover:bg-success/90" disabled={!!busy} onClick={() => act("start")}>
-                    {busy === "start" ? <Loader2 className="animate-spin" aria-hidden /> : <Play aria-hidden />} {state === "finished" ? "Start again" : "Start job"}
+                    {busy === "start" ? <Loader2 className="animate-spin" aria-hidden /> : <Play aria-hidden />} {remote ? (state === "finished" ? "Start timer again" : "Start timer") : state === "finished" ? "Start again" : "Start job"}
                   </Button>
                 )}
-                {state === "onsite" && (
+                {remote && state !== "remote" && state !== "pause" && (
+                  <Button variant="outline" className="h-14" disabled={!!busy} onClick={() => setAddingTime(true)}>
+                    <TimerReset aria-hidden /> Add time afterwards
+                  </Button>
+                )}
+                {(state === "onsite" || state === "remote") && (
                   <Button variant="outline" className="h-14" disabled={!!busy} onClick={() => act("pause")}>
                     {busy === "pause" ? <Loader2 className="animate-spin" aria-hidden /> : <Pause aria-hidden />} Pause
                   </Button>
@@ -284,9 +309,9 @@ export function VisitView({
                     {busy === "resume" ? <Loader2 className="animate-spin" aria-hidden /> : <Play aria-hidden />} Resume
                   </Button>
                 )}
-                {(state === "onsite" || state === "pause" || state === "travel") && (
+                {(state === "onsite" || state === "pause" || state === "travel" || state === "remote") && (
                   <Button variant="outline" className="h-14 text-destructive" disabled={!!busy} onClick={() => act("finish")}>
-                    {busy === "finish" ? <Loader2 className="animate-spin" aria-hidden /> : <Square aria-hidden />} Finish
+                    {busy === "finish" ? <Loader2 className="animate-spin" aria-hidden /> : <Square aria-hidden />} {remote ? "Stop timer" : "Finish"}
                   </Button>
                 )}
               </div>
@@ -298,14 +323,31 @@ export function VisitView({
                 <li key={l.id} className="flex flex-wrap gap-x-2">
                   <span className="w-20 font-medium">{KIND[l.kind]}</span>
                   <span className="tabular-nums">
+                    {l.manual && day(l.started_at) !== day(new Date(now).toISOString()) ? `${day(l.started_at)} ` : ""}
                     {time(l.started_at)} – {l.ended_at ? time(l.ended_at) : "now"}
                   </span>
-                  <span className="text-muted-foreground">· {l.who}</span>
+                  <span className="text-muted-foreground">
+                    · {l.who}
+                    {l.manual ? " · added afterwards" : ""}
+                  </span>
+                  {editable && l.manual && l.user_id === meId && (
+                    <button
+                      type="button"
+                      className="-my-2 ml-auto inline-flex h-11 items-center px-2 text-xs font-medium text-destructive hover:underline md:h-auto md:my-0"
+                      onClick={async () => {
+                        if (await removeAddedTime(l.id)) setLogs((ls) => ls.filter((x) => x.id !== l.id));
+                      }}
+                    >
+                      Remove
+                    </button>
+                  )}
                 </li>
               ))}
             </ol>
           ) : (
-            <p className="text-sm text-muted-foreground">Tap On my way when you leave, and Start job when you arrive.</p>
+            <p className="text-sm text-muted-foreground">
+              {remote ? "Tap Start timer when the call or session begins — or Add time afterwards if it's already done." : "Tap On my way when you leave, and Start job when you arrive."}
+            </p>
           )}
         </CardContent>
       </Card>
@@ -323,7 +365,11 @@ export function VisitView({
               onBlur={() => void saveWork()}
               maxLength={8000}
               className="min-h-28"
-              placeholder="What was the fault and what did you do? e.g. Replaced the faulty smoke detector in zone 3 and tested the panel."
+              placeholder={
+                remote
+                  ? "What was the problem and what did you do? e.g. Logged in over AnyDesk, reset the PBX trunk and tested incoming calls."
+                  : "What was the fault and what did you do? e.g. Replaced the faulty smoke detector in zone 3 and tested the panel."
+              }
               aria-label="Work done"
             />
           ) : (
@@ -394,7 +440,7 @@ export function VisitView({
       {/* Photos */}
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-base">Photos</CardTitle>
+          <CardTitle className="text-base">{remote ? "Screenshots and photos" : "Photos"}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3">
           {visit.photos.length > 0 ? (
@@ -414,14 +460,14 @@ export function VisitView({
           )}
           {editable && (
             <div className="grid grid-cols-2 gap-2">
-              {(["photo_before", "photo_after"] as const).map((role) => (
+              {(remote ? (["photo"] as const) : (["photo_before", "photo_after"] as const)).map((role) => (
                 <label key={role} className={cn("flex h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border text-sm font-medium hover:bg-accent", busy === role && "opacity-60")}>
                   {busy === role ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Camera className="size-4" aria-hidden />}
-                  {role === "photo_before" ? "Before photo" : "After photo"}
+                  {role === "photo_before" ? "Before photo" : role === "photo_after" ? "After photo" : "Add screenshot"}
                   <input
                     type="file"
                     accept="image/*"
-                    capture="environment"
+                    capture={remote ? undefined : "environment"}
                     multiple
                     className="sr-only"
                     disabled={!!busy}
@@ -449,14 +495,39 @@ export function VisitView({
           onClick={async () => {
             await saveWork();
             if (!work.trim()) return void toast.error("Write the work done first");
+            if (remote && !method) return void toast.error("Choose how the support was given");
+            if (remote && !logs.some((l) => l.kind === "remote")) return void toast.error("Log the time first — use the timer or Add time afterwards");
             setSigning(true);
           }}
         >
-          Finish and sign
+          {remote ? "Confirm & finish" : "Finish and sign"}
         </Button>
       )}
 
-      {signing && (
+      {addingTime && (
+        <RemoteTimeDialog
+          visitId={visit.id}
+          onClose={() => setAddingTime(false)}
+          onAdded={(log) => {
+            setLogs((ls) => [...ls, { ...log, user_id: meId, who: meName }].sort((a, b) => a.started_at.localeCompare(b.started_at)));
+            setAddingTime(false);
+            router.refresh();
+          }}
+        />
+      )}
+      {signing && remote && (
+        <RemoteFinishDialog
+          visitId={visit.id}
+          summary={{ minutes: minutes("remote"), method: method ? REMOTE_METHOD[method].label : null, work, materials: materials.length }}
+          onClose={() => setSigning(false)}
+          onDone={() => {
+            setSigning(false);
+            router.refresh();
+          }}
+        />
+      )}
+
+      {signing && !remote && (
         <SignDialog
           visitId={visit.id}
           summary={{ travel: minutes("travel"), onsite: minutes("onsite"), work, materials }}

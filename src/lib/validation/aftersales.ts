@@ -128,6 +128,25 @@ export const visitActionSchema = z.object({
   lng: z.number().min(-180).max(180).nullable().default(null),
   client_ref: uuid,
 });
+export const REMOTE_METHODS = ["phone", "remote_desktop", "email", "other"] as const;
+export const remoteDetailsSchema = z.object({
+  visit_id: uuid,
+  remote_method: z.enum(REMOTE_METHODS).nullable(),
+  remote_ref: z.string().trim().max(120, "Keep the reference under 120 characters").nullable().default(null),
+});
+export const addRemoteTimeSchema = z
+  .object({
+    visit_id: uuid,
+    start: z.string().datetime({ offset: true }),
+    end: z.string().datetime({ offset: true }),
+    client_ref: uuid,
+  })
+  .refine((v) => Date.parse(v.end) > Date.parse(v.start), { message: "The end must be after the start" });
+export const finishRemoteSchema = z.object({
+  visit_id: uuid,
+  confirmed_by: z.string().trim().max(120).nullable().default(null),
+  email: z.boolean().default(true),
+});
 export const signVisitSchema = z
   .object({
     visit_id: uuid,

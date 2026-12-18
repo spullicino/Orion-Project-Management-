@@ -1,6 +1,8 @@
 import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { LOG_KIND, REMOTE_METHOD } from "@/lib/visits";
+import type { RemoteMethod, VisitLogKind } from "@/types/database";
 
 /** Everything printed on a job visit's service report. */
 export type VisitReportData = {
@@ -13,7 +15,9 @@ export type VisitReportData = {
   site: string | null;
   address: string | null;
   technicians: string[];
-  logs: { who: string; kind: "travel" | "onsite" | "pause"; start: string; end: string | null }[];
+  logs: { who: string; kind: VisitLogKind; start: string; end: string | null; manual?: boolean }[];
+  /** Remote support: how it was given (no site visit, no signatures). */
+  remote?: { method: RemoteMethod | null; ref: string | null } | null;
   workDone: string;
   materials: { description: string; quantity: number; unit: string | null }[];
   photos: { label: string; data: Uint8Array; type: "JPEG" | "PNG" }[];
@@ -34,7 +38,6 @@ const tm = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", 
 const hm = (min: number) => `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, "0")}m`;
 const mins = (a: string, b: string | null) => (b ? Math.max(0, (Date.parse(b) - Date.parse(a)) / 60000) : 0);
 const b64 = (u: Uint8Array) => Buffer.from(u).toString("base64");
-const KIND: Record<VisitReportData["logs"][number]["kind"], string> = { travel: "Travel", onsite: "On site", pause: "Pause" };
 
 /** Builds the A4 service report PDF (Orion header, times, work done, materials, photos, signatures). */
 export async function buildVisitReport(d: VisitReportData): Promise<Buffer> {
@@ -85,7 +88,7 @@ export async function buildVisitReport(d: VisitReportData): Promise<Buffer> {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
   doc.setTextColor(15, 23, 42);
-  doc.text("Service report", W - M, y + 14, { align: "right" });
+  doc.text(d.remote ? "Remote support report" : "Service report", W - M, y + 14, { align: "right" });
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   doc.setTextColor(100, 116, 139);
@@ -98,6 +101,7 @@ export async function buildVisitReport(d: VisitReportData): Promise<Buffer> {
     ["Customer", d.customer],
     ["Contact", d.contact],
     ["Site", [d.site, d.address].filter(Boolean).join(" · ") || null],
+    ["Support by", d.remote ? [d.remote.method ? REMOTE_METHOD[d.remote.method].label : "Remote", d.remote.ref].filter(Boolean).join(" · ") : null],
     ["Technician(s)", d.technicians.join(", ") || null],
     ["Date", d.logs.length ? dt(d.logs[0].start) : dt(d.signedAt)],
   ];
@@ -118,7 +122,7 @@ export async function buildVisitReport(d: VisitReportData): Promise<Buffer> {
     doc.setTextColor(100, 116, 139);
     ["Who", "What", "From", "To", "Time"].forEach((h, i) => doc.text(h, col[i], y + 9));
     y += 16;
-    const totals = { travel: 0, onsite: 0, pause: 0 };
+    const totals: Record<VisitLogKind, number> = { travel: 0, onsite: 0, pause: 0, remote: 0 };
     for (const l of d.logs) {
       ensure(16);
       const m = mins(l.start, l.end);
@@ -127,14 +131,15 @@ export async function buildVisitReport(d: VisitReportData): Promise<Buffer> {
       doc.setFontSize(10);
       doc.setTextColor(15, 23, 42);
       doc.text(doc.splitTextToSize(l.who, 140)[0] as string, col[0], y + 10);
-      doc.text(KIND[l.kind], col[1], y + 10);
+      doc.text(`${LOG_KIND[l.kind]}${l.manual ? " (added)" : ""}`, col[1], y + 10);
       doc.text(tm(l.start), col[2], y + 10);
       doc.text(l.end ? tm(l.end) : "—", col[3], y + 10);
       doc.text(hm(m), col[4], y + 10);
       y += 16;
     }
     y += 4;
-    text(`Travel ${hm(totals.travel)}  ·  On site ${hm(totals.onsite)}${totals.pause ? `  ·  Pauses ${hm(totals.pause)}` : ""}`, 10, { bold: true });
+    const sum = d.remote ? `Remote work ${hm(totals.remote)}` : `Travel ${hm(totals.travel)}  ·  On site ${hm(totals.onsite)}`;
+    text(`${sum}${totals.pause ? `  ·  Pauses ${hm(totals.pause)}` : ""}`, 10, { bold: true });
   } else {
     text("No times recorded.", 10, { color: [100, 116, 139] });
   }
@@ -190,46 +195,54 @@ export async function buildVisitReport(d: VisitReportData): Promise<Buffer> {
     }
   }
 
-  // ---- Signatures
-  heading("Sign-off");
-  ensure(130);
-  const half = (CW - 20) / 2;
-  const box = (x: number, title: string, sig: Uint8Array | null, name: string | null, note: string | null) => {
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(9);
-    doc.setTextColor(100, 116, 139);
-    doc.text(title, x, y + 9);
-    doc.setDrawColor(203, 213, 225);
-    doc.rect(x, y + 14, half, 70);
-    if (sig) {
-      try {
-        const url = `data:image/png;base64,${b64(sig)}`;
-        const props = doc.getImageProperties(url);
-        const h = 62;
-        const w = Math.min(half - 8, (props.width / props.height) * h);
-        doc.addImage(url, "PNG", x + 4, y + 18, w, h);
-      } catch {
-        /* unreadable signature image */
-      }
-    } else if (note) {
-      doc.setFont("helvetica", "italic");
+  // ---- Remote support: confirmation instead of signatures
+  if (d.remote) {
+    heading("Confirmation");
+    text(`Finished by ${d.technicianName} on ${dt(d.signedAt)}.`, 10);
+    text(d.customerName ? `Confirmed with ${d.customerName}.` : "Given remotely — no signature needed.", 10, { gap: 4 });
+    text("This report was locked when the support was finished.", 8, { color: [100, 116, 139] });
+  } else {
+    // ---- Signatures
+    heading("Sign-off");
+    ensure(130);
+    const half = (CW - 20) / 2;
+    const box = (x: number, title: string, sig: Uint8Array | null, name: string | null, note: string | null) => {
+      doc.setFont("helvetica", "bold");
       doc.setFontSize(9);
       doc.setTextColor(100, 116, 139);
-      doc.text(doc.splitTextToSize(`Not signed: ${note}`, half - 12) as string[], x + 6, y + 30);
-    }
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    doc.setTextColor(15, 23, 42);
-    if (name) doc.text(name, x, y + 98);
-  };
-  box(M, "Customer", d.customerSignature, d.customerName, d.absentReason);
-  box(M + half + 20, "Technician", d.technicianSignature, d.technicianName, null);
-  y += 108;
-  text(
-    `Signed electronically on ${dt(d.signedAt)}${d.location ? ` near ${d.location.lat.toFixed(5)}, ${d.location.lng.toFixed(5)}` : ""}. This report was locked when signed.`,
-    8,
-    { color: [100, 116, 139] },
-  );
+      doc.text(title, x, y + 9);
+      doc.setDrawColor(203, 213, 225);
+      doc.rect(x, y + 14, half, 70);
+      if (sig) {
+        try {
+          const url = `data:image/png;base64,${b64(sig)}`;
+          const props = doc.getImageProperties(url);
+          const h = 62;
+          const w = Math.min(half - 8, (props.width / props.height) * h);
+          doc.addImage(url, "PNG", x + 4, y + 18, w, h);
+        } catch {
+          /* unreadable signature image */
+        }
+      } else if (note) {
+        doc.setFont("helvetica", "italic");
+        doc.setFontSize(9);
+        doc.setTextColor(100, 116, 139);
+        doc.text(doc.splitTextToSize(`Not signed: ${note}`, half - 12) as string[], x + 6, y + 30);
+      }
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(10);
+      doc.setTextColor(15, 23, 42);
+      if (name) doc.text(name, x, y + 98);
+    };
+    box(M, "Customer", d.customerSignature, d.customerName, d.absentReason);
+    box(M + half + 20, "Technician", d.technicianSignature, d.technicianName, null);
+    y += 108;
+    text(
+      `Signed electronically on ${dt(d.signedAt)}${d.location ? ` near ${d.location.lat.toFixed(5)}, ${d.location.lng.toFixed(5)}` : ""}. This report was locked when signed.`,
+      8,
+      { color: [100, 116, 139] },
+    );
+  }
 
   // ---- Footer on every page
   const pages = doc.getNumberOfPages();

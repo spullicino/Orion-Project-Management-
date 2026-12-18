@@ -26,4 +26,25 @@ describe("service report PDF", () => {
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
     expect(pdf.length).toBeGreaterThan(2000);
   });
+
+  it("builds a remote support report: no site or signatures, confirmation instead", async () => {
+    const { buildVisitReport } = await import("@/lib/visit-report");
+    const pdf = await buildVisitReport({
+      ref: "OGT-1043", visitNumber: 2, version: 1, subject: "PBX calls not coming through",
+      customer: "Borg Advocates", contact: null, site: null, address: null, technicians: ["Joseph Borg"],
+      logs: [
+        { who: "Joseph Borg", kind: "remote", start: "2026-12-03T07:40:00Z", end: "2026-12-03T08:05:00Z", manual: true },
+        { who: "Joseph Borg", kind: "remote", start: "2026-12-03T09:00:00Z", end: "2026-12-03T09:15:00Z" },
+      ],
+      remote: { method: "remote_desktop", ref: "AnyDesk 482 119 305" },
+      workDone: "Reset the SIP trunk and tested calls.", materials: [], photos: [],
+      customerName: "Ms Camilleri", customerSignature: null, absentReason: null,
+      technicianName: "Joseph Borg", technicianSignature: null, signedAt: "2026-12-03T09:20:00Z", location: null,
+    });
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    const text = pdf.toString("latin1");
+    expect(text).toContain("Remote support report");
+    expect(text).toContain("Confirmed with Ms Camilleri");
+    expect(text).not.toContain("Sign-off".toUpperCase());
+  });
 });

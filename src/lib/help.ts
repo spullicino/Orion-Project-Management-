@@ -1095,7 +1095,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "**No date from the client yet?** Leave the date empty and save — the plan goes under **Date to confirm**, with no reminders, jobs or calendar dates. When the client confirms, tap **Set date** (on the list or on the plan). You can also tap **Clear date (to confirm)** in **Edit** to put a plan back on hold for a date.",
           "Equipment plans: open the plan and tap **Add item** for each unit (what it is, size, location, serial, made, last service). Give an item its own **Test / refill due** date if it needs one sooner — the plan then shows as due on that date.",
           "When it's time, a manager taps **Create job**: a ticket with a visit is made for the technician. Or switch on **Make the job by itself** in the plan, and the job is made on the first reminder day. The technician does the visit as usual (timer, work done, signatures).",
-          "**Signing the visit marks the plan done** by itself (the work done becomes the note). You can also tap **Mark done** — the technician or a manager — to tick what was serviced and add notes. It's kept in the **History**, and the next date is worked out: visits and equipment from the day done, renewals from the renewal date. A **Once only** plan ends.",
+          "**Signing the visit (or finishing a remote support visit) marks the plan done** by itself (the work done becomes the note). You can also tap **Mark done** — the technician or a manager — to tick what was serviced and add notes. It's kept in the **History**, and the next date is worked out: visits and equipment from the day done, renewals from the renewal date. A **Once only** plan ends.",
           "Marking a project **Completed** (project ⚙ Settings → Project status) offers **Set up maintenance**, with the customer and site filled in.",
         ],
         tip: "**Pause** a plan if the client stops for a while, and **Restart** it later. Technicians see all plans (useful on site), but only administrators and managers change them.",
@@ -1115,13 +1115,24 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Job visits: time it, write it up, get it signed",
         steps: [
-          "Going to the customer? Open the ticket and tap **New visit** (technicians, managers and administrators with Aftersales).",
+          "Going to the customer? Open the ticket, tap **New visit** and choose **On site** (technicians, managers and administrators with Aftersales). Helping remotely instead? See **Remote support** below.",
           "Tap **On my way** when you leave and **Start job** when you arrive. **Pause** / **Resume** for a break or a supplier run, and **Finish** when you're done. The ticket goes to In progress (and to you, if nobody had it).",
           "Write the **Work done**, add the **Materials used** (type them: e.g. 25 m 2-core fire cable), and take **Before** and **After** photos.",
           "Tap **Finish and sign**. Show the summary to the customer: they type their name and sign with a finger, then you sign. If nobody can sign, tap **The customer isn't available to sign** and say why.",
           "**Sign and lock**: the visit can't be changed any more, the PDF **service report** is saved with the ticket (and in the client portal), and it's **emailed to the customer** from support@.",
         ],
         tip: "No signal on site? The timer, work done and materials are saved on the phone and sent when you're back online. Photos and signing need signal. A manager can **Reopen** a signed visit with a reason — signing again makes a new version.",
+      },
+      {
+        title: "Remote support: log a phone call or remote session",
+        steps: [
+          "Open the ticket, tap **New visit** and choose **Remote support**.",
+          "Under **How was it done?** pick **Phone call**, **Remote desktop**, **Email or WhatsApp** or **Other**, and add a reference if useful (e.g. the AnyDesk ID).",
+          "Time it live: **Start timer** when the call or session begins, **Pause** / **Resume**, and **Stop timer** at the end. Or, if it's already done, tap **Add time afterwards** — choose the day, when it started, and how long it took (or the end time). You can **Remove** time you added by mistake.",
+          "Write the **Work done**. Add materials if any (e.g. a licence), and screenshots if they help.",
+          "Tap **Confirm & finish**. No signature is needed — type who confirmed it if you like (e.g. Ms Camilleri, on the phone). The **Remote support report** (PDF) is saved with the ticket and **emailed to the customer** — untick **Email the report** if you don't want to send it.",
+        ],
+        tip: "Remote time shows as **Remote** on the ticket, the report and in daily hours, separate from travel and on-site time. If the ticket is a maintenance job, finishing it marks the plan done — just like signing an on-site visit.",
       },
       {
         title: "Who can use Aftersales",

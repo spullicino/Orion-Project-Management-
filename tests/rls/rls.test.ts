@@ -3942,3 +3942,92 @@ describe("Maintenance plans with no date yet (0062)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Remote support visits (0063)", () => {
+  type Row = Record<string, unknown>;
+  const grant = (u: string, level: string) =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', 'aftersales', '${level}', '${USERS.admin}');`;
+  const T = "70000000-0000-4000-8000-0000000063a1";
+  const V = "70000000-0000-4000-8000-0000000063b1";
+  const setup = `${grant(USERS.tech1, "agent")} ${grant(USERS.tech2, "agent")} ${grant(USERS.manager, "manager")}
+    insert into public.as_tickets (id, subject, created_by) values ('${T}', 'PBX not ringing', '${USERS.admin}');
+    insert into public.as_visits (id, ticket_id, created_by, mode) values ('${V}', '${T}', '${USERS.tech1}', 'remote');`;
+  const act = (a: string) => `select public.as_visit_action('${V}', '${a}', null, 35.9, 14.5, null)`;
+  const add = (from: string, to: string) => `select public.as_visit_add_time('${V}', now() - interval '${from}', now() - interval '${to}', null) as id`;
+  const finish = (who = "'Ms Camilleri'") => `select public.as_finish_remote_visit('${V}', ${who})`;
+
+  it("the timer logs remote work with no travel and no location", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      expect(await db.fails(act("travel"))).toMatch(/no travel/);
+      for (const a of ["start", "pause", "resume", "finish"]) await db.query(act(a));
+      const logs = await db.query<Row>(`select kind, start_lat from public.as_visit_logs where visit_id = '${V}' order by started_at, kind desc`);
+      expect(logs.map((l) => l.kind).sort()).toEqual(["pause", "remote", "remote"]);
+      expect(logs.every((l) => l.start_lat === null)).toBe(true);
+      expect((await db.query<Row>(`select status from public.as_tickets where id = '${T}'`))[0].status).toBe("in_progress");
+    });
+  });
+
+  it("time added afterwards: checked, no overlaps, removable by its author while open", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      const [{ id }] = await db.query<Row>(add("3 hours", "2 hours 35 minutes"));
+      expect((await db.query<Row>(`select kind, manual from public.as_visit_logs where id = '${id}'`))[0]).toEqual({ kind: "remote", manual: true });
+      expect(await db.fails(add("2 hours 50 minutes", "2 hours"))).toMatch(/overlaps/);
+      expect(await db.fails(add("1 hour", "2 hours"))).toMatch(/end must be after/);
+      expect(await db.fails(add("40 days", "39 days 23 hours"))).toMatch(/too far back/);
+      expect(await db.fails(add("14 hours", "1 hour"))).toMatch(/more than 12 hours/);
+      expect(await db.fails(`select public.as_visit_add_time('${V}', now() + interval '1 hour', now() + interval '2 hours', null)`)).toMatch(/future/);
+      await db.query(`select public.as_visit_remove_time('${id}')`);
+      expect(await count(db, `select 1 from public.as_visit_logs where visit_id = '${V}'`)).toBe(0);
+      // Timed entries can't be removed this way.
+      await db.query(act("start"));
+      const [{ id: timed }] = await db.query<Row>(`select id from public.as_visit_logs where visit_id = '${V}'`);
+      expect(await db.fails(`select public.as_visit_remove_time('${timed}')`)).toMatch(/only remove time you added/);
+    });
+    await withSetup(`${setup}`, USERS.tech2, async (db) => {
+      const [{ id }] = await db.query<Row>(add("3 hours", "2 hours"));
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.tech1}","role":"authenticated"}', true)`);
+      expect(await db.fails(`select public.as_visit_remove_time('${id}')`)).toMatch(/only remove time you added/);
+    });
+  });
+
+  it("Confirm & finish needs the method, work done and time; locks it with no signatures; on-site visits can't use it", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      await db.query(`update public.as_visits set work_done = 'Reset the PBX trunk over AnyDesk, tested calls.' where id = '${V}'`);
+      expect(await db.fails(finish())).toMatch(/how the support was given/);
+      await db.query(`update public.as_visits set remote_method = 'remote_desktop', remote_ref = 'AnyDesk 123 456 789' where id = '${V}'`);
+      expect(await db.fails(finish())).toMatch(/Log the time first/);
+      await db.query(add("1 hour", "30 minutes"));
+      await db.query(act("start")); // still running — finishing stops it
+      await db.query(finish());
+      const [v] = await db.query<Row>(`select status, customer_name, technician_signed_by, customer_signature_path from public.as_visits where id = '${V}'`);
+      expect(v).toEqual({ status: "signed", customer_name: "Ms Camilleri", technician_signed_by: USERS.tech1, customer_signature_path: null });
+      expect(await count(db, `select 1 from public.as_visit_logs where visit_id = '${V}' and ended_at is null`)).toBe(0);
+      expect(await db.fails(add("5 hours", "4 hours"))).toMatch(/signed and locked/);
+      expect(await db.fails(finish())).toMatch(/already finished/);
+      expect(await db.fails(`update public.as_visits set mode = 'onsite' where id = '${V}'`)).toMatch(/permission denied/);
+    });
+    await withSetup(setup.replace("'remote');", "'onsite');"), USERS.tech1, async (db) => {
+      expect(await db.fails(finish())).toMatch(/signed by the customer/);
+      expect(await db.fails(add("1 hour", "30 minutes"))).toMatch(/for remote support/);
+    });
+  });
+
+  it("a remote visit can't be signed with signatures, and finishing a maintenance job marks the plan done", async () => {
+    const C = "70000000-0000-4000-8000-0000000063c1";
+    const P = "70000000-0000-4000-8000-0000000063d1";
+    const maint = `insert into public.as_customers (id, name, created_by) values ('${C}', 'Borg Advocates', '${USERS.admin}');
+      insert into public.as_maint_plans (id, customer_id, kind, title, every_unit, every_count, next_due, created_by)
+        values ('${P}', '${C}', 'visit', 'PBX health check', 'months', 6, public.malta_today(), '${USERS.admin}');
+      update public.as_maint_plans set open_ticket_id = '${T}' where id = '${P}';
+      update public.as_visits set work_done = 'Checked PBX remotely', remote_method = 'phone' where id = '${V}';`;
+    await withSetup(`${setup} ${maint}`, USERS.tech1, async (db) => {
+      const sig = (who: string) => `'tickets/${T}/visits/${V}/${who}.png'`;
+      expect(await db.fails(`select public.as_sign_visit('${V}', 'X', ${sig("c")}, null, ${sig("t")}, null, null)`)).toMatch(/Confirm & finish/);
+      await db.query(add("2 hours", "1 hour"));
+      await db.query(finish("null"));
+      const [p] = await db.query<Row>(`select last_done = public.malta_today() as today, open_ticket_id from public.as_maint_plans where id = '${P}'`);
+      expect(p).toEqual({ today: true, open_ticket_id: null });
+    });
+  });
+});
