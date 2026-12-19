@@ -187,9 +187,10 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "Update a task",
         minRole: "manager",
         steps: [
-          "Tap the task to open its details.",
-          "Change the **Status** (e.g. Working on it, Stuck, Done), **Owners**, **Priority**, **Start** and **Due** dates, or **Progress** (in steps of 5%).",
-          "Changes save straight away — there's no save button.",
+          "Tap the task to open it. It opens as a **view**, so you can read it without changing anything by accident.",
+          "To change the **Status** (e.g. Working on it, Stuck, Done), just tap it — no need to edit. You can also tick checklist items and write comments straight away.",
+          "To change anything else, tap **✏️ Edit** at the top: the name, description, **Owners**, **Priority**, **Start** and **Due** dates, **Progress** (in steps of 5%), repeat, who sees it, files, checklist items and links to other tasks. Move, duplicate and delete are there too.",
+          "Changes save straight away — there's no save button. Tap **Done** when you've finished editing.",
         ],
         tip: "Marking a task **Done** sets it to 100% and removes it from everyone's “due” lists.",
       },
@@ -370,6 +371,16 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Follow progress under **Tasks I gave**: status, checklist and comments. You get a notification when they change the status or comment.",
         ],
         tip: "Only you, the people you gave it to, and administrators can see a general task.",
+      },
+      {
+        title: "Change a general task you gave",
+        minRole: "manager",
+        steps: [
+          "Open the task from **My Tasks → Tasks I gave**. It opens as a view.",
+          "Tap **✏️ Edit** to change what needs doing, who it's assigned to, the due date, priority, client, details or the checklist steps.",
+          "Tap **Save changes** to keep them, or **Cancel changes** to put everything back. With nothing changed, tap **Done** to go back to the view.",
+        ],
+        tip: "The status, ticking checklist steps and comments work without tapping Edit.",
       },
       {
         title: "Add a task to a project from My Tasks",

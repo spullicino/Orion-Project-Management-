@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Copy, Download, FileText, Link2, Loader2, Lock, Paperclip, Pencil, Plus, Send, Trash2, X, CopyPlus, FileDiff } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Check, Copy, Download, FileText, Link2, Loader2, Lock, Paperclip, Pencil, Plus, Send, Trash2, X, CopyPlus, FileDiff } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   addChecklistItem,
@@ -38,7 +38,7 @@ import { ATTACHMENT_MAX_BYTES } from "@/lib/validation/projects";
 import { prepareUpload } from "@/lib/offline/prepare-file";
 import { uploadWithProgress } from "@/lib/offline/upload";
 import type { BoardTask, TaskDetail } from "@/types/board";
-import { useBoard } from "./board-context";
+import { BoardPermsOverride, useBoard } from "./board-context";
 import { CopyTaskDialog } from "./copy-task-dialog";
 import { DuplicateTaskDialog } from "./duplicate-task-dialog";
 import { VariationDialog, VariationSection } from "./variations";
@@ -126,7 +126,19 @@ function AutoSaveText({
 }
 
 function DrawerBody({ task }: { task: BoardTask }) {
-  const { board, perms, patchTask, labelsById, openTask, byId, loadTaskDetail, tasks: allTasks, moveTask } = useBoard();
+  const { board, perms: realPerms, patchTask, labelsById, openTask, byId, loadTaskDetail, tasks: allTasks, moveTask } = useBoard();
+  // Opens as a view; people who can edit tap Edit to change the task. Status, checklist ticks
+  // and comments still work in view mode — they're the everyday actions.
+  const [editMode, setEditMode] = useState(false);
+  const perms = useMemo(
+    () => ({
+      ...realPerms,
+      canEdit: realPerms.canEdit && editMode,
+      canManage: realPerms.canManage && editMode,
+      canComment: realPerms.canComment ?? realPerms.canEdit,
+    }),
+    [realPerms, editMode],
+  );
   const groupTasks = allTasks.filter((t) => t.group_id === task.group_id);
   const [detail, setDetail] = useState<TaskDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -323,9 +335,26 @@ function DrawerBody({ task }: { task: BoardTask }) {
   };
 
   return (
+    <BoardPermsOverride perms={perms}>
     <div className="flex-1 overflow-y-auto px-5 pb-10 pt-4 md:pt-6">
       {/* Title + group */}
       <div className="mb-5 pr-10">
+        {realPerms.canEdit && (
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            {editMode ? (
+              <>
+                <Button size="sm" onClick={() => setEditMode(false)}>
+                  <Check aria-hidden /> Done
+                </Button>
+                <span className="text-xs text-muted-foreground">Editing — changes save as you go</span>
+              </>
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => setEditMode(true)}>
+                <Pencil aria-hidden /> Edit
+              </Button>
+            )}
+          </div>
+        )}
         {perms.canEdit ? (
           <select
             aria-label="Group"
@@ -363,7 +392,10 @@ function DrawerBody({ task }: { task: BoardTask }) {
         {/* Quick fields */}
         <div className="grid gap-1.5">
           <Field label="Status">
-            <StatusPicker task={task} />
+            {/* Status changes don't need Edit. */}
+            <BoardPermsOverride perms={realPerms}>
+              <StatusPicker task={task} />
+            </BoardPermsOverride>
           </Field>
           <Field label="Owners">
             <OwnerPicker task={task} />
@@ -463,6 +495,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
 
             {/* Checklist */}
             <Section title={`Checklist${detail.checklist.length ? ` (${detail.checklist.filter((c) => c.is_done).length}/${detail.checklist.length})` : ""}`}>
+              {detail.checklist.length === 0 && !perms.canEdit && <p className="text-sm text-muted-foreground">No checklist items.</p>}
               <ul className="grid gap-1">
                 {detail.checklist.map((c) => (
                   <li key={c.id} className="group flex items-center gap-1">
@@ -470,7 +503,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
                       <input
                         type="checkbox"
                         checked={c.is_done}
-                        disabled={!perms.canEdit || pending}
+                        disabled={!realPerms.canEdit || pending}
                         onChange={(e) => run(() => updateChecklistItem(c.id, { is_done: e.target.checked }))}
                         className="size-5 accent-[var(--primary)]"
                       />
@@ -533,7 +566,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
                         <Download />
                       </a>
                     </Button>
-                    {(perms.canManage || a.uploaded_by === perms.meId) && (
+                    {(perms.canManage || a.uploaded_by === perms.meId) && (editMode || !realPerms.canEdit) && (
                       <Button
                         variant="ghost"
                         size="icon"
@@ -799,6 +832,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
       )}
       {dialog}
     </div>
+    </BoardPermsOverride>
   );
 }
 

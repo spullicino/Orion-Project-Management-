@@ -184,3 +184,13 @@ export function BoardProvider({
   );
   return <BoardContext value={value}>{children}</BoardContext>;
 }
+
+/**
+ * Re-provides the board with different permissions for part of the screen.
+ * The task panel uses it to open in "view" mode (nothing editable until Edit is tapped).
+ */
+export function BoardPermsOverride({ perms, children }: { perms: BoardPerms; children: React.ReactNode }) {
+  const ctx = useBoard();
+  const value = useMemo(() => ({ ...ctx, perms }), [ctx, perms]);
+  return <BoardContext value={value}>{children}</BoardContext>;
+}

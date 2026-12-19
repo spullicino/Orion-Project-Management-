@@ -418,6 +418,8 @@ export function InternalSwitch({ task }: { task: BoardTask }) {
   const { patchTask, perms } = useBoard();
   if (task.is_internal === undefined) return <span className="text-sm text-muted-foreground">Available after the next database update</span>;
   const value: Visibility = task.managers_only ? "managers" : task.is_internal ? "internal" : "everyone";
+  if (!perms.canEdit && !perms.canManage)
+    return <span className="text-sm">{value === "managers" ? "🔒 Managers only" : value === "internal" ? "Team only (internal)" : "Everyone (and the client)"}</span>;
   return (
     <div className="grid w-full gap-1">
       <NativeSelect

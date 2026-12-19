@@ -105,6 +105,11 @@ export function GeneralTaskSheet({
   const isManagerPlus = me.role === "admin" || me.role === "manager";
   const canManage = creating ? isManagerPlus : me.role === "admin" || (task.created_by === me.id && isManagerPlus);
   const { confirm, dialog } = useConfirm();
+  // An existing task opens as a view; managers tap Edit to change its details.
+  const [editMode, setEditMode] = useState(false);
+  const editable = canManage && (creating || editMode);
+  // Adding or removing steps is an edit for managers; assignees can still add their own steps.
+  const stepsEditable = editable || !canManage;
 
   const [title, setTitle] = useState(task?.title ?? "");
   const [description, setDescription] = useState(task?.description ?? "");
@@ -303,12 +308,25 @@ export function GeneralTaskSheet({
         }
         toast.success("Task saved");
         setEditingPeople(false);
+        setEditMode(false);
       }
       onChanged();
       if (creating) onClose();
     } finally {
       setBusy(false);
     }
+  };
+
+  const resetDetails = () => {
+    if (!task) return;
+    setTitle(task.title);
+    setDescription(task.description ?? "");
+    setClientId(task.client?.id ?? "");
+    setDue(task.due_date ?? "");
+    setPriority(task.priority);
+    setAssignees(task.assignees.map((a) => a.id));
+    setEditingPeople(false);
+    setEditMode(false);
   };
 
   const nameOf = (id: string) => {
@@ -328,7 +346,24 @@ export function GeneralTaskSheet({
             {task?.client && <span className="rounded-full bg-primary/10 px-2.5 py-1 text-primary">Client: {task.client.name}</span>}
           </div>
 
-          {canManage ? (
+          {canManage && !creating && (
+            <div className="-mt-2 flex flex-wrap items-center gap-2">
+              {editMode ? (
+                <>
+                  <Button size="sm" variant={detailsChanged ? "outline" : "default"} onClick={() => (detailsChanged ? resetDetails() : setEditMode(false))}>
+                    {detailsChanged ? <X aria-hidden /> : <Check aria-hidden />} {detailsChanged ? "Cancel changes" : "Done"}
+                  </Button>
+                  <span className="text-xs text-muted-foreground">{detailsChanged ? "Tap Save changes below to keep them" : "Editing"}</span>
+                </>
+              ) : (
+                <Button variant="outline" size="sm" onClick={() => setEditMode(true)}>
+                  <Pencil aria-hidden /> Edit
+                </Button>
+              )}
+            </div>
+          )}
+
+          {editable ? (
             <label className="grid gap-1 text-sm font-medium">
               What needs doing?
               <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} placeholder="e.g. Chase ABC Ltd for an update on the tender" autoFocus={creating} />
@@ -389,13 +424,13 @@ export function GeneralTaskSheet({
           <div className="grid gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-medium">Assigned to</span>
-              {canManage && !creating && (
+              {editable && !creating && (
                 <Button variant="ghost" size="sm" onClick={() => setEditingPeople((v) => !v)}>
                   {editingPeople ? "Done choosing" : "Change"}
                 </Button>
               )}
             </div>
-            {editingPeople && canManage ? (
+            {editingPeople && editable ? (
               <>
                 {project && <p className="text-xs text-muted-foreground">Only people on {project.name} are listed{assignees.length ? "" : " — you can also leave it unassigned"}. Add people in the project&apos;s Settings.</p>}
                 <PeoplePicker people={pickable} value={assignees} onChange={setAssignees} />
@@ -408,11 +443,11 @@ export function GeneralTaskSheet({
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid min-w-0 gap-1 text-sm font-medium">
               Due date
-              {canManage ? <Input type="date" value={due} placeholder="No due date" onChange={(e) => setDue(e.target.value)} /> : <span className="font-normal">{due ? formatDate(due) : "No due date"}</span>}
+              {editable ? <Input type="date" value={due} placeholder="No due date" onChange={(e) => setDue(e.target.value)} /> : <span className="font-normal">{due ? formatDate(due) : "No due date"}</span>}
             </label>
             <label className="grid min-w-0 gap-1 text-sm font-medium">
               Priority
-              {canManage ? (
+              {editable ? (
                 <NativeSelect value={priority} onChange={(e) => setPriority(e.target.value as Priority)}>
                   {PRIORITIES.map((p) => (
                     <option key={p.value} value={p.value}>
@@ -426,7 +461,7 @@ export function GeneralTaskSheet({
             </label>
           </div>
 
-          {canManage && !project ? (
+          {editable && !project ? (
             <label className="grid gap-1 text-sm font-medium">
               Client (optional)
               <NativeSelect value={clientId} onChange={(e) => setClientId(e.target.value)}>
@@ -440,7 +475,7 @@ export function GeneralTaskSheet({
             </label>
           ) : null}
 
-          {canManage ? (
+          {editable ? (
             <label className="grid gap-1 text-sm font-medium">
               Details (optional)
               <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={8000} placeholder="e.g. Call Mr Borg, ask if they reviewed our revised price." />
@@ -449,7 +484,7 @@ export function GeneralTaskSheet({
             task?.description && <p className="whitespace-pre-wrap break-words rounded-lg bg-muted/50 p-3 text-sm">{task.description}</p>
           )}
 
-          {canManage && (creating || detailsChanged) && (
+          {editable && (creating || detailsChanged) && (
             <Button size="lg" disabled={busy || !title.trim() || (project ? !groupId : !assignees.length)} onClick={() => void submit()}>
               {busy ? <Loader2 className="animate-spin" aria-hidden /> : creating ? <Send aria-hidden /> : <Check aria-hidden />}{" "}
               {creating ? (project ? "Add to project" : "Create and assign") : "Save changes"}
@@ -462,6 +497,7 @@ export function GeneralTaskSheet({
                 <h3 id="gt-checklist" className="text-sm font-medium">
                   Checklist {checklist.length > 0 && <span className="font-normal text-muted-foreground">({checklist.filter((c) => c.done).length}/{checklist.length})</span>}
                 </h3>
+                {checklist.length === 0 && !stepsEditable && <p className="text-sm text-muted-foreground">No steps yet.</p>}
                 <ul className="grid gap-1">
                   {checklist.map((c, i) => (
                     <li key={i} className="flex items-center gap-2">
@@ -469,15 +505,18 @@ export function GeneralTaskSheet({
                         <input type="checkbox" className="size-5 accent-[var(--primary)]" checked={c.done} onChange={() => void saveChecklist(checklist.map((x, j) => (j === i ? { ...x, done: !x.done } : x)))} />
                         <span className={cn("min-w-0 break-words text-sm", c.done && "text-muted-foreground line-through")}>{c.text}</span>
                       </label>
+{stepsEditable && (
                       <Button variant="ghost" size="icon" aria-label={`Remove “${c.text}”`} onClick={async () => {
                           if (await confirm(`Remove the step “${c.text}”?`, { confirmLabel: "Remove" })) void saveChecklist(checklist.filter((_, j) => j !== i));
                         }}
                       >
                         <X />
                       </Button>
+                      )}
                     </li>
                   ))}
                 </ul>
+{stepsEditable && (
                 <form
                   className="flex gap-2"
                   onSubmit={(e) => {
@@ -492,6 +531,7 @@ export function GeneralTaskSheet({
                     <Plus />
                   </Button>
                 </form>
+                )}
               </section>
 
               <section className="grid gap-2" aria-labelledby="gt-comments">

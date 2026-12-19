@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-19-task-view-first",
+    date: "2026-12-19",
+    title: "Tasks open as a view, with an Edit button",
+    body: "Tapping a task now opens it to read, so nothing changes by accident while you scroll. Status, checklist ticks and comments still work straight away; tap ✏️ Edit at the top to change the name, dates, owners, description and the rest.",
+    help: "/help#tasks",
+    minRole: "manager",
+  },
+  {
     id: "2026-12-18-notification-tick",
     date: "2026-12-18",
     title: "Tick off a notification without opening it",
