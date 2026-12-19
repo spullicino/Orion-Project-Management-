@@ -20,3 +20,19 @@ export function fileLabel(n: { type: string; files?: number; docs?: number }) {
   const d = n.docs ?? 0;
   return [k ? plural(k, "photo") : null, d ? plural(d, "file") : null].filter(Boolean).join(" · ");
 }
+
+/**
+ * The project's name, unless the title already says it (e.g. "… posted a daily update · Solair").
+ * Shown on the 🔔 list and added to phone notifications so people know which project it's about.
+ */
+export function projectLabel(title: string, project: string | null | undefined): string | null {
+  if (!project) return null;
+  return title.toLowerCase().includes(project.toLowerCase()) ? null : project;
+}
+
+/** Phone notification text: "Project · body" (or just the project when there's no body). */
+export function pushBody(title: string, body: string | null, project: string | null | undefined): string {
+  const p = projectLabel(title, project);
+  if (!p) return body ?? "";
+  return body ? `${p} · ${body}` : p;
+}

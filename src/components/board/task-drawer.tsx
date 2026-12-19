@@ -339,6 +339,11 @@ function DrawerBody({ task }: { task: BoardTask }) {
     <div className="flex-1 overflow-y-auto px-5 pb-10 pt-4 md:pt-6">
       {/* Title + group */}
       <div className="mb-5 pr-10">
+        {/* Which project — the panel covers the page (e.g. opened from a notification). */}
+        <p className="mb-2 flex min-w-0 items-center gap-1.5 text-sm font-medium text-muted-foreground">
+          <span className="size-2.5 shrink-0 rounded-full" style={{ background: board.project.color }} aria-hidden />
+          <span className="truncate">{board.project.name}</span>
+        </p>
         {realPerms.canEdit && (
           <div className="mb-2 flex flex-wrap items-center gap-2">
             {editMode ? (

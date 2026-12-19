@@ -838,6 +838,14 @@ export const HELP_TOPICS: HelpTopic[] = [
         tip: "On iPhone this only works when the app is installed on your Home Screen (iOS 16.4 or newer).",
       },
       {
+        title: "Which project is it about?",
+        steps: [
+          "In the 🔔 list, the project's name and colour show above each notification about a project (unless the title already names it).",
+          "On your phone, the notification starts with the project, e.g. **OG5376 - Solair · Data cabling**.",
+          "Open a task from a notification and its project shows at the top of the task, above the group and name.",
+        ],
+      },
+      {
         title: "Mark one notification as read",
         steps: [
           "Tap the 🔔 bell. When you can already see the **whole** message, a round **✓** shows on the right — tap it to mark just that one as read, without opening it.",

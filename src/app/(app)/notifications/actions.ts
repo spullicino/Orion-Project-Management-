@@ -21,6 +21,8 @@ export type Notification = {
   files?: number;
   /** Files (not photos) on a daily update (0065). */
   docs?: number;
+  /** The project it's about (when there is one and the person can still see it). */
+  project?: { name: string; color: string } | null;
 };
 
 export type NotificationPrefs = {
@@ -39,13 +41,13 @@ export async function loadNotifications(before?: string | null): Promise<Result<
   if (!me) return fail("SIGNED_OUT");
   const supabase = await createClient();
   // "*" so this keeps working before database update 0064 adds the file count.
-  let q = supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(40);
+  let q = supabase.from("notifications").select("*, project:projects(name, color)").order("created_at", { ascending: false }).limit(40);
   if (before) q = q.lt("created_at", before);
   const { data, error } = await q;
   if (error) return fail(error.message);
   return {
     ok: true,
-    data: (data ?? []).map((n) => ({ id: n.id, type: n.type, title: n.title, body: n.body, link: n.link, read_at: n.read_at, created_at: n.created_at, files: n.files ?? 0, docs: n.docs ?? 0 })),
+    data: (data ?? []).map((n) => ({ id: n.id, type: n.type, title: n.title, body: n.body, link: n.link, read_at: n.read_at, created_at: n.created_at, files: n.files ?? 0, docs: n.docs ?? 0, project: (n as unknown as { project?: { name: string; color: string } | null }).project ?? null })),
   };
 }
 

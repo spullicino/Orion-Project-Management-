@@ -10,3 +10,15 @@ describe("✓ mark as read without opening", () => {
     expect(wholeMessageShown({ body: "See photos", files: 2 }, false)).toBe(false); // 📎
   });
 });
+
+describe("which project a notification is about", () => {
+  it("names the project unless the title already does", async () => {
+    const { projectLabel, pushBody } = await import("@/lib/notification-read");
+    expect(projectLabel("Mark Borg assigned you a task", "OG5376 - Solair")).toBe("OG5376 - Solair");
+    expect(projectLabel("Tom posted a daily update · Mosta Solar", "Mosta Solar")).toBeNull();
+    expect(projectLabel("Your leave was approved", null)).toBeNull();
+    expect(pushBody("Mark Borg assigned you a task", "Data cabling", "OG5376 - Solair")).toBe("OG5376 - Solair · Data cabling");
+    expect(pushBody("Overdue: Electrical first fix", null, "Solair")).toBe("Solair");
+    expect(pushBody("Leave approved", "Mon 22 Dec", null)).toBe("Mon 22 Dec");
+  });
+});

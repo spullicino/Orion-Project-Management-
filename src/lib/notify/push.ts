@@ -1,8 +1,9 @@
 import "server-only";
 import * as webpush from "web-push";
+import { pushBody } from "@/lib/notification-read";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-type Note = { id: string; user_id: string; type: string; title: string; body: string | null; link: string | null };
+type Note = { id: string; user_id: string; type: string; title: string; body: string | null; link: string | null; project_id: string | null };
 
 export const pushConfigured = () => !!(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
 
@@ -53,12 +54,19 @@ export async function sendPendingPush(): Promise<{ sent: number; skipped: number
   type ChatRow = { user_id: string; title: string; body: string; link: string; tag: string; sender: string | null };
   const chats = (chatRes.error ? [] : (chatRes.data ?? [])) as unknown as ChatRow[];
   if (!notes.length && !chats.length) return { sent: 0, skipped: 0 };
+  // Project names, so the phone notification says which project it's about.
+  const projectIds = [...new Set(notes.map((n) => n.project_id).filter((x): x is string => !!x))];
+  const projectNames = new Map<string, string>();
+  if (projectIds.length) {
+    const { data } = await admin.from("projects").select("id, name").in("id", projectIds);
+    for (const p of data ?? []) projectNames.set(p.id, p.name);
+  }
 
   const outgoing: Outgoing[] = [
     ...notes.map((n) => ({
       user_id: n.user_id,
       // Important messages from an administrator stay on screen until tapped.
-      payload: { title: n.title, body: n.body ?? "", url: n.link ?? "/notifications", tag: n.id, ...(n.type === "announcement" ? { important: true } : {}) },
+      payload: { title: n.title, body: pushBody(n.title, n.body, n.project_id ? projectNames.get(n.project_id) : null), url: n.link ?? "/notifications", tag: n.id, ...(n.type === "announcement" ? { important: true } : {}) },
     })),
     ...chats.map((c) => ({
       user_id: c.user_id,

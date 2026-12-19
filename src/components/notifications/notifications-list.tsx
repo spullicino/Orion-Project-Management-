@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { loadNotifications, markNotificationsRead, type Notification } from "@/app/(app)/notifications/actions";
 import { Button } from "@/components/ui/button";
 import { listTime } from "@/lib/chat";
-import { fileLabel, wholeMessageShown } from "@/lib/notification-read";
+import { fileLabel, projectLabel, wholeMessageShown } from "@/lib/notification-read";
 import { cn } from "@/lib/utils";
 import { useNotifications } from "./notifications-provider";
 
@@ -107,6 +107,7 @@ export function NotificationsList({ initial }: { initial: Notification[] }) {
 
 function NotificationRow({ n, onOpen, onRead }: { n: Notification; onOpen: () => void; onRead: () => void }) {
   const Icon = ICONS[n.type] ?? Bell;
+  const project = projectLabel(n.title, n.project?.name);
   const bodyRef = useRef<HTMLSpanElement>(null);
   const [clamped, setClamped] = useState(true); // until measured: no ✓
   useEffect(() => {
@@ -130,6 +131,12 @@ function NotificationRow({ n, onOpen, onRead }: { n: Notification; onOpen: () =>
           <Icon className="size-5" aria-hidden />
         </span>
         <span className="min-w-0 flex-1">
+          {project && (
+            <span className="mb-0.5 flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <span className="size-2 shrink-0 rounded-full" style={{ background: n.project?.color }} aria-hidden />
+              <span className="truncate">{project}</span>
+            </span>
+          )}
           <span className={cn("block", !n.read_at ? "font-semibold" : "font-medium")}>{n.title}</span>
           {n.body && (
             <span ref={bodyRef} className="line-clamp-2 break-words text-sm text-muted-foreground">

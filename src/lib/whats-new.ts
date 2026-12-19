@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-19-notification-project",
+    date: "2026-12-19",
+    title: "See which project a notification is about",
+    body: "Notifications in the 🔔 list and on your phone now show the project name (e.g. “OG5376 - Solair · Data cabling”), and a task opened from a notification shows its project at the top.",
+    help: "/help#notifications",
+  },
+  {
     id: "2026-12-19-daily-files",
     date: "2026-12-19",
     title: "📎 Drawings and PDFs on daily updates",
