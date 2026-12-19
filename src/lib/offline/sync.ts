@@ -1,6 +1,6 @@
 "use client";
 
-import { createDailyUpdate, createPhotoUploads, registerPhotos } from "@/app/(app)/daily-update/actions";
+import { createDailyFileUploads, createDailyUpdate, createPhotoUploads, registerDailyFiles, registerPhotos } from "@/app/(app)/daily-update/actions";
 import { createMaterialPhotoUploads, createMaterialRequest, registerMaterialPhotos } from "@/app/(app)/materials/actions";
 import { materialOutbox, outbox, type MaterialOutboxItem, type OutboxItem } from "./outbox";
 import { NetworkError, uploadWithProgress } from "./upload";
@@ -33,8 +33,9 @@ async function call<T>(fn: () => Promise<T>): Promise<T> {
 
 async function sendItem(item: OutboxItem, onProgress: (p: SyncProgress) => void) {
   const pending = item.photos.filter((p) => !p.uploaded);
-  const total = 1 + item.photos.reduce((n, p) => n + p.full.size + p.thumb.size, 0);
-  let doneBytes = item.photos.filter((p) => p.uploaded).reduce((n, p) => n + p.full.size + p.thumb.size, 0);
+  const files = item.files ?? [];
+  const total = 1 + item.photos.reduce((n, p) => n + p.full.size + p.thumb.size, 0) + files.reduce((n, f) => n + f.blob.size, 0);
+  let doneBytes = item.photos.filter((p) => p.uploaded).reduce((n, p) => n + p.full.size + p.thumb.size, 0) + files.filter((f) => f.uploaded).reduce((n, f) => n + f.blob.size, 0);
   let photosDone = item.photos.length - pending.length;
   const report = (extra = 0) =>
     onProgress({ ref: item.client_ref, done: doneBytes + extra, total, photosDone, photosTotal: item.photos.length });
@@ -80,6 +81,18 @@ async function sendItem(item: OutboxItem, onProgress: (p: SyncProgress) => void)
       await outbox.put(item);
       report();
     }
+  }
+
+  // 3. Files (PDFs, drawings…), one at a time — they can be large.
+  for (const file of files.filter((f) => !f.uploaded)) {
+    const meta = { id: file.id, name: file.name, type: file.type || null, size: file.blob.size };
+    const [t] = check(await call(() => createDailyFileUploads({ update_id: item.update_id, files: [meta] })));
+    await uploadWithProgress(t.url, file.blob, (n) => report(n), file.type || "application/octet-stream", 10 * 60_000);
+    check(await call(() => registerDailyFiles({ update_id: item.update_id, files: [meta] })));
+    file.uploaded = true;
+    doneBytes += file.blob.size;
+    await outbox.put(item);
+    report();
   }
 }
 

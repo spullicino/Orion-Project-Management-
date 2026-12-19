@@ -5,12 +5,12 @@ import { z } from "zod";
 import type { Result } from "@/app/(app)/projects/actions";
 import { hasRole } from "@/lib/auth/roles";
 import { getCurrentProfile, requireActiveProfile, requireRole } from "@/lib/auth/session";
-import { getDailyFeed, getDailyStatus, getProjectPhotos } from "@/lib/data/diary";
+import { getDailyFeed, getDailyStatus, getProjectFiles, getProjectPhotos } from "@/lib/data/diary";
 import { rateLimit } from "@/lib/rate-limit";
 import { queuePush } from "@/lib/notify/queue";
 import { createClient } from "@/lib/supabase/server";
-import { dailyUpdateEditSchema, dailyUpdateSchema, photoRegisterSchema, photoTicketSchema, exportSchema, reportSchema } from "@/lib/validation/diary";
-import { thumbPath, type DailyStatus, type DailyUpdate, type FeedQuery, type GalleryPhoto } from "@/types/diary";
+import { dailyFilesSchema, dailyUpdateEditSchema, dailyUpdateSchema, photoRegisterSchema, photoTicketSchema, exportSchema, reportSchema } from "@/lib/validation/diary";
+import { thumbPath, type DailyStatus, type DailyUpdate, type FeedQuery, type GalleryPhoto, type ProjectFile } from "@/types/diary";
 
 const uuid = z.string().uuid();
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -142,6 +142,85 @@ export async function registerPhotos(input: unknown): Promise<Result> {
 }
 
 // ---------------------------------------------------------------------------
+// Files (PDFs, drawings, documents) — kept as they are, up to 50 MB (0065)
+// ---------------------------------------------------------------------------
+
+/** <project>/daily/<update>/files/<id>, or jobs/<author>/<update>/files/<id> for other jobs. */
+const filePath = (projectId: string | null, authorId: string, updateId: string, fileId: string) =>
+  projectId ? `${projectId}/daily/${updateId}/files/${fileId}` : `jobs/${authorId}/${updateId}/files/${fileId}`;
+const need0065 = (m: string) => (/daily_update_files|schema cache|does not exist/i.test(m) ? "Run database update 0065 first (files on daily updates)." : friendly(m));
+
+/** Signed upload links (valid 2 hours), one per file. */
+export async function createDailyFileUploads(input: unknown): Promise<Result<{ id: string; url: string }[]>> {
+  const me = await posterOrNull();
+  if (!me) return fail(SIGNED_OUT);
+  const parsed = dailyFilesSchema.safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Invalid files");
+  const supabase = await createClient();
+  const { data: update } = await supabase.from("daily_updates").select("id, project_id, author_id").eq("id", parsed.data.update_id).maybeSingle();
+  if (!update) return fail("Update not found");
+  if (update.author_id !== me.id && !hasRole(me.role, "manager")) return fail("You can only add files to your own updates.");
+  for (let i = 0; i < parsed.data.files.length; i++) {
+    if (!(await rateLimit("upload", me.id))) return fail("Too many uploads. Please wait a few minutes and it will retry.");
+  }
+  const tickets: { id: string; url: string }[] = [];
+  for (const f of parsed.data.files) {
+    const { data, error } = await supabase.storage.from("project-files").createSignedUploadUrl(filePath(update.project_id, update.author_id, update.id, f.id), { upsert: true });
+    if (error || !data) return fail(update.project_id ? "You can't upload files to this project." : "Only the person who wrote this update can add files to it.");
+    tickets.push({ id: f.id, url: data.signedUrl });
+  }
+  return { ok: true, data: tickets };
+}
+
+/** Records uploaded files against the update (ignores ones already recorded). */
+export async function registerDailyFiles(input: unknown): Promise<Result> {
+  const me = await posterOrNull();
+  if (!me) return fail(SIGNED_OUT);
+  const parsed = dailyFilesSchema.safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Invalid files");
+  const supabase = await createClient();
+  const { data: update } = await supabase.from("daily_updates").select("id, project_id, author_id").eq("id", parsed.data.update_id).maybeSingle();
+  if (!update) return fail("Update not found");
+  const rows = parsed.data.files.map((f) => ({
+    id: f.id,
+    daily_update_id: update.id,
+    project_id: update.project_id,
+    storage_path: filePath(update.project_id, update.author_id, update.id, f.id),
+    file_name: f.name,
+    mime_type: f.type || null,
+    size_bytes: f.size,
+    uploaded_by: me.id,
+  }));
+  const { error } = await supabase.from("daily_update_files").upsert(rows, { onConflict: "storage_path", ignoreDuplicates: true });
+  if (error) return fail(need0065(error.message));
+  refresh(update.project_id);
+  return { ok: true };
+}
+
+export async function deleteDailyFile(fileId: string): Promise<Result> {
+  await requireActiveProfile();
+  if (!uuid.safeParse(fileId).success) return fail("Invalid file");
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("daily_update_files").delete().eq("id", fileId).select("storage_path, project_id");
+  if (error) return fail(need0065(error.message));
+  if (!data?.length) return fail("You can only remove files you added, or on updates you can change.");
+  await supabase.storage.from("project-files").remove([data[0].storage_path]);
+  refresh(data[0].project_id);
+  return { ok: true, message: "File removed" };
+}
+
+/** The project's Files tab: older files ("Show more"). */
+export async function loadProjectFiles(project: string, before: string | null): Promise<Result<ProjectFile[]>> {
+  await requireActiveProfile();
+  if (!uuid.safeParse(project).success || (before && before.length > 40)) return fail("Invalid request");
+  try {
+    return { ok: true, data: (await getProjectFiles({ project, before })).files };
+  } catch (e) {
+    return fail((e as Error).message);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Editing & deleting (author within 24 hours, or managers — enforced by RLS)
 // ---------------------------------------------------------------------------
 
@@ -163,10 +242,11 @@ export async function deleteDailyUpdate(id: string): Promise<Result> {
   if (!uuid.safeParse(id).success) return fail("Invalid update");
   const supabase = await createClient();
   const { data: photos } = await supabase.from("daily_update_photos").select("storage_path").eq("daily_update_id", id);
+  const { data: files } = await supabase.from("daily_update_files").select("storage_path").eq("daily_update_id", id);
   const { data, error } = await supabase.from("daily_updates").delete().eq("id", id).select("project_id");
   if (error) return fail(friendly(error.message));
   if (!data?.length) return fail(friendly("permission denied"));
-  const paths = (photos ?? []).flatMap((p) => [p.storage_path, thumbPath(p.storage_path)]);
+  const paths = [...(photos ?? []).flatMap((p) => [p.storage_path, thumbPath(p.storage_path)]), ...(files ?? []).map((f) => f.storage_path)];
   if (paths.length) await supabase.storage.from("project-files").remove(paths);
   refresh(data[0].project_id);
   return { ok: true, message: "Update deleted" };

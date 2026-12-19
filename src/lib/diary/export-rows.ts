@@ -9,6 +9,8 @@ export type UpdateRow = {
   workDone: string;
   issues: string;
   photos: number;
+  /** Names of attached files (PDFs, drawings…), comma-separated. */
+  files: string;
   posted: string; // HH:MM Malta
 };
 
@@ -37,6 +39,7 @@ export function updateRows(updates: DailyUpdate[]): UpdateRow[] {
     workDone: u.work_done,
     issues: u.issues ?? "",
     photos: u.photos.length,
+    files: (u.files ?? []).map((f) => f.file_name).join(", "),
     posted: time(u.created_at),
   }));
 }

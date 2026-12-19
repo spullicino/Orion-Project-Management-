@@ -1,6 +1,6 @@
 // Sample data for the development-only diary preview. Not used in production.
 import { addDays, todayISO } from "@/lib/board";
-import type { DailyUpdate, DiaryPhoto, GalleryPhoto } from "@/types/diary";
+import type { DailyUpdate, DiaryFile, DiaryPhoto, GalleryPhoto, ProjectFile } from "@/types/diary";
 
 const svg = (hue: number, label: string) =>
   `data:image/svg+xml;utf8,${encodeURIComponent(
@@ -13,11 +13,16 @@ const tina = { first_name: "Tina", last_name: "Camilleri", email: "tech1@orion.t
 const tom = { first_name: "Tom", last_name: "Debono", email: "tech2@orion.test", avatar_url: null };
 const valletta = { id: "20000000-0000-4000-8000-000000000001", name: "Valletta Office Fit-out", color: "#2d57a3" };
 
+const file = (id: string, update: string, name: string, size: number, by = "u3"): DiaryFile => ({
+  id, daily_update_id: update, file_name: name, mime_type: name.endsWith(".pdf") ? "application/pdf" : null, size_bytes: size, uploaded_by: by, created_at: new Date().toISOString(),
+});
+
 export const previewUpdates: DailyUpdate[] = [
   {
     id: "u1", project_id: valletta.id, author_id: "u3", work_date: today, work_done: "Boarding meeting room 2 complete. Electrical containment marked out on level 3.",
     hours: 7.5, issues: "Permit for wall chasing still pending from the landlord.", created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
     project: valletta, author: tina, photos: [photo("p1", 210, "Room 2"), photo("p2", 30, "Containment"), photo("p3", 140, "Corridor")],
+    files: [file("f1", "u1", "A-102 Level 3 partitions rev C.pdf", 3.4 * 1024 * 1024), file("f2", "u1", "Containment route.dwg", 850 * 1024)],
   },
   {
     id: "u2", project_id: valletta.id, author_id: "u4", work_date: today, work_done: "Delivered and stacked plasterboard for level 3.",
@@ -34,3 +39,5 @@ export const previewUpdates: DailyUpdate[] = [
 export const previewGallery: GalleryPhoto[] = previewUpdates.flatMap((u) =>
   u.photos.map((p) => ({ ...p, created_at: u.created_at, work_date: u.work_date, daily_update_id: u.id, author: u.author })),
 );
+
+export const previewFiles: ProjectFile[] = previewUpdates.flatMap((u) => (u.files ?? []).map((f) => ({ ...f, work_date: u.work_date, uploader: u.author })));

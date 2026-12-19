@@ -11,6 +11,20 @@ export type DiaryPhoto = {
   full_url?: string | null;
 };
 
+/** A file on a daily update (PDF, drawing, document) — opened via /api/daily-files/<id>. */
+export type DiaryFile = {
+  id: string;
+  daily_update_id: string;
+  file_name: string;
+  mime_type: string | null;
+  size_bytes: number | null;
+  uploaded_by: string | null;
+  created_at: string;
+};
+
+/** The project's Files list. */
+export type ProjectFile = DiaryFile & { work_date: string; uploader: Person | null };
+
 export type DailyUpdate = {
   id: string;
   /** null = an other job (not a project): see job_name. */
@@ -30,6 +44,8 @@ export type DailyUpdate = {
   author: Person;
   author_avatar_src?: string | null;
   photos: DiaryPhoto[];
+  /** Added on the server (empty before database update 0065). */
+  files?: DiaryFile[];
 };
 
 export type GalleryPhoto = DiaryPhoto & {

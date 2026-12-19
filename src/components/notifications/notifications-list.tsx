@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { loadNotifications, markNotificationsRead, type Notification } from "@/app/(app)/notifications/actions";
 import { Button } from "@/components/ui/button";
 import { listTime } from "@/lib/chat";
-import { wholeMessageShown } from "@/lib/notification-read";
+import { fileLabel, wholeMessageShown } from "@/lib/notification-read";
 import { cn } from "@/lib/utils";
 import { useNotifications } from "./notifications-provider";
 
@@ -27,13 +27,6 @@ const ICONS: Record<string, typeof Bell> = {
   "material.new": Package,
   "material.status": Package,
   "material.comment": Package,
-};
-
-/** "2 photos", "1 file"… — daily updates only ever have photos. */
-const fileLabel = (n: Notification) => {
-  const k = n.files ?? 0;
-  const noun = n.type === "daily.new" ? "photo" : "attachment";
-  return `${k} ${noun}${k === 1 ? "" : "s"}`;
 };
 
 export function NotificationsList({ initial }: { initial: Notification[] }) {
@@ -145,7 +138,7 @@ function NotificationRow({ n, onOpen, onRead }: { n: Notification; onOpen: () =>
           )}
           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             {listTime(n.created_at)}
-            {(n.files ?? 0) > 0 && (
+            {(n.files ?? 0) + (n.docs ?? 0) > 0 && (
               <span className="inline-flex items-center gap-0.5 font-medium text-foreground/80">
                 <Paperclip className="size-3.5" aria-hidden />
                 {fileLabel(n)}

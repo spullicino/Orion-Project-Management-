@@ -530,9 +530,22 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Pick the hours you worked (optional).",
           "Tap **Add issues or delays** if something held you up.",
           "Tap **Take photo** or **From gallery** to add pictures.",
+          "Tap **Add files** to attach PDFs, drawings or documents (up to 50 MB each).",
           "Tap **Post update**.",
         ],
         tip: "No signal on site? Post anyway. The update is saved on your phone and sends by itself when you're back online — a yellow bar shows what's waiting.",
+      },
+      {
+        title: "Attach drawings, PDFs and documents",
+        steps: [
+          "Got a drawing or PDF on WhatsApp or by email? Save it on your phone, then open **Daily Update** and tap **Add files** under the photos.",
+          "Pick one or more files — PDFs, drawings (DWG/DXF), Word, Excel and more, up to **50 MB** each and 10 per update. They're sent exactly as they are, so drawings stay sharp.",
+          "Forgot it, or got it later? On your posted update tap **⋯ → Add files** (you can for 24 hours; managers any time).",
+          "Everyone who can see the update sees the files. Tap a file's name to open it (a PDF opens in the phone's viewer, so you can zoom in), or ⬇ to save it.",
+          "To find it again later, open the project and tap the **Files** tab: every file from its daily updates, newest first, with who added it and the day. Tap **update of …** to jump to the update.",
+          "Remove a file with the 🗑 bin: whoever added it can, and so can the update's writer (24 hours) and managers.",
+        ],
+        tip: "No signal? Post anyway — the files wait on your phone with the update and send when you're back online. The 🔔 notification shows e.g. **📎 3 photos · 1 file**.",
       },
       {
         title: "A job that isn't a project (call-out or visit)",

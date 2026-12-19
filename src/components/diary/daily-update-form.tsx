@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, ChevronDown, ImagePlus, Loader2, Send, X } from "lucide-react";
+import { Camera, ChevronDown, FileText, ImagePlus, Loader2, Paperclip, Send, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { todayISO } from "@/lib/board";
 import { processPhoto, type ProcessedPhoto } from "@/lib/images/compress";
 import { cn } from "@/lib/utils";
-import { MAX_PHOTOS_PER_UPDATE } from "@/lib/validation/diary";
+import { DAILY_FILE_MAX_BYTES, DAILY_FILE_TYPES, MAX_FILES_PER_UPDATE, MAX_PHOTOS_PER_UPDATE } from "@/lib/validation/diary";
+import { fileSize } from "@/lib/files";
 import { useOutbox } from "./outbox-provider";
 
 type Project = { id: string; name: string; color: string };
@@ -44,6 +45,9 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
   const [showIssues, setShowIssues] = useState(false);
   const [photos, setPhotos] = useState<ProcessedPhoto[]>([]);
   const [processing, setProcessing] = useState(0);
+  /** PDFs, drawings, documents — sent as they are. */
+  const [docs, setDocs] = useState<{ id: string; file: File }[]>([]);
+  const docPicker = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
@@ -90,6 +94,17 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
     }
   }
 
+  function addDocs(files: FileList | null) {
+    if (!files?.length) return;
+    const list = Array.from(files);
+    const tooBig = list.filter((f) => f.size > DAILY_FILE_MAX_BYTES);
+    if (tooBig.length) toast.error(`${tooBig.map((f) => f.name).join(", ")} ${tooBig.length === 1 ? "is" : "are"} larger than 50 MB.`);
+    const ok = list.filter((f) => f.size <= DAILY_FILE_MAX_BYTES && f.size > 0);
+    const room = MAX_FILES_PER_UPDATE - docs.length;
+    if (ok.length > room) toast.warning(`You can add up to ${MAX_FILES_PER_UPDATE} files per update.`);
+    setDocs((d) => [...d, ...ok.slice(0, Math.max(0, room)).map((file) => ({ id: crypto.randomUUID(), file }))]);
+  }
+
   function removePhoto(id: string) {
     setPhotos((ps) => {
       const p = ps.find((x) => x.id === id);
@@ -123,11 +138,13 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
         hours: h,
         issues: issues.trim() || null,
         photos: photos.map((p) => ({ id: p.id, full: p.full, thumb: p.thumb, width: p.width, height: p.height, uploaded: false })),
+        files: docs.map((d) => ({ id: d.id, blob: d.file, name: d.file.name.slice(0, 255), type: d.file.type, uploaded: false })),
       });
       safeStorage(() => localStorage.setItem(LAST_PROJECT, projectId), undefined);
       safeStorage(() => localStorage.removeItem(DRAFT), undefined);
       photos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
       setPhotos([]);
+      setDocs([]);
       setWorkDone("");
       setHours("");
       setIssues("");
@@ -292,6 +309,29 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
           </ul>
         )}
         <p className="text-xs text-muted-foreground">Photos are made smaller on your phone before sending, to save data.</p>
+      </div>
+
+      <div className="grid gap-2">
+        <span className="text-sm font-medium">Files {docs.length > 0 && `(${docs.length})`}</span>
+        <input ref={docPicker} type="file" accept={DAILY_FILE_TYPES} multiple className="sr-only" tabIndex={-1} aria-label="Choose files to attach" onChange={(e) => { addDocs(e.target.files); e.target.value = ""; }} />
+        <Button type="button" variant="outline" size="lg" className="sm:justify-self-start" onClick={() => docPicker.current?.click()}>
+          <Paperclip aria-hidden /> Add files
+        </Button>
+        {docs.length > 0 && (
+          <ul className="grid gap-1">
+            {docs.map((d) => (
+              <li key={d.id} className="flex items-center gap-2 rounded-lg border px-3 py-1">
+                <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 flex-1 truncate py-2 text-sm">{d.file.name}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{fileSize(d.file.size)}</span>
+                <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${d.file.name}`} onClick={() => setDocs((x) => x.filter((y) => y.id !== d.id))}>
+                  <X />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-xs text-muted-foreground">PDFs, drawings and documents are sent as they are (up to 50 MB each) — e.g. a drawing you got on WhatsApp.</p>
       </div>
 
       <Button type="submit" size="lg" disabled={saving || processing > 0} className="w-full sm:w-auto sm:justify-self-start">

@@ -145,6 +145,7 @@ export async function buildDailyReport(updates: DailyUpdate[], opts: ReportOptio
     text(`${fullName(u.author)}${opts.showProject ? `  ·  ${u.project.name}` : ""}${u.hours !== null ? `  ·  ${Number(u.hours)} hours` : ""}`, 10.5, { bold: true });
     text(u.work_done, 10, { gap: 4 });
     if (u.issues) text(`Issues / delays: ${u.issues}`, 10, { color: [180, 83, 9], gap: 4 });
+    if (u.files?.length) text(`Files: ${u.files.map((f) => f.file_name).join(", ")}`, 9.5, { color: [71, 85, 105], gap: 4 });
 
     // Photos: 3 per row, keeping their proportions.
     const cols = 3;

@@ -368,6 +368,29 @@ export type Database = {
           uploaded_by?: string | null;
         }
       >;
+      daily_update_files: Table<
+        {
+          id: string;
+          daily_update_id: string;
+          project_id: string | null;
+          storage_path: string;
+          file_name: string;
+          mime_type: string | null;
+          size_bytes: number | null;
+          uploaded_by: string | null;
+          created_at: string;
+        },
+        {
+          id?: string;
+          daily_update_id: string;
+          project_id: string | null;
+          storage_path: string;
+          file_name: string;
+          mime_type?: string | null;
+          size_bytes?: number | null;
+          uploaded_by?: string | null;
+        }
+      >;
       channels: Table<
         { id: string; type: "project" | "management" | "general" | "direct"; project_id: string | null; name: string; description: string | null; archived: boolean; created_by: string | null; created_at: string; dm_user_a: string | null; dm_user_b: string | null },
         { type: "management" | "general"; name: string; description?: string | null; created_by?: string | null; archived?: boolean }
@@ -405,6 +428,8 @@ export type Database = {
           pushed_at: string | null;
           created_at: string;
           files?: number;
+          /** Files (not photos) on a daily update (0065). */
+          docs?: number;
         },
         { user_id: string; type: string; title: string; body?: string | null; link?: string | null; project_id?: string | null; task_id?: string | null; actor_id?: string | null }
       >;

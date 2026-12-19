@@ -64,6 +64,23 @@ export const photoRegisterSchema = z.object({
     .max(MAX_PHOTOS_PER_UPDATE),
 });
 
+/** Files on a daily update (PDFs, drawings, documents) are kept as they are (0065). */
+export const DAILY_FILE_MAX_BYTES = 50 * 1024 * 1024;
+export const MAX_FILES_PER_UPDATE = 10;
+/** What the file picker offers; anything else is still accepted if the phone sends it. */
+export const DAILY_FILE_TYPES = "application/pdf,image/*,.pdf,.dwg,.dxf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip";
+
+const dailyFile = z.object({
+  id: uuid,
+  name: z.string().trim().min(1).max(255),
+  type: z.string().max(200).nullable().optional(),
+  size: z.number().int().min(0).max(DAILY_FILE_MAX_BYTES, "Files can be up to 50 MB each."),
+});
+export const dailyFilesSchema = z.object({
+  update_id: uuid,
+  files: z.array(dailyFile).min(1).max(MAX_FILES_PER_UPDATE),
+});
+
 export const reportSchema = z
   .object({ project_id: uuid, from: isoDate, to: isoDate, author: uuid.nullable().optional() })
   .refine((v) => v.to >= v.from, { path: ["to"], message: "The end date must be after the start date" });

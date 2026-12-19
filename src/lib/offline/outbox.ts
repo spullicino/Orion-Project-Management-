@@ -8,6 +8,8 @@ import { openDB, type DBSchema, type IDBPDatabase } from "idb";
  * already-compressed Blobs.
  */
 export type OutboxPhoto = { id: string; full: Blob; thumb: Blob; width: number; height: number; uploaded: boolean };
+/** A file kept as it is (PDF, drawing…), up to 50 MB. */
+export type OutboxFile = { id: string; blob: Blob; name: string; type: string; uploaded: boolean };
 export type OutboxItem = {
   client_ref: string;
   user_id: string;
@@ -22,6 +24,8 @@ export type OutboxItem = {
   hours: number | null;
   issues: string | null;
   photos: OutboxPhoto[];
+  /** Files (0065). Older queued items have none. */
+  files?: OutboxFile[];
   update_id?: string;
   created_at: number;
   attempts: number;

@@ -19,6 +19,8 @@ export type Notification = {
   created_at: string;
   /** Files that came with it (📎) — 0 before database update 0064. */
   files?: number;
+  /** Files (not photos) on a daily update (0065). */
+  docs?: number;
 };
 
 export type NotificationPrefs = {
@@ -43,7 +45,7 @@ export async function loadNotifications(before?: string | null): Promise<Result<
   if (error) return fail(error.message);
   return {
     ok: true,
-    data: (data ?? []).map((n) => ({ id: n.id, type: n.type, title: n.title, body: n.body, link: n.link, read_at: n.read_at, created_at: n.created_at, files: n.files ?? 0 })),
+    data: (data ?? []).map((n) => ({ id: n.id, type: n.type, title: n.title, body: n.body, link: n.link, read_at: n.read_at, created_at: n.created_at, files: n.files ?? 0, docs: n.docs ?? 0 })),
   };
 }
 

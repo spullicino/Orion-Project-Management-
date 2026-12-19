@@ -4079,3 +4079,60 @@ describe("📎 file counts on notifications (0064)", () => {
     });
   });
 });
+
+describe("files on daily updates (0065)", () => {
+  type Row = Record<string, unknown>;
+  const as = (id: string) => `select set_config('request.jwt.claims', '${JSON.stringify({ sub: id, role: "authenticated" })}', true)`;
+
+  it("whoever sees the update sees its files; only the writer or a manager adds them; 50 MB at most", async () => {
+    await asUser(USERS.tech1, async (db) => {
+      const [{ id }] = await db.query<Row>(`insert into public.daily_updates (project_id, author_id, work_done) values ('${PROJECTS.valletta}', '${USERS.tech1}', 'Drawing attached') returning id`);
+      const add = (uid: string, name: string, size = 1000) =>
+        db.fails(`insert into public.daily_update_files (daily_update_id, project_id, storage_path, file_name, mime_type, size_bytes, uploaded_by)
+          values ('${id}', '${PROJECTS.valletta}', '${PROJECTS.valletta}/daily/${id}/files/${name}', '${name}', 'application/pdf', ${size}, '${uid}')`);
+      expect(await add(USERS.tech1, "a.pdf")).toBeNull();
+      expect(await add(USERS.tech1, "big.pdf", 60 * 1024 * 1024)).toMatch(/check constraint/);
+      // Wrong project for the update.
+      expect(
+        await db.fails(`insert into public.daily_update_files (daily_update_id, project_id, storage_path, file_name, uploaded_by)
+          values ('${id}', '${PROJECTS.mosta}', 'x/y', 'y.pdf', '${USERS.tech1}')`),
+      ).toMatch(/must match|row-level security/);
+
+      // A member of the project (basic) sees it; a technician on another project doesn't, and can't add.
+      await db.query(as(USERS.basic));
+      expect(await count(db, `select 1 from public.daily_update_files where daily_update_id = '${id}'`)).toBe(1);
+      await db.query(as(USERS.tech2));
+      expect(await count(db, `select 1 from public.daily_update_files where daily_update_id = '${id}'`)).toBe(0);
+      expect(await add(USERS.tech2, "b.pdf")).toMatch(/row-level security/);
+      expect((await db.query(`delete from public.daily_update_files where daily_update_id = '${id}' returning 1`)).length).toBe(0);
+
+      // The project's manager adds one too; the writer removes theirs.
+      await db.query(as(USERS.admin));
+      expect(await add(USERS.admin, "c.pdf")).toBeNull();
+      await db.query(as(USERS.tech1));
+      expect((await db.query(`delete from public.daily_update_files where file_name = 'a.pdf' and daily_update_id = '${id}' returning 1`)).length).toBe(1);
+      expect(await count(db, `select 1 from public.daily_update_files where daily_update_id = '${id}'`)).toBe(1);
+    });
+  });
+
+  it("files are counted on the daily update notification and move with an other job into a project", async () => {
+    await withSetup("", USERS.admin, async (db) => {
+      await db.query("reset role");
+      await db.query(`insert into public.project_members (project_id, user_id) values ('${PROJECTS.valletta}', '${USERS.manager}') on conflict do nothing`);
+      await db.query(as(USERS.tech1));
+      const [{ id }] = await db.query<Row>(`insert into public.daily_updates (project_id, author_id, work_done) values ('${PROJECTS.valletta}', '${USERS.tech1}', 'Plans') returning id`);
+      expect(await count(db, "select 1 from public.notifications where type = 'daily.new'")).toBeGreaterThan(0);
+      await db.query(`insert into public.daily_update_files (daily_update_id, project_id, storage_path, file_name) values
+        ('${id}', '${PROJECTS.valletta}', 'v/1', 'plan.pdf'), ('${id}', '${PROJECTS.valletta}', 'v/2', 'section.dwg')`);
+      const docs = (await db.query<Row>("select docs, files from public.notifications where type = 'daily.new'"));
+      expect(docs.every((r) => r.docs === 2 && r.files === 0)).toBe(true);
+
+      // Other job → project: its files come along.
+      const [{ id: job }] = await db.query<Row>(`insert into public.daily_updates (project_id, job_name, author_id, work_done) values (null, 'Call-out', '${USERS.tech1}', 'Fixed') returning id`);
+      await db.query(`insert into public.daily_update_files (daily_update_id, project_id, storage_path, file_name) values ('${job}', null, 'jobs/${USERS.tech1}/${job}/files/1', 'quote.pdf')`);
+      await db.query(as(USERS.admin));
+      await db.query(`select public.move_daily_update_to_project('${job}', '${PROJECTS.valletta}')`);
+      expect(await count(db, `select 1 from public.daily_update_files where daily_update_id = '${job}' and project_id = '${PROJECTS.valletta}'`)).toBe(1);
+    });
+  });
+});

@@ -4,7 +4,7 @@
 --
 -- Use this ONLY for a brand-new, empty Supabase project. For an existing
 -- installation, run just the new files from supabase/migrations instead.
--- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql, 20270110000060_comment_nudges.sql, 20270111000061_comment_reactions.sql, 20270112000062_maint_date_to_confirm.sql, 20270113000063_remote_visits.sql, 20270114000064_notification_files.sql
+-- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql, 20270110000060_comment_nudges.sql, 20270111000061_comment_reactions.sql, 20270112000062_maint_date_to_confirm.sql, 20270113000063_remote_visits.sql, 20270114000064_notification_files.sql, 20270115000065_daily_update_files.sql
 -- =====================================================================
 
 -- >>>>>>>>>>>>>>>>>>>> 20261119000001_foundation.sql
@@ -13163,3 +13163,137 @@ $$;
 drop trigger if exists as_files_notification_files on public.as_files;
 create trigger as_files_notification_files after insert or delete on public.as_files
   for each row execute function app.on_ticket_file();
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270115000065_daily_update_files.sql
+-- =====================================================================
+-- Orion Projects — 0065 Files on daily updates (PDFs, drawings, documents)
+--
+-- Daily updates could only carry photos (made smaller on the phone). Now any
+-- file can be attached as it is — e.g. a PDF drawing received on WhatsApp —
+-- up to 50 MB each, so technicians find it on the update and in the project's
+-- Files list instead of searching the chat.
+--
+-- Who sees a file: whoever can see its daily update (same as photos).
+-- Who adds one: the writer (24 hours) or the project's managers — same as photos.
+-- Who removes one: whoever added it, or those who can change the update.
+-- Stored in project-files at <project>/daily/<update>/files/<id>
+-- (other jobs: jobs/<author>/<update>/files/<id>).
+-- =====================================================================
+
+create table if not exists public.daily_update_files (
+  id              uuid primary key default gen_random_uuid(),
+  daily_update_id uuid not null references public.daily_updates (id) on delete cascade,
+  project_id      uuid references public.projects (id) on delete cascade,
+  storage_path    text not null unique,
+  file_name       text not null check (char_length(file_name) between 1 and 255),
+  mime_type       text check (char_length(mime_type) <= 200),
+  size_bytes      bigint check (size_bytes between 0 and 52428800),
+  uploaded_by     uuid references public.profiles (id) on delete set null default auth.uid(),
+  created_at      timestamptz not null default now()
+);
+create index if not exists daily_files_update_idx on public.daily_update_files (daily_update_id);
+create index if not exists daily_files_project_idx on public.daily_update_files (project_id, created_at desc);
+
+-- Same project as its update (app.photo_project_consistency works for any table
+-- with daily_update_id + project_id).
+drop trigger if exists daily_files_consistency on public.daily_update_files;
+create trigger daily_files_consistency before insert or update on public.daily_update_files
+  for each row execute function app.photo_project_consistency();
+
+alter table public.daily_update_files enable row level security;
+
+drop policy if exists "daily files: read" on public.daily_update_files;
+create policy "daily files: read" on public.daily_update_files
+  for select to authenticated using (exists (select 1 from public.daily_updates d where d.id = daily_update_files.daily_update_id));
+drop policy if exists "daily files: add on modifiable update" on public.daily_update_files;
+create policy "daily files: add on modifiable update" on public.daily_update_files
+  for insert to authenticated with check (uploaded_by = auth.uid() and app.is_active() and app.can_modify_daily_update(daily_update_id));
+drop policy if exists "daily files: uploader or editor removes" on public.daily_update_files;
+create policy "daily files: uploader or editor removes" on public.daily_update_files
+  for delete to authenticated using (
+    app.can_modify_daily_update(daily_update_id)
+    or (uploaded_by = auth.uid() and exists (select 1 from public.daily_updates d where d.id = daily_update_files.daily_update_id))
+  );
+
+grant select, insert, delete on public.daily_update_files to authenticated;
+
+-- Other-job files later moved into a project: the project's people can open them.
+create or replace function app.can_view_job_file(p_name text)
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select app.is_active() and exists (
+    select 1 from public.daily_update_files f
+    where f.storage_path = p_name and f.project_id is not null and app.can_view_project(f.project_id)
+  )
+$$;
+drop policy if exists "job files: moved into project read" on storage.objects;
+create policy "job files: moved into project read" on storage.objects
+  for select to authenticated using (bucket_id = 'project-files' and app.path_folder(name, 1) = 'jobs' and app.can_view_job_file(name));
+
+-- Managers: move an other-job update into a project (photos, files and comments come along).
+create or replace function public.move_daily_update_to_project(p_update uuid, p_project uuid)
+returns void
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  d public.daily_updates%rowtype;
+begin
+  select * into d from public.daily_updates where id = p_update;
+  if d.id is null or d.project_id is not null then raise exception 'Update not found' using errcode = 'P0002'; end if;
+  if not (app.is_manager_or_above() and app.can_manage_project(p_project)) then
+    raise exception 'Only managers of that project can move updates into it' using errcode = '42501';
+  end if;
+  update public.daily_updates set project_id = p_project where id = p_update;
+  update public.daily_update_photos set project_id = p_project where daily_update_id = p_update;
+  update public.daily_update_files set project_id = p_project where daily_update_id = p_update;
+  update public.daily_update_comments set project_id = p_project where update_id = p_update;
+end;
+$$;
+revoke all on function public.move_daily_update_to_project(uuid, uuid) from public, anon;
+grant execute on function public.move_daily_update_to_project(uuid, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 📎 on the "posted a daily update" notification: photos and files counted apart
+-- (e.g. "📎 3 photos · 1 file").
+-- ---------------------------------------------------------------------
+alter table public.notifications add column if not exists docs integer not null default 0 check (docs >= 0);
+
+create or replace function app.on_daily_file()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := coalesce(new.daily_update_id, old.daily_update_id);
+  d public.daily_updates%rowtype;
+  n integer;
+begin
+  select * into d from public.daily_updates where id = uid;
+  if not found then return null; end if;
+  n := (select count(*)::integer from public.daily_update_files f where f.daily_update_id = uid);
+  update public.notifications x set docs = n
+  where x.type = 'daily.new'
+    and x.created_at between d.created_at - interval '5 seconds' and d.created_at + interval '1 minute'
+    and x.actor_id is not distinct from d.author_id
+    and x.docs is distinct from n;
+  return null;
+end;
+$$;
+drop trigger if exists daily_files_notification_docs on public.daily_update_files;
+create trigger daily_files_notification_docs after insert or delete on public.daily_update_files
+  for each row execute function app.on_daily_file();
+
+-- Live refresh of the project's diary when a file is added or removed.
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'daily_update_files') then
+    alter publication supabase_realtime add table public.daily_update_files;
+  end if;
+end $$;
+
+grant execute on all functions in schema app to anon, authenticated, service_role;

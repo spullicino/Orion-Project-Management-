@@ -2,7 +2,7 @@ import "server-only";
 import { dbError } from "@/lib/data/db-errors";
 import { resolveAvatarUrls } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
-import { thumbPath, type DailyStatus, type DailyUpdate, type DiaryPhoto, type FeedQuery, type GalleryPhoto } from "@/types/diary";
+import { thumbPath, type DailyStatus, type DailyUpdate, type DiaryFile, type DiaryPhoto, type FeedQuery, type GalleryPhoto, type ProjectFile } from "@/types/diary";
 
 type Supa = Awaited<ReturnType<typeof createClient>>;
 const SIGN_SECONDS = 60 * 60 * 2;
@@ -32,12 +32,48 @@ export async function getDailyFeed(q: FeedQuery, opts: { fullPhotos?: boolean; /
     p_limit: q.limit ?? 20,
   });
   if (error) throw dbError("Could not load daily updates", error);
-  const updates = (data ?? []) as unknown as DailyUpdate[];
+  const raw = (data ?? []) as unknown as DailyUpdate[];
+  const files = await filesFor(supabase, raw.map((u) => u.id));
+  const updates = raw.map((u) => ({ ...u, files: files.get(u.id) ?? [] }));
   if (opts.textOnly) return updates;
   const allPhotos = await signPhotos(supabase, updates.flatMap((u) => u.photos), { full: opts.fullPhotos ?? true });
   const byId = new Map(allPhotos.map((p) => [p.id, p]));
   const avatars = await resolveAvatarUrls(supabase, updates.map((u) => u.author.avatar_url));
   return updates.map((u, i) => ({ ...u, author_avatar_src: avatars[i], photos: u.photos.map((p) => byId.get(p.id) ?? p) }));
+}
+
+const FILE_COLUMNS = "id, daily_update_id, file_name, mime_type, size_bytes, uploaded_by, created_at";
+
+/** Files on these updates, by update (none before database update 0065). */
+async function filesFor(supabase: Supa, ids: string[]): Promise<Map<string, DiaryFile[]>> {
+  const byUpdate = new Map<string, DiaryFile[]>();
+  if (!ids.length) return byUpdate;
+  const { data, error } = await supabase.from("daily_update_files").select(FILE_COLUMNS).in("daily_update_id", ids).order("created_at");
+  if (error) return byUpdate;
+  for (const f of (data ?? []) as DiaryFile[]) byUpdate.set(f.daily_update_id, [...(byUpdate.get(f.daily_update_id) ?? []), f]);
+  return byUpdate;
+}
+
+/** A project's daily update files, newest first (the project's Files tab). */
+export async function getProjectFiles(q: { project: string; before?: string | null; limit?: number }): Promise<{ files: ProjectFile[]; ready: boolean }> {
+  const supabase = await createClient();
+  let query = supabase
+    .from("daily_update_files")
+    .select(`${FILE_COLUMNS}, update:daily_updates!inner(work_date), uploader:profiles!daily_update_files_uploaded_by_fkey(first_name, last_name, email)`)
+    .eq("project_id", q.project)
+    .order("created_at", { ascending: false })
+    .limit(q.limit ?? 100);
+  if (q.before) query = query.lt("created_at", q.before);
+  const { data, error } = await query;
+  if (error) {
+    if (/daily_update_files|schema cache|does not exist/i.test(error.message)) return { files: [], ready: false };
+    throw dbError("Could not load files", error);
+  }
+  type Row = DiaryFile & { update: { work_date: string } | null; uploader: ProjectFile["uploader"] };
+  return {
+    ready: true,
+    files: ((data ?? []) as unknown as Row[]).map(({ update, ...f }) => ({ ...f, work_date: update?.work_date ?? f.created_at.slice(0, 10) })),
+  };
 }
 
 export async function getProjectPhotos(q: { project: string; from?: string | null; to?: string | null; before?: string | null; limit?: number }): Promise<GalleryPhoto[]> {

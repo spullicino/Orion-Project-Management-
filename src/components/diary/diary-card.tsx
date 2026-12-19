@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Clock, FolderInput, Loader2, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { AlertTriangle, Clock, FolderInput, Loader2, MoreHorizontal, Paperclip, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatDate, fullName } from "@/lib/utils";
 import type { DailyUpdate } from "@/types/diary";
 import { DiaryComments } from "./diary-comments";
+import { DiaryFiles } from "./diary-files";
 import { PhotoGrid } from "./lightbox";
 
 const timeOf = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Malta" }).format(new Date(iso));
@@ -45,6 +46,7 @@ export function DiaryCard({
 }) {
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [addingFiles, setAddingFiles] = useState(false);
   const [pending, start] = useTransition();
   const { confirm, dialog } = useConfirm();
   const editable = canModify(update, me);
@@ -97,6 +99,9 @@ export function DiaryCard({
               <DropdownMenuItem onSelect={() => setEditing(true)}>
                 <Pencil /> Edit text
               </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setAddingFiles(true)}>
+                <Paperclip /> Add files
+              </DropdownMenuItem>
               {update.project_id === null && me.isManager && (
                 <DropdownMenuItem onSelect={() => setMoving(true)}>
                   <FolderInput /> Move to a project
@@ -105,7 +110,7 @@ export function DiaryCard({
               <DropdownMenuItem
                 destructive
                 onSelect={async () => {
-                  if (!(await confirm("Delete this daily update?", { body: "Its photos are deleted too. This can't be undone." }))) return;
+                  if (!(await confirm("Delete this daily update?", { body: "Its photos and files are deleted too. This can't be undone." }))) return;
                   const res = await deleteDailyUpdate(update.id);
                   if (res.ok) toast.success("Update deleted");
                   else toast.error(res.error);
@@ -133,6 +138,13 @@ export function DiaryCard({
           <PhotoGrid photos={update.photos} meta={`${name} · ${formatDate(update.work_date)}`} max={8} />
         </div>
       )}
+
+      <DiaryFiles
+        updateId={update.id}
+        files={update.files ?? []}
+        canAdd={editable && (addingFiles || (update.files?.length ?? 0) > 0)}
+        canRemove={(f) => editable || f.uploaded_by === me.id}
+      />
 
       {moving && <MoveToProjectDialog updateId={update.id} jobName={update.job_name ?? ""} onClose={() => setMoving(false)} />}
       <DiaryComments updateId={update.id} count={commentCount} me={me} startOpen={openComments} />

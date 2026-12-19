@@ -8,9 +8,11 @@ import { OutboxPanel, OutboxProvider } from "@/components/diary/outbox-provider"
 import { PhotoGallery } from "@/components/diary/photo-gallery";
 import { Card, CardContent } from "@/components/ui/card";
 import { buildDailyReport } from "@/lib/diary/report";
-import { previewGallery, previewUpdates } from "./diary-fixtures";
+import { ProjectFiles } from "@/components/diary/project-files";
+import { previewFiles, previewGallery, previewUpdates } from "./diary-fixtures";
 
 export function DiaryPreviewClient({ view }: { view?: string }) {
+  if (view === "files") return <ProjectFiles projectId="20000000-0000-4000-8000-000000000001" initial={previewFiles} ready />;
   if (view === "gallery") return <PhotoGallery projectId="20000000-0000-4000-8000-000000000001" initial={previewGallery} />;
   if (view === "report")
     return (

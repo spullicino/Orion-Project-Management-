@@ -29,6 +29,7 @@ export function RealtimeRefresh({ projectId }: { projectId: string }) {
       .on("postgres_changes", { event: "*", schema: "public", table: "milestones", filter: byProject }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "daily_updates", filter: byProject }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "daily_update_photos", filter: byProject }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "daily_update_files", filter: byProject }, refresh)
       .subscribe();
     // Also catch up when the phone wakes up / the tab becomes visible again.
     const onVisible = () => document.visibilityState === "visible" && refresh();

@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-19-daily-files",
+    date: "2026-12-19",
+    title: "📎 Drawings and PDFs on daily updates",
+    body: "Daily updates now take files as well as photos — e.g. a PDF drawing you got on WhatsApp, up to 50 MB. Tap Add files when posting (or ⋯ → Add files later). Technicians find every file in the project's new Files tab.",
+    help: "/help#daily-update",
+  },
+  {
     id: "2026-12-19-task-view-first",
     date: "2026-12-19",
     title: "Tasks open as a view, with an Edit button",
