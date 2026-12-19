@@ -208,3 +208,20 @@ export const maintDoneSchema = z.object({
   /** Units serviced; null = all units in use. */
   equipment: z.array(uuid).max(500).nullable().default(null),
 });
+
+/** Book a visit, or move / change one (Schedule — database update 0066). */
+export const bookingSchema = z
+  .object({
+    id: z.string().uuid(),
+    ticket_id: z.string().uuid().nullable(),
+    plan_id: z.string().uuid().nullable(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date"),
+    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a time"),
+    minutes: z.number().int().min(15, "At least 15 minutes").max(720, "At most 12 hours"),
+    people: z.array(z.string().uuid()).max(10, "At most 10 people").default([]),
+    mode: z.enum(["onsite", "remote"]).default("onsite"),
+    note: z.string().trim().max(1000, "Note is too long").default(""),
+    email: z.boolean().default(false),
+  })
+  .refine((b) => b.ticket_id || b.plan_id, { message: "Choose a ticket or maintenance plan", path: ["ticket_id"] });
+export type BookingInput = z.input<typeof bookingSchema>;

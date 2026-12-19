@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-19-aftersales-schedule",
+    date: "2026-12-19",
+    title: "📅 Aftersales Schedule: book visits",
+    body: "Agreed a time with the customer? Tap Book a visit on the ticket or maintenance plan: choose the day, time and technicians, and the customer can get a confirmation email. Aftersales → Schedule shows everyone's bookings, maintenance due and leave by day, week or month. Technicians are told straight away, reminded the day before, and tap Start visit on the day.",
+    help: "/help#aftersales",
+  },
+  {
     id: "2026-12-19-notification-project",
     date: "2026-12-19",
     title: "See which project a notification is about",

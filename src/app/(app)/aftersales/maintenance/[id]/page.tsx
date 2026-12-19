@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { BookingsSection } from "@/components/aftersales/bookings-section";
 import { MaintPlanView } from "@/components/aftersales/maint-plan-view";
 import { loadLookups } from "@/lib/data/aftersales";
 import { canManageMaint } from "@/lib/data/maintenance";
+import { loadBookingsFor, planTarget } from "@/lib/data/schedule";
+import { hasRole } from "@/lib/auth/roles";
 import { requireModule } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 import { fullName } from "@/lib/utils";
@@ -37,6 +40,20 @@ export default async function MaintPlanPage({ params }: { params: Promise<{ id: 
     return { id: h.id, done_on: h.done_on, due_was: h.due_was, done_by: h.done_by, done_by_name: p ? fullName(p) : null, notes: h.notes, ticket_number: ticketNo(h.ticket_id), equipment_count: h.equipment.length };
   });
   const open = plan.open_ticket_id ? tickets?.find((t) => t.id === plan.open_ticket_id) : undefined;
+  const bookings = await loadBookingsFor(supabase, { planId: plan.id, ticketId: plan.open_ticket_id ?? undefined }, lookups);
+  const customer = lookups.customers.find((c) => c.id === plan.customer_id);
+  const site = lookups.sites.find((s) => s.id === plan.site_id);
+  const target = planTarget(
+    {
+      id: plan.id,
+      title: plan.title,
+      customer: { id: plan.customer_id, name: customer?.name ?? "" },
+      site: site ? { id: site.id, name: site.name } : null,
+      assigned_to: plan.assigned_to,
+      open_ticket: open ? { id: open.id, number: open.number, status: open.status as never } : null,
+    },
+    lookups,
+  );
   return (
     <MaintPlanView
       plan={plan as MaintPlan}
@@ -48,6 +65,7 @@ export default async function MaintPlanPage({ params }: { params: Promise<{ id: 
       canManage={canManageMaint(profile.role, level)}
       meId={profile.id}
       today={maltaToday()}
+      bookings={<BookingsSection target={target} bookings={bookings} people={lookups.people} canWork={hasRole(profile.role, "technician")} today={maltaToday()} />}
     />
   );
 }

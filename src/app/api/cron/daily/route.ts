@@ -30,6 +30,9 @@ export async function GET(request: NextRequest) {
     // Maintenance plans: reminders and jobs made by themselves (database update 0057; before it this just errors).
     const { data: maint } = await admin.rpc("queue_maint_reminders");
     report.maintenance = maint ?? 0;
+    // Booked visits: a reminder the day before (database update 0066; before it this just errors).
+    const { data: bookings } = await admin.rpc("queue_booking_reminders");
+    report.bookingReminders = bookings ?? 0;
     report.push = await sendPendingPush();
     report.email = await sendDigests(site, todayISO());
     await admin.rpc("cleanup_old_data");

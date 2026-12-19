@@ -4136,3 +4136,135 @@ describe("files on daily updates (0065)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Aftersales Schedule: booked visits (0066)", () => {
+  type Row = Record<string, unknown>;
+  const grant = (u: string, level: string) =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', 'aftersales', '${level}', '${USERS.admin}');`;
+  const T = "70000000-0000-4000-8000-0000000066a1";
+  const B = "70000000-0000-4000-8000-0000000066b1";
+  const setup = `${grant(USERS.tech1, "agent")} ${grant(USERS.tech2, "agent")} ${grant(USERS.manager, "manager")} ${grant(USERS.basic, "agent")}
+    insert into public.as_tickets (id, subject, created_by) values ('${T}', 'Lift alarm faulty', '${USERS.admin}');`;
+  const book = (id = B, when = "now() + interval '3 days'") =>
+    `insert into public.as_bookings (id, ticket_id, starts_at, ends_at, created_by) values ('${id}', '${T}', ${when}, ${when} + interval '2 hours', auth.uid())`;
+  const titles = async (db: { query: <X>(s: string) => Promise<X[]> }, type: string, user: string) =>
+    (await db.query<Row>(`select title from public.notifications where type = '${type}' and user_id = '${user}' order by created_at`)).map((r) => String(r.title));
+
+  it("technicians book, move and cancel; the people booked are told; others with Aftersales only see", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      await db.query(book());
+      await db.query(`insert into public.as_booking_people (booking_id, user_id) values ('${B}', '${USERS.tech1}'), ('${B}', '${USERS.tech2}')`);
+      await db.query("reset role");
+      expect(await titles(db, "booking.new", USERS.tech2)).toEqual([expect.stringMatching(/^Visit booked .*Lift alarm faulty/)]);
+      expect(await titles(db, "booking.new", USERS.tech1)).toEqual([]); // not told about their own booking
+      expect((await db.query<Row>(`select link from public.notifications where type = 'booking.new'`))[0].link).toMatch(new RegExp(`^/aftersales/schedule\\?date=\\d{4}-\\d{2}-\\d{2}&booking=${B}$`));
+      await db.query("set local role authenticated");
+      await db.query(`update public.as_bookings set starts_at = starts_at + interval '1 day', ends_at = ends_at + interval '1 day' where id = '${B}'`);
+      await db.query(`delete from public.as_booking_people where booking_id = '${B}' and user_id = '${USERS.tech2}'`);
+      await db.query("reset role");
+      expect(await titles(db, "booking.moved", USERS.tech2)).toEqual([expect.stringMatching(/^Visit moved to .*\(was /)]);
+      expect(await titles(db, "booking.cancelled", USERS.tech2)).toEqual([expect.stringMatching(/^Taken off the visit/)]);
+    });
+    // Aftersales users with the basic role see bookings but can't book; people without Aftersales see nothing.
+    await withSetup(`${setup} insert into public.as_bookings (id, ticket_id, starts_at, ends_at, created_by) values ('${B}', '${T}', now(), now() + interval '1 hour', '${USERS.tech1}');`, USERS.basic, async (db) => {
+      expect(await count(db, `select 1 from public.as_bookings`)).toBe(1);
+      expect(await db.fails(book("70000000-0000-4000-8000-0000000066b2"))).toMatch(/row-level security/);
+      expect(await db.query(`update public.as_bookings set note = 'x' returning id`)).toHaveLength(0);
+    });
+    await withSetup(`insert into public.as_tickets (id, subject, created_by) values ('${T}', 'Lift', '${USERS.admin}');
+      insert into public.as_bookings (id, ticket_id, starts_at, ends_at, created_by) values ('${B}', '${T}', now(), now() + interval '1 hour', '${USERS.admin}');`, USERS.tech1, async (db) => {
+      expect(await count(db, `select 1 from public.as_bookings`)).toBe(0);
+    });
+  });
+
+  it("checks: an end after the start, at most a day, a ticket or plan, people with Aftersales; delete by the booker or managers", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      expect(await db.fails(`insert into public.as_bookings (ticket_id, starts_at, ends_at, created_by) values ('${T}', now(), now() - interval '1 hour', auth.uid())`)).toMatch(/check/);
+      expect(await db.fails(`insert into public.as_bookings (ticket_id, starts_at, ends_at, created_by) values ('${T}', now(), now() + interval '25 hours', auth.uid())`)).toMatch(/check/);
+      expect(await db.fails(`insert into public.as_bookings (starts_at, ends_at, created_by) values (now(), now() + interval '1 hour', auth.uid())`)).toMatch(/check/);
+      await db.query(book());
+      expect(await db.fails(`insert into public.as_booking_people (booking_id, user_id) values ('${B}', '${USERS.pending}')`)).toMatch(/row-level security/);
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.tech2}","role":"authenticated"}', true)`);
+      expect(await db.query(`delete from public.as_bookings where id = '${B}' returning id`)).toHaveLength(0);
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.manager}","role":"authenticated"}', true)`);
+      expect(await db.query(`delete from public.as_bookings where id = '${B}' returning id`)).toHaveLength(1);
+    });
+  });
+
+  it("the day-before reminder goes once, and again after a move; cancelling tells the people", async () => {
+    const people = `insert into public.as_booking_people (booking_id, user_id) values ('${B}', '${USERS.tech2}');`;
+    const tomorrow = `((public.malta_today() + 1)::timestamp + time '09:00') at time zone 'Europe/Malta'`;
+    await withSetup(`${setup} ${book(B, tomorrow).replace("auth.uid()", `'${USERS.tech1}'`)}; ${people}`, USERS.tech1, async (db) => {
+      await db.query("reset role");
+      expect((await db.query<Row>(`select public.queue_booking_reminders() as n`))[0].n).toBe(1);
+      expect((await db.query<Row>(`select public.queue_booking_reminders() as n`))[0].n).toBe(0);
+      expect(await titles(db, "booking.reminder", USERS.tech2)).toEqual([expect.stringMatching(/^Tomorrow 09:00: OGT-\d+ · Lift alarm faulty/)]);
+      await db.query(`update public.as_bookings set starts_at = starts_at + interval '1 hour', ends_at = ends_at + interval '1 hour' where id = '${B}'`);
+      expect((await db.query<Row>(`select public.queue_booking_reminders() as n`))[0].n).toBe(1);
+      await db.query("set local role authenticated");
+      await db.query(`update public.as_bookings set status = 'cancelled' where id = '${B}'`);
+      await db.query("reset role");
+      expect(await titles(db, "booking.cancelled", USERS.tech2)).toEqual([expect.stringMatching(/^Visit cancelled/)]);
+      expect((await db.query<Row>(`select public.queue_booking_reminders() as n`))[0].n).toBe(0);
+    });
+    // Only the daily job may send them.
+    await withSetup(setup, USERS.admin, async (db) => {
+      expect(await db.fails(`select public.queue_booking_reminders()`)).toMatch(/permission denied/);
+    });
+  });
+
+  it("the Schedule shows the team's approved leave (no type), only to Aftersales users; a started visit must be the booking's ticket's", async () => {
+    const leave = `insert into public.ta_leave_requests (id, user_id, type_id, start_date, end_date, unit, status)
+        values ('70000000-0000-4000-8000-0000000066c1', '${USERS.tech2}', (select id from public.ta_leave_types where name = 'Annual leave'), '2027-01-11', '2027-01-11', 'half_pm', 'approved'),
+               ('70000000-0000-4000-8000-0000000066c2', '${USERS.tech2}', (select id from public.ta_leave_types where name = 'Annual leave'), '2027-01-12', '2027-01-12', 'day', 'pending');
+      insert into public.ta_leave_days (request_id, user_id, day, hours, status) values
+        ('70000000-0000-4000-8000-0000000066c1', '${USERS.tech2}', '2027-01-11', 4, 'approved'),
+        ('70000000-0000-4000-8000-0000000066c2', '${USERS.tech2}', '2027-01-12', 8, 'pending');`;
+    await withSetup(`${setup} ${leave}`, USERS.tech1, async (db) => {
+      const rows = await db.query<Row>(`select user_id, day::text as day, part from public.as_schedule_leave('2027-01-01', '2027-01-31')`);
+      expect(rows).toEqual([{ user_id: USERS.tech2, day: "2027-01-11", part: "pm" }]);
+      const other = "70000000-0000-4000-8000-0000000066a2";
+      await db.query(book());
+      await db.query("reset role");
+      await db.query(`insert into public.as_tickets (id, subject, created_by) values ('${other}', 'Other', '${USERS.admin}');
+        insert into public.as_visits (id, ticket_id, created_by) values ('70000000-0000-4000-8000-0000000066d1', '${other}', '${USERS.tech1}'),
+                                                                      ('70000000-0000-4000-8000-0000000066d2', '${T}', '${USERS.tech1}');`);
+      await db.query("set local role authenticated");
+      expect(await db.fails(`update public.as_bookings set visit_id = '70000000-0000-4000-8000-0000000066d1' where id = '${B}'`)).toMatch(/belong to the booking's ticket/);
+      await db.query(`update public.as_bookings set visit_id = '70000000-0000-4000-8000-0000000066d2', status = 'done' where id = '${B}'`);
+    });
+    await withSetup(leave, USERS.tech1, async (db) => {
+      expect(await count(db, `select * from public.as_schedule_leave('2027-01-01', '2027-01-31')`)).toBe(0);
+    });
+  });
+});
+
+describe("Aftersales Schedule: starting a booked visit (0066)", () => {
+  type Row = Record<string, unknown>;
+  const grant = (u: string, level: string) =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', 'aftersales', '${level}', '${USERS.admin}');`;
+  const C = "70000000-0000-4000-8000-0000000066e1";
+  const P = "70000000-0000-4000-8000-0000000066e2";
+  const B = "70000000-0000-4000-8000-0000000066e3";
+  const setup = `${grant(USERS.tech1, "agent")} ${grant(USERS.basic, "agent")}
+    insert into public.as_customers (id, name, created_by) values ('${C}', 'Hotel Phoenicia', '${USERS.admin}');
+    insert into public.as_maint_plans (id, customer_id, kind, title, every_unit, every_count, next_due, created_by)
+      values ('${P}', '${C}', 'visit', 'Fire alarm service', 'months', 6, public.malta_today() + 3, '${USERS.admin}');
+    insert into public.as_bookings (id, plan_id, starts_at, ends_at, created_by) values ('${B}', '${P}', now() + interval '1 day', now() + interval '1 day 2 hours', '${USERS.admin}');`;
+
+  it("a technician starts a maintenance booking: the job is made, its visit linked, and starting again gives the same visit", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      const [first] = await db.query<Row>(`select * from public.as_booking_start('${B}')`);
+      expect(first.ticket_number).toEqual(expect.any(Number));
+      const [b] = await db.query<Row>(`select status, ticket_id is not null as has_ticket, visit_id from public.as_bookings where id = '${B}'`);
+      expect(b).toEqual({ status: "done", has_ticket: true, visit_id: first.visit_id });
+      expect(await count(db, `select 1 from public.as_visits v join public.as_bookings b on b.ticket_id = v.ticket_id where b.id = '${B}'`)).toBe(1); // the job's own visit is used
+      const [again] = await db.query<Row>(`select * from public.as_booking_start('${B}')`);
+      expect(again).toEqual(first);
+    });
+    await withSetup(setup, USERS.basic, async (db) => {
+      expect(await db.fails(`select * from public.as_booking_start('${B}')`)).toMatch(/Only technicians/);
+    });
+  });
+});

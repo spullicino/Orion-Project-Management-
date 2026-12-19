@@ -621,6 +621,20 @@ export type Database = {
         never
       >;
       as_visit_people: Table<{ visit_id: string; user_id: string; added_at: string }, never>;
+      /** Database update 0066: booked visits on the Aftersales Schedule. */
+      as_bookings: Table<
+        {
+          id: string; ticket_id: string | null; plan_id: string | null; starts_at: string; ends_at: string; mode: "onsite" | "remote"; note: string | null;
+          status: "booked" | "done" | "cancelled"; visit_id: string | null; reminded_at: string | null; customer_emailed_at: string | null; email_to: string | null;
+          email_error: string | null; created_by: string | null; created_at: string; updated_at: string;
+        },
+        { id?: string; ticket_id?: string | null; plan_id?: string | null; starts_at: string; ends_at: string; mode?: "onsite" | "remote"; note?: string | null; created_by: string },
+        {
+          ticket_id?: string | null; starts_at?: string; ends_at?: string; mode?: "onsite" | "remote"; note?: string | null; status?: "booked" | "done" | "cancelled"; visit_id?: string | null;
+          customer_emailed_at?: string | null; email_to?: string | null; email_error?: string | null;
+        }
+      >;
+      as_booking_people: Table<{ booking_id: string; user_id: string }>;
       as_visit_logs: Table<
         { id: string; visit_id: string; user_id: string; kind: VisitLogKind; started_at: string; ended_at: string | null; start_lat: number | null; start_lng: number | null; end_lat: number | null; end_lng: number | null; client_ref: string | null; manual?: boolean },
         never
@@ -825,6 +839,9 @@ export type Database = {
       as_maint_list: { Args: Record<string, never>; Returns: Json };
       as_maint_report: { Args: { p_from: string; p_to: string }; Returns: Json };
       queue_maint_reminders: { Args: Record<string, never>; Returns: number };
+      queue_booking_reminders: { Args: Record<string, never>; Returns: number };
+      as_booking_start: { Args: { p_booking: string }; Returns: { ticket_number: number; visit_id: string }[] };
+      as_schedule_leave: { Args: { p_from: string; p_to: string }; Returns: { user_id: string; day: string; part: "day" | "am" | "pm" | "hours"; hours: number }[] };
       comment_nudge: { Args: { p_comment: string }; Returns: number };
       comment_set_reminder: { Args: { p_comment: string; p_days: number }; Returns: string | null };
       comment_stop_waiting: { Args: { p_comment: string }; Returns: undefined };

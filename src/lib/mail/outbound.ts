@@ -244,3 +244,87 @@ export async function sendResolvedEmail(admin: Admin, ticketId: string, actorId:
     return { ok: false, error };
   }
 }
+
+/** "Tuesday 22 December 2026, 09:00–11:00" on the Malta clock. */
+function visitWhen(startsAt: string, endsAt: string) {
+  const tz = { timeZone: "Europe/Malta" } as const;
+  const day = new Intl.DateTimeFormat("en-GB", { ...tz, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(startsAt));
+  const t = (iso: string) => new Intl.DateTimeFormat("en-GB", { ...tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+  return `${day}, ${t(startsAt)}–${t(endsAt)}`;
+}
+
+/**
+ * Tells the customer when we're coming (or that the time has changed): from support@,
+ * in the ticket's conversation when there is a ticket, and noted in its history.
+ * A maintenance booking with no job yet goes to the customer's first contact with an email.
+ * The result is kept on the booking.
+ */
+export async function sendBookingEmail(admin: Admin, bookingId: string, kind: "booked" | "moved", actorId: string): Promise<{ ok: true; to: string } | { ok: false; error: string }> {
+  const { data: b } = await admin.from("as_bookings").select("id, ticket_id, plan_id, starts_at, ends_at, mode").eq("id", bookingId).maybeSingle();
+  if (!b) return { ok: false, error: "Booking not found" };
+  const record = async (res: { ok: true; to: string } | { ok: false; error: string }) => {
+    await admin
+      .from("as_bookings")
+      .update(res.ok ? { customer_emailed_at: new Date().toISOString(), email_to: res.to, email_error: null } : { email_error: res.error.slice(0, 500) })
+      .eq("id", b.id);
+    return res;
+  };
+  try {
+    const g = await gmailFor(admin);
+    if (!g?.settings.mailbox) return record({ ok: false, error: "Gmail isn't connected (Aftersales → Settings)." });
+    const signature = g.settings.signature?.trim();
+    const what = b.mode === "remote" ? "remote support session" : "visit";
+    const when = visitWhen(b.starts_at, b.ends_at);
+    const body = (name: string | null, about: string, site: string | null) =>
+      `Dear ${name || "customer"},\n\n${
+        kind === "moved" ? `Please note that our ${what} for ${about} has been moved to:` : `This is to confirm our ${what} for ${about} on:`
+      }\n\n${when}${site && b.mode !== "remote" ? `\n${site}` : ""}\n\nIf this time doesn't suit you, please reply to this email.\n\nThank you.${signature ? `\n\n${signature}` : ""}`;
+
+    if (b.ticket_id) {
+      const { data: t } = await admin.from("as_tickets").select("id, number, subject, contact_id, site_id, gmail_thread_id").eq("id", b.ticket_id).maybeSingle();
+      if (!t) return record({ ok: false, error: "Ticket not found" });
+      const to = await recipient(admin, t);
+      if (!to) return record({ ok: false, error: "This ticket has no customer email address — add a contact with an email." });
+      const { data: site } = t.site_id ? await admin.from("as_sites").select("name, address").eq("id", t.site_id).maybeSingle() : { data: null };
+      const ref = ticketRef(t.number);
+      const id = newMessageId(g.settings.mailbox);
+      const raw = await compose({
+        from: g.settings.mailbox,
+        to,
+        subject: replySubject(ref, `${b.mode === "remote" ? "Remote support" : "Visit"} ${kind === "moved" ? "moved to" : "booked for"} ${when}`),
+        text: body(to.name, ref, site ? [site.name, site.address].filter(Boolean).join(", ") : null),
+        messageId: id,
+        ...(await threadHeaders(admin, t.id)),
+      });
+      const sent = await g.api.send(raw, t.gmail_thread_id);
+      await admin.from("as_messages").insert({
+        ticket_id: t.id,
+        kind: "event",
+        author_id: actorId,
+        body: `${kind === "moved" ? "New visit time" : "Visit booking"} (${when}) emailed to ${to.email}`,
+        email_message_id: id,
+        email_status: "sent",
+        email_to: to.email,
+      });
+      if (!t.gmail_thread_id) await admin.from("as_tickets").update({ gmail_thread_id: sent.threadId }).eq("id", t.id);
+      return record({ ok: true, to: to.email });
+    }
+
+    const { data: p } = await admin.from("as_maint_plans").select("title, customer_id, site_id").eq("id", b.plan_id!).maybeSingle();
+    if (!p) return record({ ok: false, error: "Maintenance plan not found" });
+    const { data: contact } = await admin.from("as_contacts").select("email, name").eq("customer_id", p.customer_id).not("email", "is", null).order("created_at").limit(1).maybeSingle();
+    if (!contact?.email) return record({ ok: false, error: "This customer has no contact with an email address." });
+    const { data: site } = p.site_id ? await admin.from("as_sites").select("name, address").eq("id", p.site_id).maybeSingle() : { data: null };
+    const raw = await compose({
+      from: g.settings.mailbox,
+      to: { email: contact.email, name: contact.name || null },
+      subject: `${p.title}: ${b.mode === "remote" ? "remote support" : "visit"} ${kind === "moved" ? "moved to" : "booked for"} ${when}`,
+      text: body(contact.name || null, p.title, site ? [site.name, site.address].filter(Boolean).join(", ") : null),
+      messageId: newMessageId(g.settings.mailbox),
+    });
+    await g.api.send(raw, null);
+    return record({ ok: true, to: contact.email });
+  } catch (e) {
+    return record({ ok: false, error: (e as Error).message });
+  }
+}

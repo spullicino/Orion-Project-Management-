@@ -158,3 +158,52 @@ export type MaintEquipment = {
 };
 
 export type MaintHistory = { id: string; done_on: string; due_was: string | null; done_by: string | null; done_by_name: string | null; notes: string | null; ticket_number: number | null; equipment_count: number };
+
+// ---------------------------------------------------------------------------
+// Schedule: booked visits (database update 0066)
+// ---------------------------------------------------------------------------
+
+export type BookingStatus = "booked" | "done" | "cancelled";
+
+/** A visit booked on a ticket or a maintenance plan, with what it's about. */
+export type Booking = {
+  id: string;
+  ticket_id: string | null;
+  plan_id: string | null;
+  starts_at: string;
+  ends_at: string;
+  mode: "onsite" | "remote";
+  note: string | null;
+  status: BookingStatus;
+  visit_id: string | null;
+  created_by: string | null;
+  /** Technicians booked (user ids). */
+  people: string[];
+  ticket: { id: string; number: number; subject: string; status: TicketStatus } | null;
+  plan: { id: string; title: string; kind: MaintKind } | null;
+  customer: { id: string; name: string } | null;
+  site: { id: string; name: string; address: string | null } | null;
+  /** Where a confirmation would be emailed (null = no address on file). */
+  customer_email: string | null;
+  emailed_at: string | null;
+  email_to: string | null;
+  email_error: string | null;
+};
+
+/** Something a visit can be booked on, for the Book a visit picker. */
+export type BookTarget = {
+  key: string;
+  ticket_id: string | null;
+  plan_id: string | null;
+  /** "OGT-1234 · Lift alarm" or the plan's title. */
+  label: string;
+  /** Customer · site. */
+  sub: string;
+  customer_email: string | null;
+  /** Who the ticket or plan is given to — booked by default. */
+  assigned_to: string | null;
+  kind: "ticket" | "maintenance";
+};
+
+/** Approved leave on the Schedule (only who, which day and which part). */
+export type LeaveMark = { user_id: string; day: string; part: "day" | "am" | "pm" | "hours"; hours: number };

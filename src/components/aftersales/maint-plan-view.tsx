@@ -33,6 +33,7 @@ export function MaintPlanView({
   canManage,
   meId,
   today,
+  bookings,
 }: {
   plan: MaintPlan;
   equipment: MaintEquipment[];
@@ -43,6 +44,8 @@ export function MaintPlanView({
   canManage: boolean;
   meId: string;
   today: string;
+  /** Booked visits (Schedule — database update 0066). */
+  bookings?: React.ReactNode;
 }) {
   const router = useRouter();
   const { confirm, dialog } = useConfirm();
@@ -152,6 +155,8 @@ export function MaintPlanView({
           </>
         )}
       </div>
+
+      {plan.kind !== "renewal" && plan.status !== "ended" && bookings}
 
       <section className="grid gap-2 rounded-xl border bg-card p-4 text-sm sm:grid-cols-2">
         <Detail icon={Building2} label="Customer">

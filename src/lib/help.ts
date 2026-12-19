@@ -1136,6 +1136,20 @@ export const HELP_TOPICS: HelpTopic[] = [
     summary: "Customers' aftersales and maintenance requests — only if an administrator gave you access.",
     guides: [
       {
+        title: "Schedule: book visits and see who is where",
+        steps: [
+          "Open **Aftersales** → **Schedule**. It shows **booked visits**, **maintenance falling due** (🔧) and **approved leave** (🌴) together. Switch between **Day**, **Week** and **Month**, and use ‹ **Today** › to move.",
+          "Choose whose schedule to see: **My schedule**, **Everyone**, or one person. Technicians open on their own; managers on everyone's.",
+          "**Book a visit**: on a ticket, tap **Book a visit** above Job visits — or on a maintenance plan, or on the Schedule (then search for the ticket or plan). Choose the date, time, how long, **who is going**, **On site** or **Remote**, and a note for the technician (e.g. ask for Mario at reception).",
+          "If the customer has an email address, **Email the customer to confirm** is ticked: they get the date and time from support@, in the ticket's conversation. Untick it if you'd rather not.",
+          "The technicians are told straight away (in the app and on their phone), and **reminded the day before**. If someone is already booked at that time or on leave, you get a warning — you can still keep the booking.",
+          "Tap a booking to see it. **Change / move** changes the time or people (tick **Email the customer the new time** if it moved) — everyone on it is told. **Cancel visit** tells the technicians too.",
+          "On the day, tap **Start visit** on the booking: the job visit opens, ready for **On my way**. For maintenance with no job yet, the job is made there and then — no need to wait for a manager.",
+          "Maintenance falling due shows a **Book** button (or **Booked** once it has a visit). Plans with the **date to confirm** are listed at the bottom.",
+        ],
+        tip: "Everyone with Aftersales can see the Schedule; technicians, managers and administrators book visits. Leave only shows the day (or morning / afternoon), never the type of leave. Turn the reminders off in **Profile** → **Notifications** (Schedule).",
+      },
+      {
         title: "Maintenance: service visits, equipment and renewals",
         steps: [
           "Open **Aftersales** → **Maintenance**. Plans are grouped into **Date to confirm**, **Overdue**, **Due this month** (or within their reminder days), **Coming up** and **Later**. Tap **Calendar** to see them by month — repeating plans show on every date they fall.",
