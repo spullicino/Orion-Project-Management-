@@ -58,9 +58,29 @@ export const HELP_TOPICS: HelpTopic[] = [
           "**On a computer:** use the menu on the left.",
           "My Tasks, Personal and Help are in the left menu on a computer, or under **Profile** (your picture at the top right) on a phone.",
           "The 🔔 bell at the top shows your notifications.",
+          "The **📅** at the top (next to the bell) opens the **Schedule**: who is off on which day — and, if you use Aftersales, the booked visits and maintenance due.",
           "To see the latest, tap **⟳ Refresh** at the top (or in the left menu on a computer), or **pull the page down** from the top on a phone.",
           "When a new version of the app is out, a bar says **A new version of the app is ready** — tap **Update**.",
         ],
+      },
+    ],
+  },
+  {
+    id: "schedule",
+    title: "Schedule (who is off, booked visits)",
+    icon: "CalendarDays",
+    summary: "See who is off on which day, and — with Aftersales — the booked visits and maintenance due.",
+    guides: [
+      {
+        title: "See who is off, and who is where",
+        steps: [
+          "Tap **📅** at the top of the screen (on a computer, **Schedule** in the left menu; on a phone it's also under **Profile**).",
+          "Everyone sees **who is off** (🌴): the whole day, the morning, the afternoon or some hours. Only approved leave shows — never the type of leave or the note.",
+          "If you use **Aftersales**, the **booked visits** and **maintenance due** (🔧) show too. See **Aftersales → Schedule: book visits** in Help to book one.",
+          "Switch between **Day**, **Week** and **Month**, and use ‹ **Today** › to move. In **Month**, tap a day to open it.",
+          "Choose whose schedule to see: **My schedule**, **Everyone**, or one person. Managers and administrators open on everyone's.",
+        ],
+        tip: "Leave is asked for and approved in **Time & Attendance** → **Leave**; it shows on the Schedule once it's approved.",
       },
     ],
   },
@@ -1138,7 +1158,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Schedule: book visits and see who is where",
         steps: [
-          "Open **Aftersales** → **Schedule**. It shows **booked visits**, **maintenance falling due** (🔧) and **approved leave** (🌴) together. Switch between **Day**, **Week** and **Month**, and use ‹ **Today** › to move.",
+          "Tap **📅** at the top of the screen (or **Aftersales** → **Schedule**). With Aftersales you see **booked visits** and **maintenance falling due** (🔧), together with **who is off** (🌴). Switch between **Day**, **Week** and **Month**, and use ‹ **Today** › to move.",
           "Choose whose schedule to see: **My schedule**, **Everyone**, or one person. Technicians open on their own; managers on everyone's.",
           "**Book a visit**: on a ticket, tap **Book a visit** above Job visits — or on a maintenance plan, or on the Schedule (then search for the ticket or plan). Choose the date, time, how long, **who is going**, **On site** or **Remote**, and a note for the technician (e.g. ask for Mario at reception).",
           "If the customer has an email address, **Email the customer to confirm** is ticked: they get the date and time from support@, in the ticket's conversation. Untick it if you'd rather not.",
@@ -1147,7 +1167,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "On the day, tap **Start visit** on the booking: the job visit opens, ready for **On my way**. For maintenance with no job yet, the job is made there and then — no need to wait for a manager.",
           "Maintenance falling due shows a **Book** button (or **Booked** once it has a visit). Plans with the **date to confirm** are listed at the bottom.",
         ],
-        tip: "Everyone with Aftersales can see the Schedule; technicians, managers and administrators book visits. Leave only shows the day (or morning / afternoon), never the type of leave. Turn the reminders off in **Profile** → **Notifications** (Schedule).",
+        tip: "Booked visits show to everyone with Aftersales; technicians, managers and administrators book them. Leave only shows the day (or morning / afternoon), never the type of leave. Turn the reminders off in **Profile** → **Notifications** (Schedule).",
       },
       {
         title: "Maintenance: service visits, equipment and renewals",

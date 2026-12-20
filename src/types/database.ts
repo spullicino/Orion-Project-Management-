@@ -841,6 +841,7 @@ export type Database = {
       queue_maint_reminders: { Args: Record<string, never>; Returns: number };
       queue_booking_reminders: { Args: Record<string, never>; Returns: number };
       as_booking_start: { Args: { p_booking: string }; Returns: { ticket_number: number; visit_id: string }[] };
+      schedule_leave: { Args: { p_from: string; p_to: string }; Returns: { user_id: string; name: string; day: string; part: "day" | "am" | "pm" | "hours"; hours: number }[] };
       as_schedule_leave: { Args: { p_from: string; p_to: string }; Returns: { user_id: string; day: string; part: "day" | "am" | "pm" | "hours"; hours: number }[] };
       comment_nudge: { Args: { p_comment: string }; Returns: number };
       comment_set_reminder: { Args: { p_comment: string; p_days: number }; Returns: string | null };

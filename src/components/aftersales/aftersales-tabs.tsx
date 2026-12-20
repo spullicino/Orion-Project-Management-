@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   { href: "/aftersales", label: "Tickets", match: (p: string) => p === "/aftersales" || p.startsWith("/aftersales/tickets") },
-  { href: "/aftersales/schedule", label: "Schedule", match: (p: string) => p.startsWith("/aftersales/schedule") },
+  { href: "/schedule", label: "Schedule", match: (p: string) => p.startsWith("/schedule") },
   { href: "/aftersales/maintenance", label: "Maintenance", match: (p: string) => p.startsWith("/aftersales/maintenance") },
   { href: "/aftersales/customers", label: "Customers & sites", match: (p: string) => p.startsWith("/aftersales/customers") },
   { href: "/aftersales/report", label: "Report", match: (p: string) => p.startsWith("/aftersales/report") },

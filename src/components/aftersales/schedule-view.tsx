@@ -37,6 +37,8 @@ export function ScheduleView({
   who,
   meId,
   canWork,
+  aftersales = true,
+  notice = null,
   bookings,
   leave,
   due,
@@ -51,6 +53,9 @@ export function ScheduleView({
   who: string;
   meId: string;
   canWork: boolean;
+  /** Has Aftersales: sees booked visits and maintenance. Everyone else sees who is off. */
+  aftersales?: boolean;
+  notice?: string | null;
   bookings: Booking[];
   leave: LeaveMark[];
   due: MaintDue[];
@@ -66,9 +71,9 @@ export function ScheduleView({
   const person = who === "me" ? meId : who === "all" ? null : who;
   const href = (p: { view?: View; date?: string; who?: string }) => {
     const q = new URLSearchParams({ view: p.view ?? view, date: p.date ?? date, who: p.who ?? who });
-    return `/aftersales/schedule?${q}`;
+    return `/schedule?${q}`;
   };
-  const name = (id: string | null) => people.find((p) => p.id === id)?.name ?? null;
+  const name = (id: string | null) => people.find((p) => p.id === id)?.name ?? leave.find((l) => l.user_id === id)?.name ?? null;
 
   // What this person (or everyone) sees.
   const mine = useMemo(() => (person ? bookings.filter((b) => b.people.includes(person)) : bookings), [bookings, person]);
@@ -117,8 +122,8 @@ export function ScheduleView({
             )}
           </div>
         ))}
-        {empty && !compact && <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">Nothing booked.</p>}
-        {empty && compact && <p className="px-1 text-sm text-muted-foreground">—</p>}
+        {empty && !compact && <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">{aftersales ? "Nothing booked." : "Nobody is off."}</p>}
+        {empty && compact && <p className="px-1 text-sm text-muted-foreground">{aftersales ? "Nothing booked" : "Nobody off"}</p>}
       </div>
     );
   };
@@ -126,7 +131,10 @@ export function ScheduleView({
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold tracking-tight">Schedule</h1>
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Schedule</h1>
+          <p className="text-sm text-muted-foreground">{aftersales ? "Booked visits, maintenance due and who is off." : "Who is off — approved leave."}</p>
+        </div>
         {canWork && (
           <Button onClick={() => setBook({ date: view === "day" ? date : today })}>
             <CalendarPlus aria-hidden /> Book a visit
@@ -177,6 +185,8 @@ export function ScheduleView({
           <h2 className="ml-2 min-w-0 flex-1 text-base font-semibold">{rangeLabel(view, date)}</h2>
         </div>
       </div>
+
+      {notice && <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{notice}</p>}
 
       {view === "day" && dayBlock(date)}
 

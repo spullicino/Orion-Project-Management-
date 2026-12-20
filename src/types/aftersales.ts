@@ -206,4 +206,4 @@ export type BookTarget = {
 };
 
 /** Approved leave on the Schedule (only who, which day and which part). */
-export type LeaveMark = { user_id: string; day: string; part: "day" | "am" | "pm" | "hours"; hours: number };
+export type LeaveMark = { user_id: string; day: string; part: "day" | "am" | "pm" | "hours"; hours: number; name?: string };

@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-20-schedule-top-bar",
+    date: "2026-12-20",
+    title: "📅 Schedule for everyone: who is off",
+    body: "The Schedule now has its own 📅 button at the top, next to the bell, for everyone. See who is off on which day (whole day, morning or afternoon — never the type of leave), by day, week or month. With Aftersales you also see the booked visits and maintenance due.",
+    help: "/help#schedule",
+  },
+  {
     id: "2026-12-19-aftersales-schedule",
     date: "2026-12-19",
     title: "📅 Aftersales Schedule: book visits",

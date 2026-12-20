@@ -1,4 +1,4 @@
-import { Boxes, Building2, Headset, ChevronRight, CircleHelp, Package, ListChecks, NotebookTabs, ShieldCheck } from "lucide-react";
+import { Boxes, Building2, CalendarDays, Headset, ChevronRight, CircleHelp, Package, ListChecks, NotebookTabs, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 import { SignOutButton } from "@/components/pwa/sign-out-button";
 import Link from "next/link";
@@ -107,6 +107,7 @@ export default async function ProfilePage() {
           {[
             { href: "/aftersales", label: "Aftersales (support tickets)", icon: Headset, show: !!aftersales },
             { href: "/my-tasks", label: "My Tasks", icon: ListChecks, show: true },
+            { href: "/schedule", label: "Schedule (visits and who is off)", icon: CalendarDays, show: true },
             { href: "/materials", label: "Material requests", icon: Package, show: true },
             { href: "/personal", label: "Personal notes & to-dos", icon: NotebookTabs, show: true },
             { href: "/products", label: "Products (for material requests)", icon: Boxes, show: can.createProjects(profile.role) },

@@ -1,4 +1,4 @@
-import { Activity, Boxes, Clock, Headset, History, LayoutDashboard, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, House, ListChecks, MessagesSquare, ShieldCheck, UserRound, type LucideIcon } from "lucide-react";
+import { Activity, Boxes, CalendarDays, Clock, Headset, History, LayoutDashboard, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, House, ListChecks, MessagesSquare, ShieldCheck, UserRound, type LucideIcon } from "lucide-react";
 import type { AppRole } from "@/types/database";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon; minRole?: AppRole };
@@ -43,6 +43,7 @@ export function sidebarNav(isManager: boolean, aftersales = false, attendance = 
 /** Extra items in the desktop sidebar (on phones they're reached from Profile — the picture at the top right). */
 export const SECONDARY_NAV: NavItem[] = [
   { href: "/my-tasks", label: "My Tasks", icon: ListChecks },
+  { href: "/schedule", label: "Schedule", icon: CalendarDays },
   { href: "/materials", label: "Materials", icon: Package },
   { href: "/personal", label: "Personal", icon: NotebookTabs },
   { href: "/products", label: "Products", icon: Boxes, minRole: "manager" },

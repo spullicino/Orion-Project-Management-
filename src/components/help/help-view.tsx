@@ -2,6 +2,7 @@
 
 import {
   Bell,
+  CalendarDays,
   ChevronDown,
   Clock,
   ClipboardPenLine,
@@ -35,7 +36,7 @@ import { cn } from "@/lib/utils";
 import type { AppRole } from "@/types/database";
 
 const ICONS: Record<string, LucideIcon> = {
-  Bell, ClipboardPenLine, Clock, FolderKanban, GanttChartSquare, Headset, House, LayoutDashboard, ListChecks, MessagesSquare,
+  Bell, CalendarDays, ClipboardPenLine, Clock, FolderKanban, GanttChartSquare, Headset, House, LayoutDashboard, ListChecks, MessagesSquare,
   NotebookTabs, Package, Rocket, Share2, ShieldCheck, Table2, UserRound, Users, WifiOff,
 };
 

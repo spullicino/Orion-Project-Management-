@@ -40,7 +40,7 @@ export function BookingsSection({
       </div>
       {bookings.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Agreed a time with the customer? Book it, so it shows on the <Link href="/aftersales/schedule" className="text-primary underline-offset-2 hover:underline">Schedule</Link> and the technician is reminded the day before.
+          Agreed a time with the customer? Book it, so it shows on the <Link href="/schedule" className="text-primary underline-offset-2 hover:underline">Schedule</Link> and the technician is reminded the day before.
         </p>
       ) : (
         <div className="grid gap-2">

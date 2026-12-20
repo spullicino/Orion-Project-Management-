@@ -4268,3 +4268,22 @@ describe("Aftersales Schedule: starting a booked visit (0066)", () => {
     });
   });
 });
+
+describe("Schedule for everyone: who is off (0067)", () => {
+  type Row = Record<string, unknown>;
+  const leave = `insert into public.ta_leave_requests (id, user_id, type_id, start_date, end_date, unit, status, note)
+      values ('70000000-0000-4000-8000-0000000067c1', '${USERS.tech2}', (select id from public.ta_leave_types where name = 'Sick leave'), '2027-01-11', '2027-01-11', 'day', 'approved', 'Flu');
+    insert into public.ta_leave_days (request_id, user_id, day, hours, status) values ('70000000-0000-4000-8000-0000000067c1', '${USERS.tech2}', '2027-01-11', 8, 'approved');`;
+
+  it("anyone signed in sees who is off (name, day, part) without Aftersales or Attendance; pending users see nothing", async () => {
+    await withSetup(leave, USERS.basic, async (db) => {
+      const rows = await db.query<Row>(`select user_id, day::text as day, part, name from public.schedule_leave('2027-01-01', '2027-01-31')`);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ user_id: USERS.tech2, day: "2027-01-11", part: "day" });
+      expect(Object.keys(rows[0]).sort()).toEqual(["day", "name", "part", "user_id"]); // no type, no note
+    });
+    await withSetup(leave, USERS.pending, async (db) => {
+      expect(await count(db, `select * from public.schedule_leave('2027-01-01', '2027-01-31')`)).toBe(0);
+    });
+  });
+});

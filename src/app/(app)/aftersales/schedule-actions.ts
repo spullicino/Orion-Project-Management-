@@ -33,7 +33,7 @@ async function worker() {
 const NOT_ALLOWED = "Only technicians, managers and administrators with Aftersales book visits.";
 
 async function refresh(ticketId: string | null, planId: string | null) {
-  revalidatePath("/aftersales/schedule");
+  revalidatePath("/schedule");
   const supabase = await createClient();
   if (ticketId) {
     const { data } = await supabase.from("as_tickets").select("number").eq("id", ticketId).maybeSingle();

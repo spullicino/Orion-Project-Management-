@@ -92,8 +92,13 @@ export async function loadBookingsFor(supabase: Db, where: { ticketId?: string; 
   return (data as unknown as Raw[]).map((r) => shape(r, lookups));
 }
 
-/** Approved leave of the Aftersales team ([] before 0066). */
+/**
+ * Who is off (approved leave, no details): everyone's, for everyone (database update 0067).
+ * Before 0067: only the Aftersales team's, for Aftersales users (0066), else nothing.
+ */
 export async function loadScheduleLeave(supabase: Db, from: string, to: string): Promise<LeaveMark[]> {
+  const team = await supabase.rpc("schedule_leave", { p_from: from, p_to: to });
+  if (!team.error) return (team.data ?? []).map((l) => ({ ...l, hours: Number(l.hours) }));
   const { data, error } = await supabase.rpc("as_schedule_leave", { p_from: from, p_to: to });
   if (error) return [];
   return (data ?? []).map((l) => ({ ...l, hours: Number(l.hours) }));

@@ -9,8 +9,8 @@ import { BookDemo } from "./book-demo";
 
 const maltaToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Malta" }).format(new Date());
 
-/** Development-only: the Aftersales Schedule with sample data (?view=day|week|month, ?page=book|details|ticket, ?who=all|me). */
-export default async function SchedulePreview({ searchParams }: { searchParams: Promise<{ view?: string; page?: string; who?: string }> }) {
+/** Development-only: the Aftersales Schedule with sample data (?view=day|week|month, ?page=book|details|ticket, ?who=all|me, ?aftersales=0 for someone without Aftersales). */
+export default async function SchedulePreview({ searchParams }: { searchParams: Promise<{ view?: string; page?: string; who?: string; aftersales?: string }> }) {
   if (process.env.NODE_ENV !== "development") notFound();
   const sp = await searchParams;
   const today = maltaToday();
@@ -51,10 +51,12 @@ export default async function SchedulePreview({ searchParams }: { searchParams: 
     { key: "t:t4", ticket_id: "t4", plan_id: null, label: "OGT-1047 · CCTV camera 5 offline", sub: "Harbour View Hotel · Main building", customer_email: "reception@harbourview.com.mt", assigned_to: null, kind: "ticket" },
     { key: "p:p1", ticket_id: null, plan_id: "p1", label: "Fire extinguishers – yearly service", sub: "Harbour View Hotel · Main building", customer_email: null, assigned_to: "u2", kind: "maintenance" },
   ];
+  const off = sp.aftersales === "0";
+  const named = leave.map((l) => ({ ...l, name: people.find((p) => p.id === l.user_id)!.name }));
   const view: View = sp.view === "day" || sp.view === "month" ? sp.view : "week";
   return (
     <main className="mx-auto max-w-5xl p-4 md:p-8">
-      <AftersalesTabs />
+      {!off && <AftersalesTabs />}
       {sp.page === "ticket" ? (
         <BookingsSection target={targets[0]} bookings={bookings.slice(0, 1)} people={people} canWork today={today} />
       ) : (
@@ -64,12 +66,13 @@ export default async function SchedulePreview({ searchParams }: { searchParams: 
           today={today}
           who={sp.who ?? "all"}
           meId="me"
-          canWork
-          bookings={bookings}
-          leave={leave}
-          due={due}
-          undated={undated}
-          people={people}
+          canWork={!off}
+          aftersales={!off}
+          bookings={off ? [] : bookings}
+          leave={named}
+          due={off ? [] : due}
+          undated={off ? [] : undated}
+          people={off ? people.filter((p) => leave.some((l) => l.user_id === p.id)) : people}
           targets={targets}
           focus={sp.page === "details" ? "b1" : null}
         />
