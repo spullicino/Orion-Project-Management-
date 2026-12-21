@@ -89,3 +89,18 @@ export function fillTemplate(text: string, values: { ticket: string; name?: stri
     .replaceAll("{subject}", values.subject ?? "")
     .replaceAll("{portal}", values.portal ?? "");
 }
+
+/**
+ * The name to greet the customer with ("Dear …"), or null for "customer".
+ * A name that's just their email address (e.g. "mickman1980" for mickman1980@yahoo.com)
+ * isn't a real name, so it isn't used.
+ */
+export function greetingName(name: string | null | undefined, email?: string | null): string | null {
+  const n = (name ?? "").replace(/["']/g, "").trim();
+  if (!n || n.includes("@")) return null;
+  const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const local = (email ?? "").split("@")[0] ?? "";
+  if (local && squash(n) === squash(local)) return null;
+  if (!/\s/.test(n) && /\d/.test(n)) return null; // e.g. "jborg77"
+  return n;
+}

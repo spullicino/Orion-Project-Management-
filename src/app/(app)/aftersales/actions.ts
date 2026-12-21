@@ -58,11 +58,11 @@ const DONE = new Set(["resolved", "closed"]);
  * the person chose not to. Skipped quietly when Gmail isn't connected, it's switched off,
  * or there's no customer email.
  */
-async function afterResolved(ticketId: string, before: string | undefined, tell: boolean | undefined, actorId: string): Promise<ResolvedEmail> {
+async function afterResolved(ticketId: string, before: string | undefined, tell: boolean | undefined, actorId: string, text?: string | null): Promise<ResolvedEmail> {
   if (tell === false || !before || DONE.has(before)) return {};
   // Admin client: the mailbox keys are server-only. Checked: Aftersales member (callers), and
   // the ticket was just updated through the person's own (RLS) client.
-  const res = await sendResolvedEmail(createAdminClient(), ticketId, actorId);
+  const res = await sendResolvedEmail(createAdminClient(), ticketId, actorId, text);
   if (res.ok === true) return { emailed: res.to };
   if (res.ok === false) return { emailError: res.error };
   return Object.values(QUIET).includes(res.reason as (typeof QUIET)[keyof typeof QUIET]) ? {} : { emailSkipped: res.reason };
@@ -94,18 +94,19 @@ export async function createTicket(input: unknown): Promise<Result<{ number: num
   return { ok: true, data: { number: data.number } };
 }
 
-export async function updateTicket(id: string, patch: unknown, opts: { tellCustomer?: boolean } = {}): Promise<Result<ResolvedEmail>> {
+export async function updateTicket(id: string, patch: unknown, opts: { tellCustomer?: boolean; closingText?: string } = {}): Promise<Result<ResolvedEmail>> {
   const me = await member();
   if (!me) return fail(NO_ACCESS);
   const parsed = ticketPatchSchema.safeParse(patch);
   if (!parsed.success || !z.string().uuid().safeParse(id).success) return fail(parsed.success ? "Ticket not found" : first(parsed.error));
+  if (opts.closingText !== undefined && (typeof opts.closingText !== "string" || opts.closingText.length > 8000)) return fail("The closing email is too long");
   const supabase = await createClient();
   const resolving = parsed.data.status === "resolved";
   const { data: before } = resolving ? await supabase.from("as_tickets").select("status").eq("id", id).maybeSingle() : { data: null };
   const { data, error } = await supabase.from("as_tickets").update(parsed.data).eq("id", id).select("number").maybeSingle();
   if (error) return fail(friendly(error.message));
   if (!data) return fail("Ticket not found");
-  const email = resolving ? await afterResolved(id, before?.status, opts.tellCustomer, me.id) : {};
+  const email = resolving ? await afterResolved(id, before?.status, opts.tellCustomer, me.id, opts.closingText) : {};
   queuePush();
   refresh(data.number);
   return { ok: true, data: email };

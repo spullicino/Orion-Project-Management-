@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanSubject, fillTemplate, isAutomatic, nameFromSender, replySubject, stripQuoted, subjectKey, ticketNumberFromSubject } from "@/lib/mail/rules";
+import { cleanSubject, fillTemplate, isAutomatic, greetingName, nameFromSender, replySubject, stripQuoted, subjectKey, ticketNumberFromSubject } from "@/lib/mail/rules";
 
 describe("which ticket an email belongs to", () => {
   it("finds the ticket number in the subject", () => {
@@ -63,5 +63,17 @@ describe("names and templates", () => {
       'Dear Neriku, your ticket OGT-1234 "Gate stuck" is closed.',
     );
     expect(fillTemplate("{ticket} {subject}", { ticket: "OGT-1" })).toBe("OGT-1 ");
+  });
+});
+
+describe("greeting the customer", () => {
+  it("uses a real name, but not one that's just the email address", () => {
+    expect(greetingName("Mr Borg", "mickman1980@yahoo.com")).toBe("Mr Borg");
+    expect(greetingName("Anna Zammit", "anna@solair.com.mt")).toBe("Anna Zammit");
+    expect(greetingName("mickman1980", "mickman1980@yahoo.com")).toBeNull();
+    expect(greetingName("Anna.Zammit", "anna.zammit@solair.com.mt")).toBeNull();
+    expect(greetingName("jborg77", "info@borg.com")).toBeNull();
+    expect(greetingName("someone@x.com", "someone@x.com")).toBeNull();
+    expect(greetingName(null, "a@b.com")).toBeNull();
   });
 });

@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-21-edit-closing-email",
+    date: "2026-12-21",
+    title: "Change the closing email before it's sent",
+    body: "When you mark a ticket resolved, the “your ticket is closed” email can now be edited before sending — e.g. “Dear Mr Borg”. A name that's just the customer's email address (like mickman1980) is no longer used: emails say “Dear customer” unless the contact has a real name.",
+    help: "/help#aftersales",
+  },
+  {
     id: "2026-12-20-schedule-top-bar",
     date: "2026-12-20",
     title: "📅 Schedule for everyone: who is off",

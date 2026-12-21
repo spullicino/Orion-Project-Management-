@@ -27,6 +27,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { slaInfo, TICKET_PRIORITIES, TICKET_PRIORITY, TICKET_STATUS, TICKET_STATUSES, ticketRef } from "@/lib/aftersales";
 import { uploadWithProgress } from "@/lib/offline/upload";
+import { greetingName } from "@/lib/mail/rules";
 import { cn } from "@/lib/utils";
 import type { AsLookups, TicketDetail, TicketMessage } from "@/types/aftersales";
 import type { TicketPatch } from "@/lib/validation/aftersales";
@@ -75,7 +76,7 @@ export async function uploadTicketFile(
 
 /** The closing email as the customer will read it (same fields as fillTemplate on the server). */
 const fillClosing = (text: string, ticket: string, name: string | null, subject: string) =>
-  text.replaceAll("{ticket}", ticket).replaceAll("{name}", name || "customer").replaceAll("{subject}", subject).replaceAll("{portal}", "");
+  text.replaceAll("{ticket}", ticket).replaceAll("{name}", name ?? "customer").replaceAll("{subject}", subject).replaceAll("{portal}", "");
 
 type Mode = "reply" | "note" | "customer";
 const MODES: { value: Mode; label: string; icon: typeof Send; hint: string }[] = [
@@ -201,7 +202,9 @@ export function TicketView({
   const canTellClosed = !!mailbox && !!replyTo && !!closingEmail?.on && ticket.status !== "resolved" && ticket.status !== "closed";
   const [tellClosed, setTellClosed] = useState(true);
   const [resolving, setResolving] = useState(false);
-  const closingPreview = closingEmail ? fillClosing(closingEmail.text, ticketRef(ticket.number), replyName, ticket.subject) : "";
+  const closingPreview = closingEmail ? fillClosing(closingEmail.text, ticketRef(ticket.number), greetingName(replyName, replyTo), ticket.subject) : "";
+  // The closing email can be changed before it's sent (e.g. "Dear Mr Borg").
+  const [closingText, setClosingText] = useState("");
 
   function reportClosing(r: ResolvedEmail | undefined) {
     if (r?.emailed) toast.success(`Closing email sent to ${r.emailed}`);
@@ -209,9 +212,9 @@ export function TicketView({
     else if (r?.emailSkipped) toast.warning(`Resolved. No closing email was sent: ${r.emailSkipped}`, { duration: 10_000 });
   }
 
-  async function save(field: string, patch: TicketPatch, ok?: string, tellCustomer?: boolean) {
+  async function save(field: string, patch: TicketPatch, ok?: string, tellCustomer?: boolean, closing?: string) {
     setSaving(field);
-    const res = await updateTicket(ticket.id, patch, { tellCustomer });
+    const res = await updateTicket(ticket.id, patch, { tellCustomer, closingText: tellCustomer && closing?.trim() ? closing : undefined });
     setSaving(null);
     if (!res.ok) return void toast.error(res.error);
     if (ok) toast.success(ok);
@@ -305,6 +308,7 @@ export function TicketView({
                     const status = e.target.value as TicketStatus;
                     if (status === "resolved" && canTellClosed) {
                       setTellClosed(true);
+                      setClosingText(closingPreview);
                       setResolving(true);
                     } else void save("status", { status });
                   }}>
@@ -638,7 +642,8 @@ export function TicketView({
               className="grid gap-3"
               onSubmit={async (e) => {
                 e.preventDefault();
-                await save("status", { status: "resolved" }, tellClosed ? undefined : "Resolved", tellClosed);
+                if (tellClosed && !closingText.trim()) return void toast.error("Write the email, or untick it");
+                await save("status", { status: "resolved" }, tellClosed ? undefined : "Resolved", tellClosed, closingText);
                 setResolving(false);
               }}
             >
@@ -649,7 +654,19 @@ export function TicketView({
                   <span className="block text-xs text-muted-foreground">From {mailbox}, in the same email conversation. If they reply, the ticket opens again.</span>
                 </span>
               </label>
-              {tellClosed && <p className="whitespace-pre-wrap rounded-xl border bg-muted/50 p-3 text-sm">{closingPreview}</p>}
+              {tellClosed && (
+                <div className="grid gap-1.5">
+                  <Textarea
+                    aria-label="Closing email"
+                    value={closingText}
+                    onChange={(e) => setClosingText(e.target.value)}
+                    rows={9}
+                    maxLength={8000}
+                    className="text-base md:text-sm"
+                  />
+                  <p className="text-xs text-muted-foreground">You can change it before sending — e.g. how you greet the customer. Your signature is added below.</p>
+                </div>
+              )}
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" disabled={saving === "status"} onClick={() => setResolving(false)}>
                   Cancel

@@ -4,7 +4,7 @@ import MailComposer from "nodemailer/lib/mail-composer";
 import { ticketRef } from "@/lib/aftersales";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { gmailFor, type GmailApi } from "./gmail";
-import { fillTemplate, replySubject } from "./rules";
+import { fillTemplate, greetingName, replySubject } from "./rules";
 
 type Admin = ReturnType<typeof createAdminClient>;
 type Attachment = { filename: string; content: Buffer; contentType?: string };
@@ -160,8 +160,8 @@ export async function sendVisitReport(
       to,
       subject: replySubject(ref, `${opts.remote ? "Remote support report" : "Service report"} – visit ${opts.visitNumber}`),
       text: opts.remote
-        ? `Dear ${to.name ?? "customer"},\n\nPlease find attached the report for the remote support we gave you (${ref}), with the time spent and the work done.\n\nThank you.${signature ? `\n\n${signature}` : ""}`
-        : `Dear ${to.name ?? "customer"},\n\nPlease find attached the service report for our visit (${ref}, visit ${opts.visitNumber}), as signed on site.\n\nThank you.${signature ? `\n\n${signature}` : ""}`,
+        ? `Dear ${greetingName(to.name, to.email) ?? "customer"},\n\nPlease find attached the report for the remote support we gave you (${ref}), with the time spent and the work done.\n\nThank you.${signature ? `\n\n${signature}` : ""}`
+        : `Dear ${greetingName(to.name, to.email) ?? "customer"},\n\nPlease find attached the service report for our visit (${ref}, visit ${opts.visitNumber}), as signed on site.\n\nThank you.${signature ? `\n\n${signature}` : ""}`,
       messageId: id,
       ...headers,
       attachments: [{ filename: opts.fileName, content: opts.pdf, contentType: "application/pdf" }],
@@ -193,7 +193,7 @@ export type ResolvedEmailResult = { ok: true; to: string } | { ok: false; error:
  * resolved, from support@ in the same conversation. Once per resolution (resolved_emailed_at),
  * and only when switched on in Aftersales → Settings. Noted in the ticket's history.
  */
-export async function sendResolvedEmail(admin: Admin, ticketId: string, actorId: string | null): Promise<ResolvedEmailResult> {
+export async function sendResolvedEmail(admin: Admin, ticketId: string, actorId: string | null, customText?: string | null): Promise<ResolvedEmailResult> {
   const { data: t, error: readError } = await admin
     .from("as_tickets")
     .select("id, number, subject, status, contact_id, gmail_thread_id, resolved_at, resolved_emailed_at")
@@ -224,7 +224,8 @@ export async function sendResolvedEmail(admin: Admin, ticketId: string, actorId:
     const id = newMessageId(g.settings.mailbox);
     const headers = await threadHeaders(admin, t.id);
     const signature = g.settings.signature?.trim();
-    const text = fillTemplate(g.settings.resolved_text, { ticket: ref, name: to.name || "customer", subject: t.subject });
+    // The text as edited in the Mark as resolved box, else the template from Aftersales → Settings.
+    const text = customText?.trim() || fillTemplate(g.settings.resolved_text, { ticket: ref, name: greetingName(to.name, to.email) ?? "customer", subject: t.subject });
     const raw = await compose({
       from: g.settings.mailbox,
       to,
@@ -292,7 +293,7 @@ export async function sendBookingEmail(admin: Admin, bookingId: string, kind: "b
         from: g.settings.mailbox,
         to,
         subject: replySubject(ref, `${b.mode === "remote" ? "Remote support" : "Visit"} ${kind === "moved" ? "moved to" : "booked for"} ${when}`),
-        text: body(to.name, ref, site ? [site.name, site.address].filter(Boolean).join(", ") : null),
+        text: body(greetingName(to.name, to.email), ref, site ? [site.name, site.address].filter(Boolean).join(", ") : null),
         messageId: id,
         ...(await threadHeaders(admin, t.id)),
       });
@@ -319,7 +320,7 @@ export async function sendBookingEmail(admin: Admin, bookingId: string, kind: "b
       from: g.settings.mailbox,
       to: { email: contact.email, name: contact.name || null },
       subject: `${p.title}: ${b.mode === "remote" ? "remote support" : "visit"} ${kind === "moved" ? "moved to" : "booked for"} ${when}`,
-      text: body(contact.name || null, p.title, site ? [site.name, site.address].filter(Boolean).join(", ") : null),
+      text: body(greetingName(contact.name, contact.email), p.title, site ? [site.name, site.address].filter(Boolean).join(", ") : null),
       messageId: newMessageId(g.settings.mailbox),
     });
     await g.api.send(raw, null);
