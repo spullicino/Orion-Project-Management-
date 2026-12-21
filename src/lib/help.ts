@@ -1271,7 +1271,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Tip: give the ticket's contact a proper name (e.g. **Mr Borg**) and it's used in every email. A name that's just their email address (e.g. mickman1980) isn't used — the email says **Dear customer** instead.",
           "The customer gets “Your ticket OGT-1234 … has been resolved and closed” from support@, in the same email conversation. The ticket's history shows **Closing email sent to …**.",
           "Untick it for tickets that don't need an email (e.g. ones you opened yourself) and tap **Resolve**.",
-          "Replying with **Then: Resolved**? Tick **Also email … that the ticket is closed** — it's sent straight after your reply.",
+          "Replying with **Then: Resolved**? Tick **Also email … that the ticket is closed** — it's sent straight after your reply. The closing email shows underneath, and you can change it there too.",
           "If the customer replies, the ticket opens again. Resolve it again and they get a new closing email. When the ticket closes by itself after 7 days, no second email is sent.",
         ],
         tip: "Managers switch it off or change the wording in Aftersales → Settings → Email the customer when a ticket is resolved. It needs Gmail connected and a customer email on the ticket.",

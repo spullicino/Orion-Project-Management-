@@ -93,6 +93,8 @@ export const messageSchema = z.object({
   tell_customer: z.boolean().optional(),
   /** The reply is emailed next (sendTicketReplyEmail): the closing email waits for it (sendClosingEmail). */
   email_after: z.boolean().optional(),
+  /** The closing email as edited in the reply box (else the template from Settings). */
+  closing_text: z.string().max(8000, "The closing email is too long").optional(),
 });
 export type MessageInput = z.input<typeof messageSchema>;
 

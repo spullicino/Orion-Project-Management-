@@ -232,6 +232,7 @@ export function TicketView({
       from_name: fromName,
       status: thenStatus || undefined,
       tell_customer: closing ? tellClosed : false,
+      closing_text: closing && tellClosed && closingText.trim() ? closingText : undefined,
       email_after: willEmail,
     });
     if (!res.ok) {
@@ -247,7 +248,7 @@ export function TicketView({
       else toast.error(`Saved, but the email wasn't sent: ${sent.error}`);
       // The closing email follows the reply, in the same conversation.
       if (sent.ok && closing && tellClosed) {
-        const c = await sendClosingEmail(ticket.id);
+        const c = await sendClosingEmail(ticket.id, closingText.trim() ? closingText : undefined);
         if (c.ok) reportClosing(c.data);
       }
     } else reportClosing(res.data);
@@ -588,7 +589,11 @@ export function TicketView({
                 <Button type="button" variant="outline" onClick={() => pick.current?.click()} disabled={sending}>
                   <Paperclip aria-hidden /> Attach
                 </Button>
-                <NativeSelect className="w-auto min-w-0 flex-1 sm:flex-none" aria-label="Then set the status" value={thenStatus} onChange={(e) => setThenStatus(e.target.value as TicketStatus | "")}>
+                <NativeSelect className="w-auto min-w-0 flex-1 sm:flex-none" aria-label="Then set the status" value={thenStatus} onChange={(e) => {
+                    const next = e.target.value as TicketStatus | "";
+                    if (next === "resolved" && thenStatus !== "resolved") setClosingText(closingPreview);
+                    setThenStatus(next);
+                  }}>
                   <option value="">Keep status</option>
                   <option value="waiting">Then: Waiting for customer</option>
                   <option value="in_progress">Then: In progress</option>
@@ -603,7 +608,13 @@ export function TicketView({
                     </span>
                   </label>
                 )}
-                <Button className="ml-auto" onClick={send} disabled={sending || !body.trim()}>
+                {thenStatus === "resolved" && canTellClosed && tellClosed && (
+                  <div className="grid w-full gap-1.5">
+                    <Textarea aria-label="Closing email" value={closingText} onChange={(e) => setClosingText(e.target.value)} rows={9} maxLength={8000} className="text-base md:text-sm" />
+                    <p className="text-xs text-muted-foreground">The closing email — change it if you like (e.g. how you greet the customer). Your signature is added below.</p>
+                  </div>
+                )}
+                <Button className="ml-auto" onClick={send} disabled={sending || !body.trim() || (thenStatus === "resolved" && canTellClosed && tellClosed && !closingText.trim())}>
                   {sending ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
                   {mode === "note" ? "Add note" : willEmail ? "Send" : "Save"}
                 </Button>

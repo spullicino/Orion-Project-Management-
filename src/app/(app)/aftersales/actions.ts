@@ -133,7 +133,7 @@ export async function addTicketMessage(input: unknown): Promise<Result<{ id: str
   if (!me) return fail(NO_ACCESS);
   const parsed = messageSchema.safeParse(input);
   if (!parsed.success) return fail(first(parsed.error));
-  const { ticket_id, kind, body, from_name, status, tell_customer } = parsed.data;
+  const { ticket_id, kind, body, from_name, status, tell_customer, closing_text } = parsed.data;
   const supabase = await createClient();
   const { data: before } = status === "resolved" ? await supabase.from("as_tickets").select("status").eq("id", ticket_id).maybeSingle() : { data: null };
   const { data, error } = await supabase
@@ -147,7 +147,7 @@ export async function addTicketMessage(input: unknown): Promise<Result<{ id: str
     : await supabase.from("as_tickets").select("number").eq("id", ticket_id).maybeSingle();
   // A reply that's emailed next goes first; the closing email follows it (sendClosingEmail).
   const wait = kind === "reply" && !!parsed.data.email_after;
-  const email = status === "resolved" && t && !wait ? await afterResolved(ticket_id, before?.status, tell_customer, me.id) : {};
+  const email = status === "resolved" && t && !wait ? await afterResolved(ticket_id, before?.status, tell_customer, me.id, closing_text) : {};
   queuePush();
   refresh(t?.number);
   return { ok: true, data: { id: data.id, ...email } };
@@ -172,15 +172,16 @@ export async function sendTicketReplyEmail(messageId: string): Promise<Result<{ 
  * After a reply sent with "Then: Resolved" was emailed: the closing email, once.
  * Only for a ticket resolved in the last few minutes that hasn't had it yet.
  */
-export async function sendClosingEmail(ticketId: string): Promise<Result<ResolvedEmail>> {
+export async function sendClosingEmail(ticketId: string, text?: string): Promise<Result<ResolvedEmail>> {
   const me = await member();
   if (!me) return fail(NO_ACCESS);
   if (!z.string().uuid().safeParse(ticketId).success) return fail("Ticket not found");
+  if (text !== undefined && (typeof text !== "string" || text.length > 8000)) return fail("The closing email is too long");
   const supabase = await createClient();
   const { data: t } = await supabase.from("as_tickets").select("status, resolved_at").eq("id", ticketId).maybeSingle();
   if (!t) return fail("Ticket not found");
   if (t.status !== "resolved" || !t.resolved_at || Date.now() - new Date(t.resolved_at).getTime() > 10 * 60_000) return { ok: true, data: {} };
-  const email = await afterResolved(ticketId, "in_progress", true, me.id);
+  const email = await afterResolved(ticketId, "in_progress", true, me.id, text);
   refresh();
   return { ok: true, data: email };
 }
