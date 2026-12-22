@@ -87,6 +87,8 @@ export async function loadTickets(supabase: Db, me: string, f: TicketFilters, lo
     first_response_due: t.first_response_due ?? null,
     resolve_due: t.resolve_due ?? null,
     paused_since: t.paused_since ?? null,
+    visit_at: t.visit_at ?? null,
+    visit_until: t.visit_until ?? null,
   }));
 }
 
@@ -136,6 +138,8 @@ export async function loadTicket(supabase: Db, number: number): Promise<TicketDe
     first_response_due: t.first_response_due ?? null,
     resolve_due: t.resolve_due ?? null,
     paused_since: t.paused_since ?? null,
+    visit_at: t.visit_at ?? null,
+    visit_until: t.visit_until ?? null,
     messages: (messages ?? []).map((m) => ({
       id: m.id,
       kind: m.kind,
@@ -155,6 +159,8 @@ export type MyTicket = {
   first_response_due: string | null;
   resolve_due: string | null;
   paused_since: string | null;
+  visit_at?: string | null;
+  visit_until?: string | null;
 };
 
 /** Open tickets assigned to this person (for My Tasks and Home). [] without access or before update 0033. */
@@ -187,6 +193,8 @@ export async function loadMyTickets(supabase: Db, me: string): Promise<MyTicket[
       first_response_due: t.first_response_due ?? null,
       resolve_due: t.resolve_due ?? null,
       paused_since: t.paused_since ?? null,
+    visit_at: t.visit_at ?? null,
+    visit_until: t.visit_until ?? null,
       _due: t.paused_since ? "9999" : due(t),
     }))
     .sort((a, b) => a._due.localeCompare(b._due))

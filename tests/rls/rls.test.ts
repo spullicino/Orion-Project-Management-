@@ -4287,3 +4287,69 @@ describe("Schedule for everyone: who is off (0067)", () => {
     });
   });
 });
+
+describe("A booked visit stops the ticket's clock (0068)", () => {
+  type Row = Record<string, unknown>;
+  const grant = (u: string, level: string) =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', 'aftersales', '${level}', '${USERS.admin}');`;
+  const T = "70000000-0000-4000-8000-0000000068a1";
+  const B = "70000000-0000-4000-8000-0000000068b1";
+  const setup = `${grant(USERS.tech1, "agent")} ${grant(USERS.tech2, "agent")} ${grant(USERS.manager, "manager")}
+    insert into public.as_tickets (id, subject, created_by, assigned_to, status, created_at)
+      values ('${T}', 'Security camera replacement', '${USERS.admin}', '${USERS.tech1}', 'in_progress', now() - interval '20 days');`;
+  const book = (from: string, to: string) =>
+    `insert into public.as_bookings (id, ticket_id, starts_at, ends_at, created_by) values ('${B}', '${T}', ${from}, ${to}, auth.uid())`;
+  const ticket = async (db: { query: <X>(s: string) => Promise<X[]> }) =>
+    (await db.query<Row>(`select paused_since is not null as paused, visit_at is not null as has_visit, resolve_due > now() as in_time, resolve_due >= visit_grace_until as after_grace from public.as_tickets where id = '${T}'`))[0];
+
+  it("booking a visit stops the clock (no longer overdue); cancelling it starts it again", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      expect(await ticket(db)).toMatchObject({ paused: false, has_visit: false, in_time: false }); // 20 days old: overdue
+      await db.query(book("now() + interval '3 days'", "now() + interval '3 days 2 hours'"));
+      expect(await ticket(db)).toMatchObject({ paused: true, has_visit: true });
+      await db.query(`update public.as_bookings set status = 'cancelled' where id = '${B}'`);
+      expect(await ticket(db)).toMatchObject({ paused: false, has_visit: false, in_time: false });
+    });
+  });
+
+  it("after the visit the clock goes on, with 2 working days before it's overdue", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      await db.query(book("now() + interval '1 minute'", "now() + interval '2 minutes'"));
+      expect((await ticket(db)).paused).toBe(true);
+      await db.query("reset role");
+      // The visit is over (moved into the past, as the clock would see it later).
+      await db.query(`update public.as_bookings set starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour' where id = '${B}'`);
+      await db.query(`select public.resume_ticket_clocks()`);
+      expect(await ticket(db)).toMatchObject({ paused: false, has_visit: true, in_time: true, after_grace: true });
+      const [{ days }] = await db.query<Row>(`select (visit_grace_until - visit_until) > interval '1 day' as days from public.as_tickets where id = '${T}'`);
+      expect(days).toBe(true);
+    });
+    await withSetup(setup, USERS.tech1, async (db) => {
+      expect(await db.fails(`select public.resume_ticket_clocks()`)).toMatch(/permission denied/);
+      expect(await db.fails(`select public.queue_visit_followups()`)).toMatch(/permission denied/);
+    });
+  });
+
+  it("the morning after the visit, the technicians and the person assigned are asked to resolve it or book again — once", async () => {
+    const past = `${setup}
+      insert into public.as_bookings (id, ticket_id, starts_at, ends_at, created_by) values ('${B}', '${T}', now() - interval '2 days', now() - interval '2 days' + interval '2 hours', '${USERS.manager}');
+      insert into public.as_booking_people (booking_id, user_id) values ('${B}', '${USERS.tech2}');`;
+    await withSetup(past, USERS.admin, async (db) => {
+      await db.query("reset role");
+      expect((await db.query<Row>(`select public.queue_visit_followups() as n`))[0].n).toBe(2);
+      expect((await db.query<Row>(`select public.queue_visit_followups() as n`))[0].n).toBe(0);
+      const who = (await db.query<Row>(`select user_id, title from public.notifications where type = 'booking.followup' order by user_id`));
+      expect(who.map((r) => r.user_id)).toEqual([USERS.tech1, USERS.tech2]);
+      expect(String(who[0].title)).toMatch(/^Visit on \d{2} \w{3} — is OGT-\d+ done\?$/);
+    });
+    // Not when it's resolved, or another visit is booked.
+    await withSetup(`${past} update public.as_tickets set status = 'resolved' where id = '${T}';`, USERS.admin, async (db) => {
+      await db.query("reset role");
+      expect((await db.query<Row>(`select public.queue_visit_followups() as n`))[0].n).toBe(0);
+    });
+    await withSetup(`${past} insert into public.as_bookings (ticket_id, starts_at, ends_at, created_by) values ('${T}', now() + interval '2 days', now() + interval '2 days 1 hour', '${USERS.manager}');`, USERS.admin, async (db) => {
+      await db.query("reset role");
+      expect((await db.query<Row>(`select public.queue_visit_followups() as n`))[0].n).toBe(0);
+    });
+  });
+});

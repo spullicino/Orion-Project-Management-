@@ -54,8 +54,19 @@ export type SlaFields = {
   first_response_due: string | null;
   resolve_due: string | null;
   paused_since: string | null;
+  /** A booked visit stops the clock until it's over (database update 0068). */
+  visit_at?: string | null;
+  visit_until?: string | null;
 };
-export type SlaInfo = { kind: "first" | "resolve"; due: string; overdue: boolean; soon: boolean; paused: boolean; label: string };
+export type SlaInfo = { kind: "first" | "resolve"; due: string; overdue: boolean; soon: boolean; paused: boolean; label: string; visit?: boolean };
+
+/** "Tue 29 Dec, 09:00" on the Malta clock. */
+const visitWhen = (iso: string) => {
+  const d = new Date(iso);
+  const day = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Malta" }).format(d);
+  const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Europe/Malta" }).format(d);
+  return `${day}, ${time}`;
+};
 
 /** "45 min", "3 h", "2 days" (clock time, rounded). */
 export function roughDuration(ms: number): string {
@@ -70,6 +81,10 @@ export function roughDuration(ms: number): string {
 /** What's next for an open ticket: its first reply, or else getting it fixed. null when resolved/closed. */
 export function slaInfo(t: SlaFields, nowMs: number): SlaInfo | null {
   if (t.status === "resolved" || t.status === "closed") return null;
+  // A visit is booked: the clock is stopped until it's over — show the visit instead.
+  if (t.status !== "waiting" && t.visit_at && t.visit_until && new Date(t.visit_until).getTime() > nowMs) {
+    return { kind: "resolve", due: t.visit_until, overdue: false, soon: false, paused: true, visit: true, label: `Visit ${visitWhen(t.visit_at)}` };
+  }
   const kind = !t.first_response_at && t.first_response_due ? "first" : "resolve";
   const due = kind === "first" ? t.first_response_due : t.resolve_due;
   if (!due) return null;
@@ -78,7 +93,7 @@ export function slaInfo(t: SlaFields, nowMs: number): SlaInfo | null {
   const overdue = !paused && left <= 0;
   const soon = !paused && !overdue && left < 2 * 3_600_000;
   const what = kind === "first" ? "Reply" : "Fix";
-  const label = paused ? "Clock stopped — waiting for customer" : overdue ? `${what} overdue ${roughDuration(left)}` : `${what} due in ${roughDuration(left)}`;
+  const label = paused ? (t.status === "waiting" ? "Clock stopped — waiting for customer" : "Clock stopped") : overdue ? `${what} overdue ${roughDuration(left)}` : `${what} due in ${roughDuration(left)}`;
   return { kind, due, overdue, soon, paused, label };
 }
 

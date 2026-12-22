@@ -477,6 +477,9 @@ export type Database = {
           resolve_due: string | null;
           paused_minutes: number;
           paused_since: string | null;
+          visit_at?: string | null;
+          visit_until?: string | null;
+          visit_grace_until?: string | null;
           sla_first_warned_at: string | null;
           sla_first_breached_at: string | null;
           sla_resolve_warned_at: string | null;
@@ -840,6 +843,8 @@ export type Database = {
       as_maint_report: { Args: { p_from: string; p_to: string }; Returns: Json };
       queue_maint_reminders: { Args: Record<string, never>; Returns: number };
       queue_booking_reminders: { Args: Record<string, never>; Returns: number };
+      queue_visit_followups: { Args: Record<string, never>; Returns: number };
+      resume_ticket_clocks: { Args: Record<string, never>; Returns: number };
       as_booking_start: { Args: { p_booking: string }; Returns: { ticket_number: number; visit_id: string }[] };
       schedule_leave: { Args: { p_from: string; p_to: string }; Returns: { user_id: string; name: string; day: string; part: "day" | "am" | "pm" | "hours"; hours: number }[] };
       as_schedule_leave: { Args: { p_from: string; p_to: string }; Returns: { user_id: string; day: string; part: "day" | "am" | "pm" | "hours"; hours: number }[] };

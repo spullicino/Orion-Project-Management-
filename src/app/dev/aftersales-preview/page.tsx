@@ -52,6 +52,7 @@ export default async function AftersalesPreview({ searchParams }: { searchParams
   const tickets = [
     row(1024, "Fire alarm panel beeping – fault on zone 3", "new", "urgent", 0.3, { assignee: null, assigned_to: null, first_response_due: ago(-0.7) }),
     row(1023, "CCTV camera 12 offline since the storm", "in_progress", "high", 3, { category: "CCTV", first_response_due: ago(5) }),
+    row(1010, "Security camera replacement", "in_progress", "normal", 300, { category: "CCTV", first_response_at: ago(290), resolve_due: ago(72), paused_since: ago(2), visit_at: ago(-50), visit_until: ago(-48) }),
     row(1021, "Intercom at main entrance not ringing flat 5", "waiting", "normal", 26, { category: "Intercom", source: "staff", first_response_at: ago(25), paused_since: ago(20) }),
     row(1019, "Bathroom extractor fan noisy", "resolved", "low", 80, { customer: "Mark Borg", site: null, category: "Ventilation" }),
   ];

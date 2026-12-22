@@ -36,6 +36,9 @@ export type TicketRow = {
   first_response_due: string | null;
   resolve_due: string | null;
   paused_since: string | null;
+  /** The booked visit that stops the clock (database update 0068). */
+  visit_at?: string | null;
+  visit_until?: string | null;
 };
 
 export type TicketMessage = {
@@ -76,6 +79,9 @@ export type TicketDetail = {
   first_response_due: string | null;
   resolve_due: string | null;
   paused_since: string | null;
+  /** The booked visit that stops the clock (database update 0068). */
+  visit_at?: string | null;
+  visit_until?: string | null;
   messages: TicketMessage[];
   files: TicketFile[];
 };

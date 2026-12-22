@@ -38,6 +38,7 @@ const TYPES: { key: string; label: string }[] = [
   { key: "booking.moved", label: "Schedule: a visit I'm on is moved" },
   { key: "booking.cancelled", label: "Schedule: a visit I'm on is cancelled, or I'm taken off it" },
   { key: "booking.reminder", label: "Schedule: reminder the day before a visit" },
+  { key: "booking.followup", label: "Schedule: the visit was yesterday and the ticket is still open" },
   { key: "attendance.punch_out", label: "Time & Attendance: still punched in after 12 hours" },
   { key: "attendance.fix", label: "Time & Attendance: punch corrections (asked for, approved)" },
   { key: "leave.request", label: "Leave: someone asked for leave (approvers)" },

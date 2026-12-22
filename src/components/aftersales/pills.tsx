@@ -1,4 +1,4 @@
-import { AlarmClock, Pause, ShieldCheck, ShieldOff } from "lucide-react";
+import { AlarmClock, CalendarClock, Pause, ShieldCheck, ShieldOff } from "lucide-react";
 import { TICKET_PRIORITY, TICKET_STATUS, warrantyState, type SlaInfo } from "@/lib/aftersales";
 import { cn, formatDate } from "@/lib/utils";
 import type { TicketPriority, TicketStatus } from "@/types/database";
@@ -30,7 +30,13 @@ export function WarrantyBadge({ end, today, className }: { end: string | null; t
 
 /** "Reply due in 3 h" (amber when under 2 h), "Reply overdue 2 h" (red), or the clock stopped while waiting. */
 export function SlaPill({ info, className, showPaused }: { info: SlaInfo | null; className?: string; showPaused?: boolean }) {
-  if (!info || (info.paused && !showPaused)) return null;
+  if (!info || (info.paused && !info.visit && !showPaused)) return null;
+  if (info.visit)
+    return (
+      <span className={cn(pill, "bg-primary/10 text-primary", className)} title="Visit booked — the clock is stopped until then">
+        <CalendarClock className="size-3.5" aria-hidden /> {info.label}
+      </span>
+    );
   const tone = info.paused
     ? "bg-muted text-muted-foreground"
     : info.overdue

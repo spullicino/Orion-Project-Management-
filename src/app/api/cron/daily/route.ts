@@ -33,6 +33,9 @@ export async function GET(request: NextRequest) {
     // Booked visits: a reminder the day before (database update 0066; before it this just errors).
     const { data: bookings } = await admin.rpc("queue_booking_reminders");
     report.bookingReminders = bookings ?? 0;
+    // The morning after a visit, still open: "is it done?" (database update 0068; before it this just errors).
+    const { data: followups } = await admin.rpc("queue_visit_followups");
+    report.visitFollowups = followups ?? 0;
     report.push = await sendPendingPush();
     report.email = await sendDigests(site, todayISO());
     await admin.rpc("cleanup_old_data");

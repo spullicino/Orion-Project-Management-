@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-22-visit-stops-clock",
+    date: "2026-12-22",
+    title: "📅 A booked visit stops the ticket's clock",
+    body: "Agreed a time with the customer? Book a visit on the ticket: the “fix by” countdown stops and the ticket shows the visit date instead of going red. After the visit there are 2 working days to resolve it, and the morning after, the technician and the person it's given to are asked if it's done.",
+    help: "/help#aftersales",
+  },
+  {
     id: "2026-12-21-edit-closing-email",
     date: "2026-12-21",
     title: "Change the closing email before it's sent",

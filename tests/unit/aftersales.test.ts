@@ -60,6 +60,12 @@ describe("response targets on screen", async () => {
     expect(slaInfo({ ...base, status: "waiting", paused_since: at(-1), first_response_due: at(-5) }, now)).toMatchObject({ paused: true, overdue: false });
     expect(slaInfo({ ...base, status: "resolved" }, now)).toBeNull();
   });
+  it("shows the booked visit instead of the countdown while the clock is stopped for it", () => {
+    const booked = { ...base, first_response_at: at(-50), resolve_due: at(-72), paused_since: at(-1), visit_at: "2030-01-15T08:00:00Z", visit_until: "2030-01-15T10:00:00Z" };
+    expect(slaInfo(booked, now)).toMatchObject({ visit: true, overdue: false, label: "Visit Tue 15 Jan, 09:00" });
+    // After the visit: the normal countdown again.
+    expect(slaInfo({ ...booked, paused_since: null, resolve_due: at(18), visit_until: at(-2) }, now)).toMatchObject({ overdue: false, label: "Fix due in 18 h" });
+  });
   it("on time or late, for the report", () => {
     expect(metTargets({ ...base, first_response_at: at(1), resolved_at: at(20) }, now)).toEqual({ firstOk: true, fixOk: true });
     expect(metTargets({ ...base, first_response_at: at(4), resolved_at: at(31) }, now)).toEqual({ firstOk: false, fixOk: false });

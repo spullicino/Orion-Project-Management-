@@ -29,6 +29,8 @@ async function handle(request: NextRequest) {
     if (error) throw error;
     // Important messages not read yet are sent again (database update 0025; before it this just errors).
     const { data: messages } = await admin.rpc("queue_announcement_reminders");
+    // Booked visits that are over start the ticket's clock again (database update 0068; before it this just errors).
+    await admin.rpc("resume_ticket_clocks");
     // Aftersales response targets: warnings, missed targets, auto-close (database update 0036).
     const { data: tickets } = await admin.rpc("queue_ticket_sla_alerts");
     // Time & Attendance: "Still punched in?" after 12 hours (database update 0040).

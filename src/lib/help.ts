@@ -1325,6 +1325,8 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Defaults: **Urgent** reply within 1 h, fixed within 1 working day · **High** 4 h / 3 days · **Normal** 8 h / 5 days · **Low** 2 days / 10 days.",
           "The list and the ticket show **Reply due in 3 h** (amber when it's close) or **Overdue** in red. The **Overdue** tab lists them all.",
           "The clock stops while a ticket is **Waiting for customer** (or Resolved), and goes on when it comes back.",
+          "**Visit booked?** When you agree a time with the customer, tap **Book a visit** on the ticket. The clock stops until the visit, and the list shows **📅 Visit Tue 29 Dec, 09:00** instead of a countdown — so a planned job isn't shown as overdue.",
+          "After the visit the clock goes on, with at least **2 working days** to resolve the ticket. The morning after, if it's still open, the technicians on the visit and the person it's given to get “Visit on 29 Dec — is OGT-1010 done?”: resolve it, or book the next visit.",
           "At 75% of the time, whoever has the ticket gets a notification (the Aftersales managers, if nobody has it). When a target is missed, they and the managers are told.",
           "Saving a reply on the ticket counts as the first reply — even if it isn't emailed.",
           "Resolved tickets close by themselves after 7 days if the customer doesn't write back.",
