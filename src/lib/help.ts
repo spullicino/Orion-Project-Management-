@@ -446,6 +446,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Use **Zoom** (Days, Weeks, Months) and **Today** to move around.",
           "Task names cut off? Drag the grip (⋮⋮) on the line between the names and the timeline to widen or narrow the names column. Double-tap it to fit the longest name (again to go back). Your width is remembered on this device.",
           "Red bars are overdue or blocked; amber ones are at risk.",
+          "**Rows:** projects grouped by status (To do, In progress, Done) show the tasks **In date order** — when a task's status or % changes it keeps its row, and only its colour and % change. Projects grouped by phase show their groups. Switch with **Rows: In date order / By group**; exports and the client link follow the same order.",
         ],
       },
       {

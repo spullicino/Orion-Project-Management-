@@ -206,6 +206,9 @@ export function statusStage(label: { name: string; is_done: boolean } | null | u
   return null;
 }
 
+/** Is this a status group ("To do", "In progress", "Done"…) that tasks move in and out of? */
+export const isStatusGroup = (name: string) => Object.values(STAGE_GROUPS).some((names) => (names as readonly string[]).includes(groupKey(name)));
+
 /** The project's group for that status (the first one by position), or null. */
 export function autoGroupFor<G extends { id: string; name: string; position: number }>(label: { name: string; is_done: boolean } | null | undefined, groups: G[]): G | null {
   const stage = statusStage(label);

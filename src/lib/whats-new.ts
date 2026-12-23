@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-23-gantt-date-order",
+    date: "2026-12-23",
+    title: "📊 Gantt tasks keep their place",
+    body: "In projects grouped by status (To do / In progress / Done), the Gantt now lists tasks in date order. Marking a task Working on it or Done, or changing its %, only changes its colour and % — it no longer jumps to another section. Switch between In date order and By group above the chart.",
+    help: "/help#gantt",
+  },
+  {
     id: "2026-12-22-visit-stops-clock",
     date: "2026-12-22",
     title: "📅 A booked visit stops the ticket's clock",

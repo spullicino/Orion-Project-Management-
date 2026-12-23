@@ -4,8 +4,12 @@
  * Dates are ISO "YYYY-MM-DD" strings and are treated as whole UTC days.
  */
 
+import { isStatusGroup } from "@/lib/board";
+
 export type Zoom = "day" | "week" | "month";
 export type ColorBy = "status" | "group";
+/** Rows in date order (one list), or split into the project's groups. */
+export type RowsBy = "date" | "group";
 
 export type GanttTask = {
   id: string;
@@ -31,7 +35,28 @@ export type GanttInput = {
   labels: GanttLabel[];
   projectStart?: string | null;
   projectEnd?: string | null;
+  /** Leave out for the project's usual choice (see defaultRowsBy). */
+  rowsBy?: RowsBy;
 };
+
+/**
+ * Projects grouped by status (To do / In progress / Done) move tasks between
+ * groups as their status changes, so the programme is shown in date order and
+ * a task keeps its row. Projects grouped by phase keep their sections.
+ */
+export function defaultRowsBy(groups: Pick<GanttGroup, "name">[]): RowsBy {
+  return groups.some((g) => isStatusGroup(g.name)) ? "date" : "group";
+}
+
+/** Programme order: start date, then end date, then name — tasks without dates last. */
+export function byProgramme<T extends Pick<GanttTask, "id" | "title" | "start_date" | "due_date">>(tasks: T[]): T[] {
+  const key = (t: T) => {
+    const s = taskSpan(t);
+    return s ? `${s.start}|${s.end}` : "9999"; // no dates: last
+  };
+  const cmp = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
+  return [...tasks].sort((a, b) => cmp(key(a), key(b)) || a.title.localeCompare(b.title) || cmp(a.id, b.id));
+}
 
 export type GanttOptions = {
   zoom: Zoom;
@@ -291,12 +316,20 @@ export function layoutGantt(input: GanttInput, opts: GanttOptions): GanttLayout 
   const groups = [...input.groups];
   if (input.tasks.some((t) => !groupIds.has(t.group_id))) groups.push({ id: "__other__", name: "Other", color: "#64748b" });
 
-  for (const g of groups) {
-    const tasks = input.tasks.filter((t) => (g.id === "__other__" ? !groupIds.has(t.group_id) : t.group_id === g.id));
+  const groupOf = new Map(groups.map((g) => [g.id, g]));
+  const sections =
+    (input.rowsBy ?? defaultRowsBy(input.groups)) === "date"
+      ? [{ group: null, tasks: byProgramme(input.tasks) }]
+      : groups.map((g) => ({ group: g, tasks: input.tasks.filter((t) => (g.id === "__other__" ? !groupIds.has(t.group_id) : t.group_id === g.id)) }));
+
+  for (const { group, tasks } of sections) {
     if (!tasks.length) continue;
-    rows.push({ kind: "group", group: g, y, height: GROUP_ROW_HEIGHT, count: tasks.length });
-    y += GROUP_ROW_HEIGHT;
+    if (group) {
+      rows.push({ kind: "group", group, y, height: GROUP_ROW_HEIGHT, count: tasks.length });
+      y += GROUP_ROW_HEIGHT;
+    }
     for (const t of tasks) {
+      const g = group ?? groupOf.get(t.group_id) ?? groupOf.get("__other__")!;
       const span = taskSpan(t);
       const color =
         colorBy === "group" ? g.color : (t.status_id ? labelsById.get(t.status_id)?.color : undefined) ?? NO_STATUS_COLOR;
@@ -336,7 +369,7 @@ export function layoutGantt(input: GanttInput, opts: GanttOptions): GanttLayout 
 
   const legend =
     colorBy === "group"
-      ? groups.filter((g) => rows.some((r) => r.kind === "group" && r.group.id === g.id)).map((g) => ({ label: g.name, color: g.color }))
+      ? groups.filter((g) => input.tasks.some((t) => (g.id === "__other__" ? !groupIds.has(t.group_id) : t.group_id === g.id))).map((g) => ({ label: g.name, color: g.color }))
       : input.labels.map((l) => ({ label: l.name, color: l.color }));
 
   const { top, bottom } = ticks(start, days, dayWidth, zoom);

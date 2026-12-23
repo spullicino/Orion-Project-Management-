@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyDrag, autoZoom, daysBetween, ellipsize, layoutGantt, shiftDate, taskSpan, type GanttInput } from "@/lib/gantt/layout";
+import { applyDrag, autoZoom, defaultRowsBy, daysBetween, ellipsize, layoutGantt, shiftDate, taskSpan, type GanttInput } from "@/lib/gantt/layout";
 
 const input: GanttInput = {
   groups: [
@@ -118,5 +118,37 @@ describe("milestone labels never overlap", () => {
       expect(p.b).toBeLessThanOrEqual(760);
       for (const q of boxes) if (p !== q && p.line === q.line) expect(p.b <= q.a || q.b <= p.a).toBe(true);
     }
+  });
+});
+
+describe("rows in date order (status-grouped projects)", () => {
+  const status: GanttInput = {
+    ...input,
+    groups: [
+      { id: "todo", name: "To do", color: "#111111" },
+      { id: "wip", name: "🚧 In-Progress", color: "#222222" },
+      { id: "done", name: "Done", color: "#333333" },
+    ],
+    tasks: [
+      { ...input.tasks[2], group_id: "todo" },
+      { ...input.tasks[3], group_id: "todo" },
+      { ...input.tasks[1], group_id: "wip" },
+      { ...input.tasks[0], group_id: "done" },
+    ],
+  };
+  const order = (i: GanttInput) => layoutGantt(i, { zoom: "day", colorBy: "group", today: "2026-03-06" }).rows.flatMap((r) => (r.kind === "task" ? [r.task.id] : r.kind === "group" ? [`[${r.group.id}]`] : []));
+
+  it("is the default when the groups are statuses; phase groups keep their sections", () => {
+    expect(defaultRowsBy(status.groups)).toBe("date");
+    expect(defaultRowsBy(input.groups)).toBe("group");
+    expect(order(status)).toEqual(["a", "b", "c", "d"]);
+    expect(order(input)).toEqual(["[g1]", "a", "[g2]", "b", "c", "d"]);
+    expect(order({ ...status, rowsBy: "group" })).toEqual(["[todo]", "c", "d", "[wip]", "b", "[done]", "a"]);
+  });
+  it("a task keeps its row when its status (and so its group) changes", () => {
+    const moved = { ...status, tasks: status.tasks.map((t) => (t.id === "c" ? { ...t, group_id: "done", status_id: "s2", progress: 100 } : t)) };
+    expect(order(moved)).toEqual(order(status));
+    const row = layoutGantt(moved, { zoom: "day", colorBy: "group", today: "2026-03-06" }).rows.find((r) => r.kind === "task" && r.task.id === "c");
+    expect(row && row.kind === "task" && row.color).toBe("#333333");
   });
 });

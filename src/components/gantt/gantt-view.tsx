@@ -10,7 +10,7 @@ import { useBoard } from "@/components/board/board-context";
 import { FilterBar } from "@/components/board/filter-bar";
 import { Button } from "@/components/ui/button";
 import { filterTasks, todayISO } from "@/lib/board";
-import type { ColorBy, GanttInput, Zoom } from "@/lib/gantt/layout";
+import { defaultRowsBy, type ColorBy, type GanttInput, type RowsBy, type Zoom } from "@/lib/gantt/layout";
 import { cn, fullName } from "@/lib/utils";
 import type { Milestone } from "@/types/board";
 import { ExportDialog } from "./export-dialog";
@@ -40,6 +40,8 @@ export function GanttView() {
   const { board, tasks, filters, perms, patchTask, openTask, membersById, showInternal } = useBoard();
   const [zoom, setZoom] = useState<Zoom>("week");
   const [colorBy, setColorBy] = useState<ColorBy>("status");
+  // Status-grouped projects (To do / In progress / Done): date order, so a task keeps its row when its status changes.
+  const [rowsBy, setRowsBy] = useState<RowsBy>(() => defaultRowsBy(board.groups));
   const [todayKey, setTodayKey] = useState(0);
   const [milestone, setMilestone] = useState<{ open: boolean; value: Milestone | null }>({ open: false, value: null });
   const [exportOpen, setExportOpen] = useState(false);
@@ -62,8 +64,9 @@ export function GanttView() {
       labels: board.labels,
       projectStart: board.project.start_date,
       projectEnd: board.project.end_date,
+      rowsBy,
     }),
-    [visible, board, membersById],
+    [visible, board, membersById, rowsBy],
   );
   const exportInput: GanttInput = useMemo(
     () => {
@@ -81,6 +84,7 @@ export function GanttView() {
       {/* Phones: one row of tools you can swipe sideways, so the chart stays near the top. */}
       <div className="-mx-4 mb-3 flex items-center gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] *:shrink-0 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
         <Segmented label="Zoom" value={zoom} onChange={setZoom} options={[{ value: "day", label: "Days" }, { value: "week", label: "Weeks" }, { value: "month", label: "Months" }]} />
+        <Segmented label="Rows" value={rowsBy} onChange={setRowsBy} options={[{ value: "date", label: "In date order" }, { value: "group", label: "By group" }]} />
         <Segmented label="Colour bars by" value={colorBy} onChange={setColorBy} options={[{ value: "status", label: "By status" }, { value: "group", label: "By group" }]} />
         <Button variant="outline" onClick={() => setTodayKey((k) => k + 1)}>
           <CalendarCheck aria-hidden /> Today
