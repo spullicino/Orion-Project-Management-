@@ -2,7 +2,7 @@ import "server-only";
 import { OPEN_STATUSES, parseTicketRef, type TicketView } from "@/lib/aftersales";
 import type { createClient } from "@/lib/supabase/server";
 import { fullName } from "@/lib/utils";
-import type { AsLookups, TicketDetail, TicketRow } from "@/types/aftersales";
+import type { AsLookups, ProjectOption, TicketDetail, TicketRow } from "@/types/aftersales";
 import type { TicketPriority } from "@/types/database";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
@@ -14,7 +14,7 @@ export async function loadLookups(supabase: Db): Promise<AsLookups> {
     supabase.from("as_categories").select("id, name, active").order("position"),
     supabase.from("as_customers").select("*").order("name").limit(5000),
     supabase.from("as_contacts").select("id, customer_id, name, email, phone").order("name").limit(10000),
-    supabase.from("as_sites").select("id, customer_id, name, address, handover_date, warranty_end, project_id, notes").order("name").limit(10000),
+    supabase.from("as_sites").select("*").order("name").limit(10000),
   ]);
   return {
     people: (people.data ?? []).map((p) => ({ id: p.user_id, name: fullName(p), level: p.level === "manager" ? ("manager" as const) : ("agent" as const) })),
@@ -199,4 +199,15 @@ export async function loadMyTickets(supabase: Db, me: string): Promise<MyTicket[
     }))
     .sort((a, b) => a._due.localeCompare(b._due))
     .map(({ _due, ...t }) => (void _due, t));
+}
+
+/**
+ * Every project by name, for "Original project" and a customer's projects (database update 0070).
+ * Before 0070: only the projects this person can open.
+ */
+export async function loadProjectOptions(supabase: Db): Promise<ProjectOption[]> {
+  const { data, error } = await supabase.rpc("as_project_options");
+  if (!error) return data ?? [];
+  const { data: own } = await supabase.from("projects").select("id, name, code, client_id, status").eq("is_template", false).order("name");
+  return (own ?? []) as ProjectOption[];
 }

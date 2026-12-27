@@ -34,7 +34,6 @@ export const customerSchema = z.object({
   phone: opt(40),
   address: opt(300),
   notes: opt(4000),
-  client_id: uuid.nullable().optional(),
 });
 export type CustomerInput = z.input<typeof customerSchema>;
 
@@ -53,6 +52,19 @@ export const siteSchema = z.object({
   notes: opt(4000),
 });
 export type SiteInput = z.input<typeof siteSchema>;
+
+/** Flat sold: an existing customer, or a new owner (database update 0070). */
+export const siteSoldSchema = z
+  .object({
+    site: uuid,
+    customer: uuid.nullable(),
+    name: z.string().trim().max(160),
+    kind: z.enum(["company", "person"]),
+    email,
+    phone: opt(40),
+    on: date,
+  })
+  .refine((v) => v.customer || v.name, { message: "Write the new owner's name", path: ["name"] });
 
 export const newTicketSchema = z.object({
   subject: z.string().trim().min(1, "Write a short subject").max(300),

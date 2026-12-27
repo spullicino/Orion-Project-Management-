@@ -47,7 +47,7 @@ export const SECONDARY_NAV: NavItem[] = [
   { href: "/materials", label: "Materials", icon: Package },
   { href: "/personal", label: "Personal", icon: NotebookTabs },
   { href: "/products", label: "Products", icon: Boxes, minRole: "manager" },
-  { href: "/clients", label: "Clients", icon: Building2, minRole: "manager" },
+  { href: "/clients", label: "Customers", icon: Building2, minRole: "manager" },
   { href: "/admin", label: "Admin", icon: ShieldCheck, minRole: "admin" },
   { href: "/admin/activity", label: "Activity", icon: Activity, minRole: "admin" },
   { href: "/admin/audit", label: "Audit log", icon: History, minRole: "admin" },

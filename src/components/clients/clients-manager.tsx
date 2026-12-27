@@ -30,7 +30,8 @@ function LogoBox({ src, name }: { src?: string | null; name: string }) {
   );
 }
 
-function LogoUpload({ client, src }: { client: Client; src?: string | null }) {
+/** Logo for project client links and exports. `ensure` makes the customer's project record first, when it has none yet. */
+export function LogoUpload({ client, src, ensure }: { client: { id: string | null; name: string }; src?: string | null; ensure?: () => Promise<string | null> }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
@@ -39,11 +40,13 @@ function LogoUpload({ client, src }: { client: Client; src?: string | null }) {
     if (file.size > LOGO_MAX_BYTES) return void toast.error("Logos can be up to 2 MB.");
     setBusy(true);
     try {
-      const ticket = await createClientLogoUpload(client.id, { contentType: file.type, size: file.size });
+      const clientId = client.id ?? (await ensure?.()) ?? null;
+      if (!clientId) throw new Error("Couldn't prepare the logo. Please try again.");
+      const ticket = await createClientLogoUpload(clientId, { contentType: file.type, size: file.size });
       if (!ticket.ok || !ticket.data) throw new Error(ticket.ok ? "Upload failed" : ticket.error);
       const { error } = await createClient().storage.from("branding").uploadToSignedUrl(ticket.data.path, ticket.data.token, file, { contentType: file.type });
       if (error) throw new Error("Upload failed. Please try again.");
-      const saved = await saveClientLogo(client.id, ticket.data.path);
+      const saved = await saveClientLogo(clientId, ticket.data.path);
       if (!saved.ok) throw new Error(saved.error);
       toast.success("Logo saved");
       router.refresh();
@@ -70,6 +73,7 @@ function LogoUpload({ client, src }: { client: Client; src?: string | null }) {
             size="sm"
             disabled={busy}
             onClick={async () => {
+              if (!client.id) return;
               const res = await saveClientLogo(client.id, null);
               if (!res.ok) return void toast.error(res.error);
               router.refresh();
@@ -104,7 +108,7 @@ export function ClientsManager({ clients, logos, canDelete }: { clients: Client[
   return (
     <>
       <Button onClick={() => setEditing("new")} className="mb-4">
-        <Plus aria-hidden /> Add client
+        <Plus aria-hidden /> Add customer
       </Button>
       <ul className="divide-y rounded-xl border bg-card">
         {clients.map((c) => (
@@ -123,7 +127,7 @@ export function ClientsManager({ clients, logos, canDelete }: { clients: Client[
                 size="icon"
                 aria-label={`Delete ${c.name}`}
                 onClick={async () => {
-                  if (!(await confirm(`Delete ${c.name}?`, { body: "Projects for this client are kept but will show no client." }))) return;
+                  if (!(await confirm(`Delete ${c.name}?`, { body: "Projects for this customer are kept but will show no customer." }))) return;
                   const res = await deleteClient(c.id);
                   if (res.ok) toast.success(res.message ?? "Deleted");
                   else toast.error(res.error);
@@ -134,11 +138,11 @@ export function ClientsManager({ clients, logos, canDelete }: { clients: Client[
             )}
           </li>
         ))}
-        {clients.length === 0 && <li className="p-6 text-center text-muted-foreground">No clients yet.</li>}
+        {clients.length === 0 && <li className="p-6 text-center text-muted-foreground">No customers yet.</li>}
       </ul>
       <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
         {editing !== null && (
-          <DialogContent title={current ? `Edit ${current.name}` : "New client"}>
+          <DialogContent title={current ? `Edit ${current.name}` : "New customer"}>
             {current && <LogoUpload client={current} src={current.logo_path ? logos[current.logo_path] : null} />}
             {!current && <p className="text-sm text-muted-foreground">You can add a logo after saving.</p>}
             <form action={submit} className="grid gap-4">

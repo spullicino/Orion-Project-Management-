@@ -32,6 +32,13 @@ export const projectSchema = z
     code: optionalText(40),
     description: optionalText(8000),
     client_id: uuid.nullable().optional().or(z.literal("").transform(() => null)),
+    /** One customer list (database update 0070): a customer id, or "cl:<client id>" before it. */
+    customer_id: z
+      .string()
+      .regex(/^(cl:)?[0-9a-f-]{36}$/i)
+      .nullable()
+      .optional()
+      .or(z.literal("").transform(() => null)),
     new_client_name: optionalText(160),
     start_date: optionalDate,
     end_date: optionalDate,

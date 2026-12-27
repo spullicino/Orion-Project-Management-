@@ -58,16 +58,25 @@ async function taskProjectId(supabase: Awaited<ReturnType<typeof createClient>>,
 
 async function resolveClientId(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  clientId: string | null | undefined,
-  newClientName: string | null | undefined,
+  v: { client_id?: string | null; customer_id?: string | null; new_client_name?: string | null },
   userId: string,
 ) {
-  if (newClientName) {
-    const { data, error } = await supabase.from("clients").insert({ name: newClientName, created_by: userId }).select("id").single();
-    if (error) throw new Error(friendly(error.message));
-    return data.id;
+  // "+ New customer…": it goes on the one customer list (database update 0070).
+  if (v.new_client_name) {
+    const { data, error } = await supabase.rpc("add_customer", { p_name: v.new_client_name, p_kind: "company" });
+    if (!error && data?.[0]) return data[0].client_id;
+    const { data: made, error: e2 } = await supabase.from("clients").insert({ name: v.new_client_name, created_by: userId }).select("id").single();
+    if (e2) throw new Error(friendly(e2.message));
+    return made.id;
   }
-  return clientId ?? null;
+  if (v.customer_id !== undefined) {
+    if (!v.customer_id) return null;
+    if (v.customer_id.startsWith("cl:")) return v.customer_id.slice(3);
+    const { data, error } = await supabase.rpc("customer_client", { p_customer: v.customer_id });
+    if (error || !data) throw new Error(friendly(error?.message ?? "Couldn't use that customer"));
+    return data;
+  }
+  return v.client_id ?? null;
 }
 
 export async function createProject(input: unknown): Promise<Result<{ id: string }>> {
@@ -78,7 +87,7 @@ export async function createProject(input: unknown): Promise<Result<{ id: string
   const supabase = await createClient();
 
   try {
-    const clientId = await resolveClientId(supabase, v.client_id, v.new_client_name, me.id);
+    const clientId = await resolveClientId(supabase, v, me.id);
     let projectId: string;
 
     if (v.source_id) {
@@ -140,7 +149,7 @@ export async function updateProject(projectId: string, input: unknown): Promise<
   const v = parsed.data;
   const supabase = await createClient();
   try {
-    const clientId = await resolveClientId(supabase, v.client_id, v.new_client_name, me.id);
+    const clientId = await resolveClientId(supabase, v, me.id);
     const { error } = await supabase
       .from("projects")
       .update({

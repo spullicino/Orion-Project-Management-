@@ -4,7 +4,7 @@
 --
 -- Use this ONLY for a brand-new, empty Supabase project. For an existing
 -- installation, run just the new files from supabase/migrations instead.
--- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql, 20270110000060_comment_nudges.sql, 20270111000061_comment_reactions.sql, 20270112000062_maint_date_to_confirm.sql, 20270113000063_remote_visits.sql, 20270114000064_notification_files.sql, 20270115000065_daily_update_files.sql, 20270116000066_aftersales_schedule.sql, 20270117000067_team_schedule_leave.sql, 20270118000068_ticket_visit_clock.sql, 20270119000069_combine_clients_customers.sql
+-- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql, 20270110000060_comment_nudges.sql, 20270111000061_comment_reactions.sql, 20270112000062_maint_date_to_confirm.sql, 20270113000063_remote_visits.sql, 20270114000064_notification_files.sql, 20270115000065_daily_update_files.sql, 20270116000066_aftersales_schedule.sql, 20270117000067_team_schedule_leave.sql, 20270118000068_ticket_visit_clock.sql, 20270119000069_combine_clients_customers.sql, 20270120000070_one_customer_list.sql
 -- =====================================================================
 
 -- >>>>>>>>>>>>>>>>>>>> 20261119000001_foundation.sql
@@ -13957,3 +13957,304 @@ create trigger clients_name_sync after update of name on public.clients
 drop trigger if exists as_customers_name_sync on public.as_customers;
 create trigger as_customers_name_sync after update of name on public.as_customers
   for each row execute function app.client_name_sync();
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270120000070_one_customer_list.sql
+-- =====================================================================
+-- Orion Projects — 0070 One customer list, step 2
+--
+-- The Aftersales customer list becomes THE customer list:
+-- * Projects pick a customer. Behind the scenes each customer used on a
+--   project keeps one "client" record (name + logo) so project screens,
+--   client links and exports work as before, and project people who don't
+--   use Aftersales can still see the customer's name — never its sites,
+--   contacts or phone numbers.
+-- * Every client now has exactly one customer: clients not combined in
+--   step 1 get a new customer; a client linked twice keeps the first one.
+--   Nothing is deleted.
+-- * Sites: "Original project" (as_sites.project_id, already there) can be
+--   picked from every project, and "Flat sold" moves a site to its new
+--   owner. Tickets stay with whoever raised them, so the developer never
+--   sees the new owner's tickets (and the owner doesn't see the developer's).
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- 1. Tidy the links: one customer per client, one client per customer.
+-- ---------------------------------------------------------------------
+do $$
+declare
+  twice integer;
+  made integer;
+begin
+  with ranked as (
+    select id, row_number() over (partition by client_id order by created_at, id) as n
+    from public.as_customers where client_id is not null
+  )
+  update public.as_customers c set client_id = null from ranked r where r.id = c.id and r.n > 1;
+  get diagnostics twice = row_count;
+
+  insert into public.as_customers (name, kind, phone, notes, client_id, created_by)
+  select cl.name, 'company', nullif(trim(cl.contact_phone), ''), nullif(trim(cl.notes), ''), cl.id, cl.created_by
+  from public.clients cl
+  where not exists (select 1 from public.as_customers c where c.client_id = cl.id);
+  get diagnostics made = row_count;
+
+  raise notice 'One customer list: % new customers made from clients, % second links removed', made, twice;
+end $$;
+
+create unique index if not exists as_customers_client_key on public.as_customers (client_id) where client_id is not null;
+
+-- ---------------------------------------------------------------------
+-- 2. The link is kept by the app, not typed in: only these functions (or an
+--    admin) change it.
+-- ---------------------------------------------------------------------
+create or replace function app.as_customer_link_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if coalesce(current_setting('app.customer_link', true), '') = 'on' or app.is_admin() or auth.uid() is null then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    new.client_id := null;
+  elsif new.client_id is distinct from old.client_id then
+    new.client_id := old.client_id;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists as_customers_link_guard on public.as_customers;
+create trigger as_customers_link_guard before insert or update of client_id on public.as_customers
+  for each row execute function app.as_customer_link_guard();
+
+-- Combining (0069) keeps working with the unique link: the old link goes first.
+create or replace function public.combine_client(p_client uuid, p_customer uuid default null, p_add_contact boolean default false)
+returns uuid
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  c public.clients;
+  target uuid := p_customer;
+begin
+  if not app.is_admin() then
+    raise exception 'Only administrators can combine the lists' using errcode = '42501';
+  end if;
+  select * into c from public.clients where id = p_client;
+  if not found then raise exception 'That client no longer exists' using errcode = 'P0002'; end if;
+
+  -- One customer per client (database update 0070 keeps it unique): unlink the others first.
+  update public.as_customers set client_id = null where client_id = c.id and (target is null or id <> target);
+
+  if target is null then
+    insert into public.as_customers (name, kind, phone, notes, client_id)
+    values (c.name, 'company', nullif(trim(c.contact_phone), ''), nullif(trim(c.notes), ''), c.id)
+    returning id into target;
+  else
+    if not exists (select 1 from public.as_customers where id = target) then
+      raise exception 'That customer no longer exists' using errcode = 'P0002';
+    end if;
+    update public.as_customers
+       set client_id = c.id,
+           phone = coalesce(nullif(trim(phone), ''), nullif(trim(c.contact_phone), '')),
+           notes = coalesce(nullif(trim(notes), ''), nullif(trim(c.notes), ''))
+     where id = target;
+  end if;
+
+  if p_add_contact and (nullif(trim(c.contact_name), '') is not null or nullif(trim(c.contact_email), '') is not null) then
+    if nullif(trim(c.contact_email), '') is null then
+      if not exists (select 1 from public.as_contacts x where x.customer_id = target and lower(x.name) = lower(trim(c.contact_name))) then
+        insert into public.as_contacts (customer_id, name, phone) values (target, trim(c.contact_name), nullif(trim(c.contact_phone), ''));
+      end if;
+    elsif not exists (select 1 from public.as_contacts x where x.email = trim(c.contact_email)::extensions.citext) then
+      insert into public.as_contacts (customer_id, name, email, phone)
+      values (target, coalesce(nullif(trim(c.contact_name), ''), ''), trim(c.contact_email), nullif(trim(c.contact_phone), ''));
+    end if;
+  end if;
+
+  perform app.audit('combined', 'client', c.id, null, c.name,
+    jsonb_build_object('customer', (select x.name from public.as_customers x where x.id = target), 'new', p_customer is null));
+  return target;
+end;
+$$;
+
+-- A client added anywhere (e.g. "+ New customer" on a project) is a customer too.
+create or replace function app.client_makes_customer()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if coalesce(current_setting('app.customer_link', true), '') = 'on' then return null; end if;
+  if not exists (select 1 from public.as_customers c where c.client_id = new.id) then
+    perform set_config('app.customer_link', 'on', true);
+    insert into public.as_customers (name, kind, phone, notes, client_id, created_by)
+    values (new.name, 'company', nullif(trim(new.contact_phone), ''), nullif(trim(new.notes), ''), new.id, new.created_by);
+    perform set_config('app.customer_link', '', true);
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists clients_make_customer on public.clients;
+create trigger clients_make_customer after insert on public.clients
+  for each row execute function app.client_makes_customer();
+
+-- Who may pick customers for projects: managers, and Aftersales users.
+create or replace function app.can_pick_customers()
+returns boolean
+language sql stable
+set search_path = ''
+as $$ select app.is_manager_or_above() or app.has_module('aftersales') $$;
+
+-- ---------------------------------------------------------------------
+-- 3. For project screens: the customer list (names only), and the project
+--    record of a customer (made the first time it's needed).
+-- ---------------------------------------------------------------------
+create or replace function public.customer_options()
+returns table (id uuid, name text, kind text, client_id uuid)
+language sql stable security definer
+set search_path = ''
+as $$
+  select c.id, c.name, c.kind, c.client_id from public.as_customers c
+  where app.can_pick_customers()
+  order by lower(c.name)
+$$;
+revoke all on function public.customer_options() from public, anon;
+grant execute on function public.customer_options() to authenticated;
+
+create or replace function public.customer_client(p_customer uuid)
+returns uuid
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  c public.as_customers;
+  made uuid;
+begin
+  if not app.can_pick_customers() then
+    raise exception 'You can''t choose customers' using errcode = '42501';
+  end if;
+  select * into c from public.as_customers where id = p_customer;
+  if not found then raise exception 'That customer no longer exists' using errcode = 'P0002'; end if;
+  if c.client_id is not null then return c.client_id; end if;
+  perform set_config('app.customer_link', 'on', true);
+  insert into public.clients (name, contact_phone, created_by) values (c.name, c.phone, auth.uid()) returning id into made;
+  update public.as_customers set client_id = made where id = c.id;
+  perform set_config('app.customer_link', '', true);
+  return made;
+end;
+$$;
+revoke all on function public.customer_client(uuid) from public, anon;
+grant execute on function public.customer_client(uuid) to authenticated;
+
+create or replace function public.add_customer(p_name text, p_kind text default 'company')
+returns table (customer_id uuid, client_id uuid)
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  cl uuid;
+  cu uuid;
+begin
+  if not app.can_pick_customers() then
+    raise exception 'You can''t add customers' using errcode = '42501';
+  end if;
+  if char_length(trim(coalesce(p_name, ''))) not between 1 and 160 then
+    raise exception 'Write the customer''s name' using errcode = '22023';
+  end if;
+  insert into public.clients (name, created_by) values (trim(p_name), auth.uid()) returning id into cl;
+  select c.id into cu from public.as_customers c where c.client_id = cl;
+  if p_kind = 'person' then update public.as_customers set kind = 'person' where id = cu; end if;
+  return query select cu, cl;
+end;
+$$;
+revoke all on function public.add_customer(text, text) from public, anon;
+grant execute on function public.add_customer(text, text) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 4. For Aftersales screens: every project's name (for "Original project"
+--    and the customer's projects), even projects you're not a member of.
+-- ---------------------------------------------------------------------
+create or replace function public.as_project_options()
+returns table (id uuid, name text, code text, client_id uuid, status text)
+language sql stable security definer
+set search_path = ''
+as $$
+  select p.id, p.name, p.code, p.client_id, p.status::text from public.projects p
+  where not p.is_template and (app.has_module('aftersales') or app.is_manager_or_above())
+  order by lower(p.name)
+$$;
+revoke all on function public.as_project_options() from public, anon;
+grant execute on function public.as_project_options() to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 5. Flat sold: the site moves to its new owner.
+-- ---------------------------------------------------------------------
+alter table public.as_sites
+  add column if not exists previous_customer_id uuid references public.as_customers (id) on delete set null,
+  add column if not exists owner_since date;
+
+create or replace function public.as_site_sold(
+  p_site uuid,
+  p_customer uuid default null,       -- an existing customer, or null to make one:
+  p_name text default null,
+  p_kind text default 'person',
+  p_email text default null,
+  p_phone text default null,
+  p_on date default null
+)
+returns uuid
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  s public.as_sites;
+  owner uuid := p_customer;
+  taken text;
+begin
+  if not app.as_can_work() then
+    raise exception 'You can''t change who owns a site' using errcode = '42501';
+  end if;
+  select * into s from public.as_sites where id = p_site;
+  if not found then raise exception 'That site no longer exists' using errcode = 'P0002'; end if;
+
+  if owner is null then
+    if char_length(trim(coalesce(p_name, ''))) not between 1 and 160 then
+      raise exception 'Write the new owner''s name' using errcode = '22023';
+    end if;
+    if nullif(trim(p_email), '') is not null then
+      select c.name into taken from public.as_contacts x join public.as_customers c on c.id = x.customer_id
+      where x.email = trim(p_email)::extensions.citext;
+      if found then
+        raise exception 'That email is already a contact of %', taken using errcode = '23505';
+      end if;
+    end if;
+    insert into public.as_customers (name, kind, phone)
+    values (trim(p_name), case when p_kind = 'company' then 'company' else 'person' end, nullif(trim(p_phone), ''))
+    returning id into owner;
+    if nullif(trim(p_email), '') is not null or nullif(trim(p_phone), '') is not null then
+      insert into public.as_contacts (customer_id, name, email, phone)
+      values (owner, trim(p_name), nullif(trim(p_email), ''), nullif(trim(p_phone), ''));
+    end if;
+  elsif not exists (select 1 from public.as_customers where id = owner) then
+    raise exception 'That customer no longer exists' using errcode = 'P0002';
+  end if;
+
+  if owner = s.customer_id then
+    raise exception 'That''s already the owner' using errcode = '22023';
+  end if;
+
+  update public.as_sites
+     set customer_id = owner,
+         previous_customer_id = s.customer_id,
+         owner_since = coalesce(p_on, public.malta_today())
+   where id = s.id;
+  perform app.audit('sold', 'site', s.id, null, s.name,
+    jsonb_build_object('from', (select name from public.as_customers where id = s.customer_id), 'to', (select name from public.as_customers where id = owner)));
+  return owner;
+end;
+$$;
+revoke all on function public.as_site_sold(uuid, uuid, text, text, text, text, date) from public, anon;
+grant execute on function public.as_site_sold(uuid, uuid, text, text, text, text, date) to authenticated;

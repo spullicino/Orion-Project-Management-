@@ -32,7 +32,7 @@ export default async function AftersalesPreview({ searchParams }: { searchParams
     ],
     categories: ["Fire Alarm", "CCTV", "Access Control", "Sound System", "Intercom", "Plumbing", "Electrical", "Air Conditioning", "Ventilation", "Automation"].map((n, i) => ({ id: `c${i}`, name: n, active: true })),
     customers: [
-      { id: "k1", name: "Solair Owners Association", kind: "company", phone: "+356 2123 4567", address: "Triq il-Kbira, Sliema", notes: null, client_id: null },
+      { id: "k1", name: "Solair Owners Association", kind: "company", phone: "+356 2123 4567", address: "Triq il-Kbira, Sliema", notes: null, client_id: "cl1" },
       { id: "k2", name: "Mark Borg", kind: "person", phone: null, address: null, notes: null, client_id: null },
     ],
     contacts: [
@@ -42,6 +42,7 @@ export default async function AftersalesPreview({ searchParams }: { searchParams
     sites: [
       { id: "s1", customer_id: "k1", name: "Solair Apartments – Block B", address: "Triq il-Kbira, Sliema", handover_date: "2025-03-01", warranty_end: "2027-03-01", project_id: null, notes: "Fire panel: Advanced MxPro 5, 4 loops. CCTV: 24 cameras, NVR in basement." },
       { id: "s2", customer_id: "k1", name: "Solair Apartments – Block A", address: null, handover_date: "2023-02-01", warranty_end: "2025-02-01", project_id: null, notes: null },
+      { id: "s3", customer_id: "k1", name: "Solair – Flat 5", address: null, handover_date: "2025-03-01", warranty_end: "2027-03-01", project_id: "pr1", notes: null, owner_since: "2026-06-10", previous_customer_id: "k2" },
     ],
   };
   const row = (n: number, subject: string, status: TicketRow["status"], priority: TicketRow["priority"], h: number, extra: Partial<TicketRow> = {}): TicketRow => ({
@@ -72,9 +73,9 @@ export default async function AftersalesPreview({ searchParams }: { searchParams
     files: [{ id: "f1", file_name: "panel-display.jpg", mime_type: "image/jpeg", size_bytes: 412_000, uploaded_by: null, uploader: "Anna Zammit", created_at: ago(5) }],
   };
 
-  if (page === "ticket") return <TicketView ticket={ticket} lookups={lookups} meId="me" isManager today="2026-11-27" mailbox="support@oriongroup.com.mt" closingEmail={closingEmail} nowMs={now} />;
+  if (page === "ticket") return <TicketView ticket={{ ...ticket, site_id: "s3" }} lookups={lookups} meId="me" isManager today="2026-11-27" mailbox="support@oriongroup.com.mt" closingEmail={closingEmail} nowMs={now} siteProject={{ id: "pr1", name: "Solair Apartments", code: "OG5376" }} />;
   if (page === "customer")
-    return <CustomerDetail customer={lookups.customers[0]} lookups={lookups} tickets={tickets.slice(0, 3)} clients={[]} projects={[]} isManager today="2026-11-27" nowMs={now} />;
+    return <CustomerDetail customer={lookups.customers[0]} lookups={lookups} tickets={tickets.slice(0, 3)} projects={[{ id: "pr1", name: "Solair Apartments", code: "OG5376", client_id: "cl1", status: "completed" }, { id: "pr2", name: "Solair Phase 2", code: "OG5512", client_id: "cl1", status: "active" }]} isManager canSell today="2026-11-27" nowMs={now} />;
   if (page === "mine")
     return (
       <MyTickets

@@ -1,11 +1,11 @@
 "use client";
 
-import { ArrowLeft, Building2, Copy, Globe, Loader2, Mail, MapPin, Pencil, Phone, Plus, Search, Trash2, UserRound } from "lucide-react";
+import { ArrowLeft, Building2, Copy, FolderKanban, Globe, KeyRound, Loader2, Mail, MapPin, Pencil, Phone, Plus, Search, Trash2, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { deleteContact, deleteCustomer, deleteSite, saveContact, saveCustomer, saveSite, setPortalShared } from "@/app/(app)/aftersales/actions";
+import { deleteContact, deleteCustomer, deleteSite, saveContact, saveCustomer, saveSite, setPortalShared, siteSold } from "@/app/(app)/aftersales/actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm";
@@ -15,7 +15,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn, formatDate } from "@/lib/utils";
-import type { AsContact, AsCustomer, AsLookups, AsSite, TicketRow } from "@/types/aftersales";
+import type { AsContact, AsCustomer, AsLookups, AsSite, ProjectOption, TicketRow } from "@/types/aftersales";
 import { NewTicketButton } from "./new-ticket-dialog";
 import { WarrantyBadge } from "./pills";
 import { TicketList } from "./ticket-list";
@@ -24,7 +24,7 @@ import { TicketList } from "./ticket-list";
 // Dialogs
 // ---------------------------------------------------------------------------
 
-function CustomerDialog({ customer, clients, onClose }: { customer: AsCustomer | null; clients: { id: string; name: string }[]; onClose: (id?: string) => void }) {
+function CustomerDialog({ customer, onClose }: { customer: AsCustomer | null; onClose: (id?: string) => void }) {
   const router = useRouter();
   const [f, setF] = useState({
     name: customer?.name ?? "",
@@ -32,7 +32,6 @@ function CustomerDialog({ customer, clients, onClose }: { customer: AsCustomer |
     phone: customer?.phone ?? "",
     address: customer?.address ?? "",
     notes: customer?.notes ?? "",
-    client_id: customer?.client_id ?? "",
   });
   const [busy, setBusy] = useState(false);
   return (
@@ -43,7 +42,7 @@ function CustomerDialog({ customer, clients, onClose }: { customer: AsCustomer |
           onSubmit={async (e) => {
             e.preventDefault();
             setBusy(true);
-            const res = await saveCustomer(customer?.id ?? null, { ...f, client_id: f.client_id || null });
+            const res = await saveCustomer(customer?.id ?? null, f);
             setBusy(false);
             if (!res.ok) return void toast.error(res.error);
             toast.success("Saved");
@@ -62,23 +61,10 @@ function CustomerDialog({ customer, clients, onClose }: { customer: AsCustomer |
             Name
             <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={160} required />
           </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid min-w-0 gap-1 text-sm font-medium">
-              Phone
-              <Input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={40} />
-            </label>
-            <label className="grid min-w-0 gap-1 text-sm font-medium">
-              Same as client in the app (optional)
-              <NativeSelect value={f.client_id} onChange={(e) => setF({ ...f, client_id: e.target.value })}>
-                <option value="">—</option>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
-          </div>
+          <label className="grid gap-1 text-sm font-medium">
+            Phone
+            <Input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={40} />
+          </label>
           <label className="grid gap-1 text-sm font-medium">
             Address
             <Input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} maxLength={300} />
@@ -147,7 +133,9 @@ function ContactDialog({ customerId, contact, onClose }: { customerId: string; c
   );
 }
 
-function SiteDialog({ customerId, site, projects, onClose }: { customerId: string; site: AsSite | null; projects: { id: string; name: string }[]; onClose: () => void }) {
+const projectLabel = (p: ProjectOption) => (p.code ? `${p.code} – ${p.name}` : p.name);
+
+function SiteDialog({ customerId, site, projects, onClose }: { customerId: string; site: AsSite | null; projects: ProjectOption[]; onClose: () => void }) {
   const router = useRouter();
   const [f, setF] = useState({
     name: site?.name ?? "",
@@ -193,15 +181,16 @@ function SiteDialog({ customerId, site, projects, onClose }: { customerId: strin
             </label>
           </div>
           <label className="grid gap-1 text-sm font-medium">
-            Project in the app (optional)
+            Original project (optional)
             <NativeSelect value={f.project_id} onChange={(e) => setF({ ...f, project_id: e.target.value })}>
-              <option value="">— Not in the app —</option>
+              <option value="">— Not one of our projects —</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name}
+                  {projectLabel(p)}
                 </option>
               ))}
             </NativeSelect>
+            <span className="text-xs font-normal text-muted-foreground">The project we built or installed it in — technicians can open its drawings and photos. Only your team sees it.</span>
           </label>
           <label className="grid gap-1 text-sm font-medium">
             Notes (systems installed, access, etc.)
@@ -213,6 +202,94 @@ function SiteDialog({ customerId, site, projects, onClose }: { customerId: strin
             </Button>
             <Button type="submit" disabled={busy || !f.name.trim()}>
               {busy && <Loader2 className="animate-spin" aria-hidden />} Save
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Flat sold: the site moves to its new owner (database update 0070). */
+function SoldDialog({ site, customers, onClose }: { site: AsSite; customers: AsCustomer[]; onClose: () => void }) {
+  const router = useRouter();
+  const [existing, setExisting] = useState(false);
+  const [f, setF] = useState({ customer: "", name: "", kind: "person" as "person" | "company", email: "", phone: "", on: "" });
+  const [busy, setBusy] = useState(false);
+  const others = customers.filter((c) => c.id !== site.customer_id);
+  const ready = existing ? !!f.customer : !!f.name.trim();
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent title={`Sold: ${site.name}`} description="The site moves to its new owner, with its history. Tickets stay with whoever raised them — the new owner doesn't see earlier ones, and the previous owner doesn't see new ones." className="max-w-lg">
+        <form
+          className="grid gap-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            const res = await siteSold({ site: site.id, customer: existing ? f.customer : null, name: f.name, kind: f.kind, email: f.email, phone: f.phone, on: f.on });
+            setBusy(false);
+            if (!res.ok) return void toast.error(res.error);
+            toast.success(res.message ?? "Saved");
+            onClose();
+            router.push(`/aftersales/customers/${res.data!.customer}`);
+          }}
+        >
+          <div className="flex flex-wrap gap-2" role="group" aria-label="New owner">
+            <Button type="button" size="sm" variant={!existing ? "default" : "outline"} onClick={() => setExisting(false)}>
+              New customer
+            </Button>
+            <Button type="button" size="sm" variant={existing ? "default" : "outline"} onClick={() => setExisting(true)}>
+              Already a customer
+            </Button>
+          </div>
+          {existing ? (
+            <label className="grid gap-1 text-sm font-medium">
+              New owner
+              <NativeSelect value={f.customer} onChange={(e) => setF({ ...f, customer: e.target.value })} required>
+                <option value="">Choose…</option>
+                {others.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+          ) : (
+            <>
+              <div className="flex gap-2" role="group" aria-label="Type of owner">
+                {(["person", "company"] as const).map((k) => (
+                  <Button key={k} type="button" size="sm" variant={f.kind === k ? "secondary" : "ghost"} onClick={() => setF({ ...f, kind: k })}>
+                    {k === "company" ? "Company" : "Private person"}
+                  </Button>
+                ))}
+              </div>
+              <label className="grid gap-1 text-sm font-medium">
+                New owner&apos;s name
+                <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={160} required placeholder="e.g. Maria Camilleri" />
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="grid min-w-0 gap-1 text-sm font-medium">
+                  Email (optional)
+                  <Input type="email" inputMode="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} maxLength={254} />
+                </label>
+                <label className="grid min-w-0 gap-1 text-sm font-medium">
+                  Phone (optional)
+                  <Input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={40} />
+                </label>
+              </div>
+              <p className="text-xs text-muted-foreground">With an email they can sign in to the customer portal and see their own requests.</p>
+            </>
+          )}
+          <label className="grid gap-1 text-sm font-medium">
+            Owner since (optional)
+            <Input type="date" value={f.on} onChange={(e) => setF({ ...f, on: e.target.value })} />
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy || !ready}>
+              {busy && <Loader2 className="animate-spin" aria-hidden />} Move to new owner
             </Button>
           </div>
         </form>
@@ -277,7 +354,7 @@ function PortalCard({ customer, contacts }: { customer: AsCustomer; contacts: As
 // Customers list
 // ---------------------------------------------------------------------------
 
-export function CustomersView({ lookups, clients, openCounts, today }: { lookups: AsLookups; clients: { id: string; name: string }[]; openCounts: Record<string, number>; today: string }) {
+export function CustomersView({ lookups, projectCounts = {}, openCounts, today }: { lookups: AsLookups; projectCounts?: Record<string, number>; openCounts: Record<string, number>; today: string }) {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
@@ -314,6 +391,7 @@ export function CustomersView({ lookups, clients, openCounts, today }: { lookups
                     <span className="block truncate font-medium">{c.name}</span>
                     <span className="block truncate text-xs text-muted-foreground">
                       {[
+                        projectCounts[c.id] ? `${projectCounts[c.id]} ${projectCounts[c.id] === 1 ? "project" : "projects"}` : null,
                         `${sites.length} ${sites.length === 1 ? "site" : "sites"}${underWarranty ? ` (${underWarranty} under warranty)` : ""}`,
                         contacts.length ? contacts.map((k) => k.name || k.email).join(", ") : null,
                       ]
@@ -333,7 +411,6 @@ export function CustomersView({ lookups, clients, openCounts, today }: { lookups
       {adding && (
         <CustomerDialog
           customer={null}
-          clients={clients}
           onClose={(id) => {
             setAdding(false);
             if (id) router.push(`/aftersales/customers/${id}`);
@@ -352,18 +429,23 @@ export function CustomerDetail({
   customer,
   lookups,
   tickets,
-  clients,
   projects,
   isManager,
+  canSell = false,
+  logo,
   today,
   nowMs,
 }: {
   customer: AsCustomer;
   lookups: AsLookups;
   tickets: TicketRow[];
-  clients: { id: string; name: string }[];
-  projects: { id: string; name: string }[];
+  /** Every project by name (database update 0070). */
+  projects: ProjectOption[];
   isManager: boolean;
+  /** Technicians and managers: "Flat sold". */
+  canSell?: boolean;
+  /** The logo shown on its projects' client links and exports (managers). */
+  logo?: React.ReactNode;
   today: string;
   nowMs: number;
 }) {
@@ -372,10 +454,12 @@ export function CustomerDetail({
   const [editing, setEditing] = useState(false);
   const [contact, setContact] = useState<AsContact | null | "new">(null);
   const [site, setSite] = useState<AsSite | null | "new">(null);
+  const [sold, setSold] = useState<AsSite | null>(null);
   const contacts = lookups.contacts.filter((c) => c.customer_id === customer.id);
   const sites = lookups.sites.filter((s) => s.customer_id === customer.id);
-  const client = clients.find((c) => c.id === customer.client_id);
-  const projectName = (id: string | null) => projects.find((p) => p.id === id)?.name;
+  const theirProjects = customer.client_id ? projects.filter((p) => p.client_id === customer.client_id) : [];
+  const projectOf = (id: string | null) => projects.find((p) => p.id === id);
+  const customerName = (id: string | null | undefined) => lookups.customers.find((c) => c.id === id)?.name;
 
   return (
     <div className="grid gap-4">
@@ -398,7 +482,6 @@ export function CustomerDetail({
                 <MapPin className="size-4" aria-hidden /> {customer.address}
               </span>
             )}
-            {client && <span className="inline-flex min-h-9 items-center">Client in the app: {client.name}</span>}
           </p>
           {customer.notes && <p className="mt-2 whitespace-pre-wrap text-sm">{customer.notes}</p>}
         </div>
@@ -448,8 +531,23 @@ export function CustomerDetail({
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <WarrantyBadge end={s.warranty_end} today={today} />
                   {s.handover_date && <span>Handed over {formatDate(s.handover_date)}</span>}
-                  {s.project_id && <span>· Project: {projectName(s.project_id) ?? "in the app"}</span>}
+                  {s.owner_since && (
+                    <span>
+                      Owner since {formatDate(s.owner_since)}
+                      {customerName(s.previous_customer_id) ? ` (before: ${customerName(s.previous_customer_id)})` : ""}
+                    </span>
+                  )}
                 </div>
+                {s.project_id && (
+                  <Link href={`/projects/${s.project_id}/board`} className="inline-flex min-h-9 items-center gap-1 justify-self-start text-sm text-primary hover:underline">
+                    <FolderKanban className="size-4" aria-hidden /> Original project: {projectOf(s.project_id) ? projectLabel(projectOf(s.project_id)!) : "open"}
+                  </Link>
+                )}
+                {canSell && (
+                  <Button variant="ghost" size="sm" className="justify-self-start text-muted-foreground" onClick={() => setSold(s)}>
+                    <KeyRound aria-hidden /> Sold — new owner
+                  </Button>
+                )}
                 {s.notes && <p className="whitespace-pre-wrap text-sm">{s.notes}</p>}
               </div>
             ))}
@@ -503,6 +601,26 @@ export function CustomerDetail({
         </Card>
       </div>
 
+      {(theirProjects.length > 0 || logo) && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <FolderKanban className="size-5 text-primary" aria-hidden /> Projects
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-2">
+            {theirProjects.map((p) => (
+              <Link key={p.id} href={`/projects/${p.id}/board`} className="flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 hover:bg-accent/50">
+                <span className="min-w-0 flex-1 truncate font-medium">{projectLabel(p)}</span>
+                <span className="shrink-0 text-xs text-muted-foreground capitalize">{p.status.replace(/_/g, " ")}</span>
+              </Link>
+            ))}
+            {!theirProjects.length && <p className="text-sm text-muted-foreground">No projects for {customer.name} yet.</p>}
+            {logo}
+          </CardContent>
+        </Card>
+      )}
+
       <PortalCard customer={customer} contacts={contacts} />
 
       <section className="grid gap-2">
@@ -526,7 +644,8 @@ export function CustomerDetail({
         </Button>
       )}
 
-      {editing && <CustomerDialog customer={customer} clients={clients} onClose={() => setEditing(false)} />}
+      {editing && <CustomerDialog customer={customer} onClose={() => setEditing(false)} />}
+      {sold && <SoldDialog site={sold} customers={lookups.customers} onClose={() => setSold(null)} />}
       {contact && <ContactDialog customerId={customer.id} contact={contact === "new" ? null : contact} onClose={() => setContact(null)} />}
       {site && <SiteDialog customerId={customer.id} site={site === "new" ? null : site} projects={projects} onClose={() => setSite(null)} />}
     </div>

@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { hasRole } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/session";
 import { canManageMaint } from "@/lib/data/maintenance";
-import { getBoard, listActivePeople, listClients } from "@/lib/data/projects";
+import { getBoard, listActivePeople, listCustomerOptions } from "@/lib/data/projects";
 import { getModuleLevel } from "@/lib/modules";
 
 export const metadata: Metadata = { title: "Project settings" };
@@ -20,7 +20,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
   const supabase = await createClient();
   const [board, clients, people, sites, budget, asLevel] = await Promise.all([
     getBoard(projectId),
-    listClients(),
+    listCustomerOptions(),
     listActivePeople(),
     // The project's site(s) for Time & Attendance (none before database updates 0040/0043).
     supabase
@@ -46,7 +46,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
           <CardTitle>Project details</CardTitle>
         </CardHeader>
         <CardContent>
-          <ProjectForm key={board.project.id} mode="edit" project={board.project} clients={clients} canMaintain={canManageMaint(me.role, asLevel)} />
+          <ProjectForm key={board.project.id} mode="edit" project={board.project} customers={clients} canMaintain={canManageMaint(me.role, asLevel)} />
         </CardContent>
       </Card>
       {budget !== undefined && <ProjectBudgetCard key={String(budget)} projectId={board.project.id} budgetHours={budget} />}

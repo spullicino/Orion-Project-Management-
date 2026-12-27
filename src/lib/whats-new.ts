@@ -17,12 +17,11 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
-    id: "2026-12-27-combine-customers",
-    date: "2026-12-27",
-    title: "🤝 One customer list — step 1",
-    body: "Admins: Clients → Combine with Aftersales. For each project client, confirm which Aftersales customer is the same company (similar names are suggested), or make a new one. Nothing is deleted and both lists keep working; the next step moves projects onto the one list.",
-    help: "/help#client-links",
-    minRole: "admin",
+    id: "2026-12-28-one-customer-list",
+    date: "2026-12-28",
+    title: "🤝 One customer list",
+    body: "Projects and Aftersales now share one customer list: pick a project's Customer from it, and see a customer's projects, sites, contacts and tickets on one page. Sites can show their Original project, and a sold flat moves to its new owner with Sold — new owner.",
+    help: "/help#aftersales",
   },
   {
     id: "2026-12-23-gantt-date-order",

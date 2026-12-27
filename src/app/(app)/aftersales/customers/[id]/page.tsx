@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { CustomerLogo } from "@/components/aftersales/customer-logo";
 import { CustomerDetail } from "@/components/aftersales/customers-view";
-import { loadLookups, loadTickets } from "@/lib/data/aftersales";
+import { hasRole } from "@/lib/auth/roles";
+import { loadLookups, loadProjectOptions, loadTickets } from "@/lib/data/aftersales";
 import { requireModule } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 
@@ -18,19 +20,28 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const lookups = await loadLookups(supabase);
   const customer = lookups.customers.find((c) => c.id === id);
   if (!customer) notFound();
-  const [tickets, { data: clients }, { data: projects }] = await Promise.all([
-    loadTickets(supabase, profile.id, { view: "all", customer: id }, lookups),
-    supabase.from("clients").select("id, name").order("name"),
-    supabase.from("projects").select("id, name").eq("is_template", false).order("name"),
-  ]);
+  const [tickets, projects] = await Promise.all([loadTickets(supabase, profile.id, { view: "all", customer: id }, lookups), loadProjectOptions(supabase)]);
+
+  // Managers: the logo shown on its projects' client links and exports.
+  let logo: React.ReactNode = null;
+  if (hasRole(profile.role, "manager")) {
+    let src: string | null = null;
+    if (customer.client_id) {
+      const { data: client } = await supabase.from("clients").select("logo_path").eq("id", customer.client_id).maybeSingle();
+      if (client?.logo_path) src = (await supabase.storage.from("branding").createSignedUrl(client.logo_path, 3600)).data?.signedUrl ?? null;
+    }
+    logo = <CustomerLogo customerId={customer.id} clientId={customer.client_id ?? null} name={customer.name} src={src} />;
+  }
+
   return (
     <CustomerDetail
       customer={customer}
       lookups={lookups}
       tickets={tickets ?? []}
-      clients={clients ?? []}
-      projects={projects ?? []}
+      projects={projects}
       isManager={level === "manager"}
+      canSell={hasRole(profile.role, "technician")}
+      logo={logo}
       today={maltaToday()}
       nowMs={nowMs()}
     />

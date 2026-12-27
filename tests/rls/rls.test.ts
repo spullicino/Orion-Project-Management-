@@ -4359,11 +4359,13 @@ describe("One customer list, step 1: combining Clients with Aftersales customers
   const CL = "70000000-0000-4000-8000-0000000069c1";
   const CU = "70000000-0000-4000-8000-0000000069d1";
   const CU2 = "70000000-0000-4000-8000-0000000069d2";
-  const setup = `
+  // (Since 0070 a new client makes its own customer; switched off here to set up step 1's situation.)
+  const setup = `select set_config('app.customer_link', 'on', true);
     insert into public.clients (id, name, contact_name, contact_email, contact_phone, notes, created_by)
       values ('${CL}', 'Solair Developments Ltd', 'Joe Abela', 'joe@solair.test', '+356 7900 0001', 'Pays on time', '${USERS.admin}');
     insert into public.as_customers (id, name, notes) values ('${CU}', 'Solair Developments', null), ('${CU2}', 'Solair Dev (old)', 'x');
-    update public.as_customers set client_id = '${CL}' where id = '${CU2}';`;
+    update public.as_customers set client_id = '${CL}' where id = '${CU2}';
+    select set_config('app.customer_link', '', true);`;
 
   it("only admins can combine; managers and technicians can't", async () => {
     await withSetup(setup, USERS.manager, async (db) => {
@@ -4408,6 +4410,96 @@ describe("One customer list, step 1: combining Clients with Aftersales customers
       expect((await db.query<Row>(`select client_id from public.as_customers where id = '${id}'`))[0].client_id).toBeNull();
       expect((await db.query(`select 1 from public.as_customers where id in ('${id}', '${CU}', '${CU2}')`)).length).toBe(3);
       expect((await db.query(`select 1 from public.clients where id = '${CL}'`)).length).toBe(1);
+    });
+  });
+});
+
+describe("One customer list, step 2 (0070)", () => {
+  type Row = Record<string, unknown>;
+  const CL = "70000000-0000-4000-8000-0000000070c1";
+  const CL2 = "70000000-0000-4000-8000-0000000070c2";
+  const DEV = "70000000-0000-4000-8000-0000000070d1";
+  const S1 = "70000000-0000-4000-8000-0000000070e1";
+  const JOE = "70000000-0000-4000-8000-0000000070a1"; // the developer's portal contact
+  const grant = (u: string, level: string) =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', 'aftersales', '${level}', '${USERS.admin}');`;
+  const setup = `${grant(USERS.tech1, "agent")}
+    insert into public.as_customers (id, name, created_by, portal_shared) values ('${DEV}', 'Solair Developments', '${USERS.admin}', true);
+    insert into public.as_contacts (customer_id, name, email) values ('${DEV}', 'Joe', 'joe@solair.test');
+    insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data) values ('${JOE}', 'joe@solair.test', now(), '{"portal":true}');
+    insert into public.as_sites (id, customer_id, name, project_id) values ('${S1}', '${DEV}', 'Solair – Flat 5', '${PROJECTS.valletta}');
+    insert into public.as_tickets (number, subject, customer_id, site_id, created_by) values (9701, 'Snag before the sale', '${DEV}', '${S1}', '${USERS.admin}');`;
+
+  it("every client now has exactly one customer (made when missing); a link can't be typed in", async () => {
+    await withSetup(
+      `insert into public.clients (id, name, created_by) values ('${CL}', 'Hotel Phoenicia', '${USERS.manager}');`,
+      USERS.manager,
+      async (db) => {
+        // A new client (e.g. "+ New customer" on a project) makes its customer straight away.
+        await db.query("reset role");
+        const [made] = await db.query<Row>(`select name, kind from public.as_customers where client_id = '${CL}'`);
+        expect(made).toEqual({ name: "Hotel Phoenicia", kind: "company" });
+        await db.query(`select set_config('app.customer_link', 'on', true)`);
+        expect(await db.fails(`insert into public.as_customers (name, client_id) values ('Twin', '${CL}')`)).toMatch(/duplicate key|unique/);
+      },
+    );
+    await withSetup(`${setup} insert into public.clients (id, name, created_by) values ('${CL2}', 'Mater Dei', '${USERS.admin}');`, USERS.tech1, async (db) => {
+      await db.query(`update public.as_customers set client_id = '${CL2}' where id = '${DEV}'`);
+      expect((await db.query<Row>(`select client_id from public.as_customers where id = '${DEV}'`))[0].client_id).toBeNull();
+    });
+  });
+
+  it("projects: managers pick from the one list (names only) and add customers; the project record is made once", async () => {
+    await withSetup(setup, USERS.manager, async (db) => {
+      // The manager doesn't use Aftersales: no sites or phones, but the names to pick from.
+      expect((await db.query(`select 1 from public.as_customers`)).length).toBe(0);
+      expect((await db.query<Row>(`select name from public.customer_options()`)).map((r) => r.name)).toContain("Solair Developments");
+      const [{ c1 }] = await db.query<Row>(`select public.customer_client('${DEV}') as c1`);
+      const [{ c2 }] = await db.query<Row>(`select public.customer_client('${DEV}') as c2`);
+      expect(c1).toBe(c2);
+      expect((await db.query<Row>(`select name from public.clients where id = '${c1}'`))[0].name).toBe("Solair Developments");
+      const [added] = await db.query<Row>(`select * from public.add_customer('Mark Borg', 'person')`);
+      await db.query("reset role");
+      expect((await db.query<Row>(`select kind, client_id from public.as_customers where id = '${added.customer_id}'`))[0]).toEqual({ kind: "person", client_id: added.client_id });
+    });
+    await withSetup(setup, USERS.basic, async (db) => {
+      expect((await db.query(`select 1 from public.customer_options()`)).length).toBe(0);
+      expect(await db.fails(`select public.customer_client('${DEV}')`)).toMatch(/can't choose customers/);
+      expect(await db.fails(`select * from public.add_customer('X')`)).toMatch(/can't add customers/);
+      expect((await db.query(`select 1 from public.as_project_options()`)).length).toBe(0);
+    });
+    await withSetup(setup, USERS.tech1, async (db) => {
+      // Aftersales users see every project's name for "Original project", member or not.
+      expect((await db.query<Row>(`select id from public.as_project_options()`)).map((r) => r.id)).toEqual(expect.arrayContaining([PROJECTS.valletta, PROJECTS.mosta]));
+    });
+  });
+
+  it("flat sold: the site moves to the new owner; the developer never sees the new owner's tickets", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      const [{ owner }] = await db.query<Row>(`select public.as_site_sold('${S1}', null, 'Maria Camilleri', 'person', 'maria@example.test', '+356 9900 0000', '2027-01-15') as owner`);
+      const [site] = await db.query<Row>(`select customer_id, previous_customer_id, owner_since::text as since, project_id from public.as_sites where id = '${S1}'`);
+      expect(site).toEqual({ customer_id: owner, previous_customer_id: DEV, since: "2027-01-15", project_id: PROJECTS.valletta });
+      expect((await db.query<Row>(`select kind from public.as_customers where id = '${owner}'`))[0].kind).toBe("person");
+      expect((await db.query(`select 1 from public.as_contacts where customer_id = '${owner}' and email = 'maria@example.test'`)).length).toBe(1);
+      // The email of someone else's contact can't be reused; the owner can't be "sold" to again.
+      expect(await db.fails(`select public.as_site_sold('${S1}', null, 'Joe again', 'person', 'joe@solair.test')`)).toMatch(/already a contact of Solair Developments/);
+      expect(await db.fails(`select public.as_site_sold('${S1}', '${owner}')`)).toMatch(/already the owner/);
+      // The owner reports a fault on the flat.
+      await db.query(`insert into public.as_tickets (number, subject, customer_id, site_id, created_by) values (9702, 'Intercom not working', '${owner}', '${S1}', auth.uid())`);
+      await db.query("reset role");
+      const [{ n }] = await db.query<Row>(`select count(*)::int as n from public.audit_log where entity = 'site' and action = 'sold'`);
+      expect(n).toBe(1);
+    });
+    // The developer's portal (sharing on): only their own ticket from before the sale, and the flat is gone from their sites.
+    await withSetup(`${setup} select set_config('app.customer_link', '', false);`, USERS.tech1, async (db) => {
+      await db.query(`select public.as_site_sold('${S1}', null, 'Maria Camilleri')`);
+      await db.query(`insert into public.as_tickets (number, subject, customer_id, site_id, created_by) select 9702, 'Intercom not working', customer_id, id, auth.uid() from public.as_sites where id = '${S1}'`);
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${JOE}","role":"authenticated"}', true)`);
+      expect(((await db.query<Row>("select public.portal_tickets() as t"))[0].t as Row[]).map((t) => t.number)).toEqual([9701]);
+      expect(((await db.query<Row>("select public.portal_me() as m"))[0].m as { sites: unknown[] }).sites).toEqual([]);
+    });
+    await withSetup(setup, USERS.basic, async (db) => {
+      expect(await db.fails(`select public.as_site_sold('${S1}', null, 'Someone')`)).toMatch(/can't change who owns a site/);
     });
   });
 });

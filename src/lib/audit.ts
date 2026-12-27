@@ -27,6 +27,7 @@ export const AUDIT_ENTITIES: { value: string; label: string }[] = [
   { value: "banner", label: "Banner messages" },
   { value: "ticket", label: "Aftersales tickets" },
   { value: "client", label: "Clients & customers" },
+  { value: "site", label: "Sites sold" },
   { value: "attendance", label: "Time & Attendance corrections" },
   { value: "leave", label: "Leave (approvals and balances)" },
   { value: "employee", label: "Employee details" },
@@ -159,6 +160,9 @@ export function describeAudit(e: Pick<AuditEntry, "action" | "entity" | "title" 
       if (e.action === "combined") return c.new ? `made Aftersales customer ${t} from the client` : `combined client ${t} with Aftersales customer “${c.customer ?? ""}”`;
       if (e.action === "uncombined") return `separated client ${t} from its Aftersales customer`;
       return `${e.action} client ${t}`;
+    case "site":
+      if (e.action === "sold") return `moved site ${t} to its new owner: ${c.from ?? "?"} → ${c.to ?? "?"}`;
+      return `${e.action} site ${t}`;
     case "ticket":
       return e.action === "updated" ? `changed ticket ${t}: ${changed}` : `${e.action === "created" ? "opened" : e.action} ticket ${t}`;
     case "daily_comment":

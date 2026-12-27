@@ -5,7 +5,7 @@ import { TicketView } from "@/components/aftersales/ticket-view";
 import { VisitsSection } from "@/components/aftersales/visits-section";
 import { ticketRef } from "@/lib/aftersales";
 import { hasRole } from "@/lib/auth/roles";
-import { loadLookups, loadMailOptions, loadTicket } from "@/lib/data/aftersales";
+import { loadLookups, loadMailOptions, loadProjectOptions, loadTicket } from "@/lib/data/aftersales";
 import { customerEmail, loadBookingsFor } from "@/lib/data/schedule";
 import { loadVisits } from "@/lib/data/visits";
 import { requireModule } from "@/lib/modules";
@@ -29,6 +29,9 @@ export default async function TicketPage({ params }: { params: Promise<{ number:
   const now = nowMs();
   const [visits, bookings] = await Promise.all([loadVisits(supabase, ticket.id, now), loadBookingsFor(supabase, { ticketId: ticket.id }, lookups)]);
   const canWork = hasRole(profile.role, "technician");
+  // The site's original project: drawings, photos and what was installed (database update 0070).
+  const siteProjectId = lookups.sites.find((s) => s.id === ticket.site_id)?.project_id ?? null;
+  const siteProject = siteProjectId ? ((await loadProjectOptions(supabase)).find((p) => p.id === siteProjectId) ?? { id: siteProjectId, name: "Open the project", code: null, client_id: null, status: "" }) : null;
   const where = [lookups.customers.find((c) => c.id === ticket.customer_id)?.name, lookups.sites.find((s) => s.id === ticket.site_id)?.name].filter(Boolean).join(" · ");
   return (
     <TicketView
@@ -40,6 +43,7 @@ export default async function TicketPage({ params }: { params: Promise<{ number:
       mailbox={mail.mailbox}
       closingEmail={mail.closingEmail}
       nowMs={now}
+      siteProject={siteProject}
       visits={
         <>
           <BookingsSection

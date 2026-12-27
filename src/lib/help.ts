@@ -516,22 +516,11 @@ export const HELP_TOPICS: HelpTopic[] = [
         ],
       },
       {
-        title: "Manage clients",
+        title: "A project's customer",
         steps: [
-          "Open **Clients** (left menu, or Profile on a phone).",
-          "Tap **Add** to create a client with contact details and a logo — the logo appears on exports.",
-        ],
-      },
-      {
-        title: "Combine Clients with Aftersales customers",
-        minRole: "admin",
-        steps: [
-          "We're moving to **one customer list**. Step 1: say which Aftersales customer each project client is.",
-          "Open **Clients** → **Combine with Aftersales**. Under **To check**, each client shows the Aftersales customers with a similar name, and how many sites, tickets and maintenance plans they have.",
-          "Tap **Same company** on the right one, or pick **Another customer…** from the list. Not in Aftersales at all? Tap **Not in Aftersales — make a new customer**.",
-          "Tick **Also add … as a contact** to copy the client's contact person to the customer. With an email they can sign in to the customer portal and see their own tickets, so leave it off if they shouldn't.",
-          "Nothing is deleted and both lists keep working. Combined by mistake? Open **Combined** and tap **Separate**. While combined, renaming one renames the other.",
-          "A developer and the people who buy flats from them are **different customers** — combine the client with the developer's customer only.",
+          "There's **one customer list** for projects and Aftersales. When you create a project, pick its **Customer**, or choose **+ New customer…** to add one.",
+          "Aftersales users manage customers in **Aftersales → Customers & sites**: their projects, contacts, sites and tickets on one page. Managers can add the **logo** there — it appears on client links and Gantt exports.",
+          "Managers who don't use Aftersales see the customers of projects under **Customers** (left menu, or Profile on a phone) — names and logos only.",
         ],
       },
     ],
@@ -1357,9 +1346,18 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Customers, contacts and sites",
         steps: [
-          "Open **Aftersales → Customers & sites**. Customers don't need to be clients or projects in the app.",
-          "Open a customer to add **Contacts** (their email addresses are how emails will find them) and **Sites** — the buildings or installations you look after, with the handover date and **warranty end date**.",
-          "A site can be linked to a project in the app, but doesn't have to be.",
+          "Open **Aftersales → Customers & sites** — the one customer list, also used for projects. A customer doesn't need a project.",
+          "Open a customer to see their **Projects**, and add **Contacts** (their email addresses are how emails will find them) and **Sites** — the buildings or installations you look after, with the handover date and **warranty end date**.",
+          "**Original project:** on a site, pick the project we built or installed it in. Tickets for that site show it, so technicians can open its drawings, daily updates and photos. Only your team sees it.",
+        ],
+      },
+      {
+        title: "A flat or building is sold",
+        steps: [
+          "Open the customer who has it now (e.g. the developer), and on the site tap **Sold — new owner**.",
+          "Add the new owner (name, and email or phone) or pick an existing customer, and the date. The site moves to them, keeping its original project and warranty dates.",
+          "Tickets stay with whoever raised them: the developer doesn't see the new owner's tickets, and the new owner doesn't see earlier ones. With an email, the new owner can sign in to the customer portal.",
+          "Most projects don't need this — a villa or office stays with the same customer from the project to aftersales.",
         ],
       },
     ],

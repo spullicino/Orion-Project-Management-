@@ -14,7 +14,13 @@ export type AsSite = {
   warranty_end: string | null;
   project_id: string | null;
   notes: string | null;
+  /** Flat sold (database update 0070): who had it before, and since when the current owner has it. */
+  previous_customer_id?: string | null;
+  owner_since?: string | null;
 };
+
+/** A project, by name, for Aftersales screens (database update 0070). */
+export type ProjectOption = { id: string; name: string; code: string | null; client_id: string | null; status: string };
 
 /** One row on the Tickets list. */
 export type TicketRow = {

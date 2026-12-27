@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, FileText, Hand, Loader2, Lock, Mail, MessageSquareReply, Paperclip, Pencil, Phone, Send, Trash2, X } from "lucide-react";
+import { ArrowLeft, FileText, FolderKanban, Hand, Loader2, Lock, Mail, MessageSquareReply, Paperclip, Pencil, Phone, Send, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -162,7 +162,10 @@ export function TicketView({
   closingEmail = null,
   nowMs,
   visits,
+  siteProject = null,
 }: {
+  /** The site's original project (database update 0070). */
+  siteProject?: { id: string; name: string; code: string | null } | null;
   /** The automatic "your ticket is closed" email (database update 0059): on/off and its text. */
   closingEmail?: { on: boolean; text: string } | null;
   /** Job visits section (database update 0048). */
@@ -421,6 +424,12 @@ export function TicketView({
               </p>
             )}
             {site?.address && <p className="text-sm text-muted-foreground">{site.address}</p>}
+            {siteProject && (
+              <Link href={`/projects/${siteProject.id}/board`} className="inline-flex min-h-9 items-center gap-1 text-sm text-primary hover:underline">
+                <FolderKanban className="size-4 shrink-0" aria-hidden /> Original project: {siteProject.code ? `${siteProject.code} – ` : ""}
+                {siteProject.name}
+              </Link>
+            )}
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 border-t pt-3 text-xs">
               {ticket.first_response_due && (
                 <>

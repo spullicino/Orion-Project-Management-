@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Result } from "@/app/(app)/projects/actions";
+import { hasRole } from "@/lib/auth/roles";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { QUIET, sendResolvedEmail, sendTicketReply } from "@/lib/mail/outbound";
 import { getModuleLevel, type ModuleLevel } from "@/lib/modules";
@@ -16,6 +17,7 @@ import {
   messageSchema,
   newTicketSchema,
   siteSchema,
+  siteSoldSchema,
   ticketFileSchema,
   ticketPatchSchema,
 } from "@/lib/validation/aftersales";
@@ -340,6 +342,28 @@ export async function saveSite(id: string | null, input: unknown): Promise<Resul
   if (error || !data) return fail(friendly(error?.message ?? "Couldn't save"));
   refresh();
   return { ok: true, data: { id: data.id } };
+}
+
+/** Flat sold: the site moves to its new owner (database update 0070). Tickets stay with whoever raised them. */
+export async function siteSold(input: unknown): Promise<Result<{ customer: string }>> {
+  const me = await member();
+  if (!me || !hasRole(me.role, "technician")) return fail("Only technicians and managers can do that.");
+  const parsed = siteSoldSchema.safeParse(input);
+  if (!parsed.success) return fail(first(parsed.error));
+  const v = parsed.data;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("as_site_sold", {
+    p_site: v.site,
+    p_customer: v.customer,
+    p_name: v.customer ? null : v.name,
+    p_kind: v.kind,
+    p_email: v.customer ? null : (v.email ?? null),
+    p_phone: v.customer ? null : (v.phone ?? null),
+    p_on: v.on ?? null,
+  });
+  if (error) return fail(/as_site_sold/.test(error.message) ? "Database update 0070 hasn't been run yet — ask your administrator." : friendly(error.message));
+  refresh();
+  return { ok: true, data: { customer: data as string }, message: "Site moved to its new owner" };
 }
 
 export async function deleteSite(id: string): Promise<Result> {

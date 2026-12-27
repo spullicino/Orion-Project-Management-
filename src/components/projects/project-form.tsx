@@ -14,18 +14,21 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { fullName } from "@/lib/utils";
-import type { Client, Project } from "@/types/board";
+import type { CustomerOption } from "@/lib/data/projects";
+import type { Project } from "@/types/board";
 import { ColorPicker } from "./color-picker";
 
 type Person = { id: string; first_name: string; last_name: string; email: string; avatar_src: string | null; role: string };
 type Source = { id: string; name: string; is_template: boolean };
 
 const NEW_CLIENT = "__new__";
+/** The customer a project's client record belongs to. */
+const customerFor = (customers: CustomerOption[], clientId: string | null | undefined) => (clientId ? (customers.find((c) => c.client_id === clientId)?.id ?? "") : "");
 
 export function ProjectForm({
   mode,
   project,
-  clients,
+  customers,
   people = [],
   sources = [],
   meId,
@@ -33,7 +36,8 @@ export function ProjectForm({
 }: {
   mode: "create" | "edit";
   project?: Project;
-  clients: Client[];
+  /** The one customer list (names only). */
+  customers: CustomerOption[];
   people?: Person[];
   sources?: Source[];
   meId?: string;
@@ -43,7 +47,7 @@ export function ProjectForm({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [color, setColor] = useState(project?.color ?? "#2d57a3");
-  const [clientChoice, setClientChoice] = useState(project?.client_id ?? "");
+  const [clientChoice, setClientChoice] = useState(customerFor(customers, project?.client_id));
   const [members, setMembers] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [savedStatus, setSavedStatus] = useState(project?.status);
@@ -55,7 +59,7 @@ export function ProjectForm({
       name: form.get("name"),
       code: form.get("code"),
       description: form.get("description"),
-      client_id: clientChoice === NEW_CLIENT ? null : clientChoice,
+      customer_id: clientChoice === NEW_CLIENT ? null : clientChoice,
       new_client_name: clientChoice === NEW_CLIENT ? form.get("new_client_name") : null,
       start_date: form.get("start_date"),
       end_date: form.get("end_date"),
@@ -123,13 +127,13 @@ export function ProjectForm({
       )}
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <FormField id="client" label="Client (optional)">
+        <FormField id="client" label="Customer (optional)">
           <NativeSelect value={clientChoice} onChange={(e) => setClientChoice(e.target.value)}>
-            <option value="">No client</option>
-            {clients.map((c) => (
+            <option value="">No customer</option>
+            {customers.map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
-            <option value={NEW_CLIENT}>+ New client…</option>
+            <option value={NEW_CLIENT}>+ New customer…</option>
           </NativeSelect>
         </FormField>
         <FormField id="code" label="Project code (optional)">
@@ -137,7 +141,7 @@ export function ProjectForm({
         </FormField>
       </div>
       {clientChoice === NEW_CLIENT && (
-        <FormField id="new_client_name" label="New client's name">
+        <FormField id="new_client_name" label="New customer's name" hint="Added to the customer list — Aftersales can add their contacts and sites.">
           <Input name="new_client_name" required maxLength={160} />
         </FormField>
       )}

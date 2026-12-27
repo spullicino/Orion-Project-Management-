@@ -446,7 +446,7 @@ export type Database = {
         { id?: string; customer_id: string; name?: string; email?: string | null; phone?: string | null }
       >;
       as_sites: Table<
-        { id: string; customer_id: string; name: string; address: string | null; handover_date: string | null; warranty_end: string | null; project_id: string | null; notes: string | null; created_at: string; updated_at: string },
+        { id: string; customer_id: string; name: string; address: string | null; handover_date: string | null; warranty_end: string | null; project_id: string | null; notes: string | null; created_at: string; updated_at: string; previous_customer_id?: string | null; owner_since?: string | null },
         { id?: string; customer_id: string; name: string; address?: string | null; handover_date?: string | null; warranty_end?: string | null; project_id?: string | null; notes?: string | null }
       >;
       as_categories: Table<{ id: string; name: string; position: number; active: boolean }, { id?: string; name: string; position?: number; active?: boolean }>;
@@ -847,6 +847,14 @@ export type Database = {
       resume_ticket_clocks: { Args: Record<string, never>; Returns: number };
       combine_client: { Args: { p_client: string; p_customer: string | null; p_add_contact: boolean }; Returns: string };
       uncombine_client: { Args: { p_client: string }; Returns: undefined };
+      customer_options: { Args: Record<string, never>; Returns: { id: string; name: string; kind: string; client_id: string | null }[] };
+      customer_client: { Args: { p_customer: string }; Returns: string };
+      add_customer: { Args: { p_name: string; p_kind?: string }; Returns: { customer_id: string; client_id: string }[] };
+      as_project_options: { Args: Record<string, never>; Returns: { id: string; name: string; code: string | null; client_id: string | null; status: string }[] };
+      as_site_sold: {
+        Args: { p_site: string; p_customer: string | null; p_name: string | null; p_kind: string; p_email: string | null; p_phone: string | null; p_on: string | null };
+        Returns: string;
+      };
       as_booking_start: { Args: { p_booking: string }; Returns: { ticket_number: number; visit_id: string }[] };
       schedule_leave: { Args: { p_from: string; p_to: string }; Returns: { user_id: string; name: string; day: string; part: "day" | "am" | "pm" | "hours"; hours: number }[] };
       as_schedule_leave: { Args: { p_from: string; p_to: string }; Returns: { user_id: string; day: string; part: "day" | "am" | "pm" | "hours"; hours: number }[] };

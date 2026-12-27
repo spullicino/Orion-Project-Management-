@@ -111,7 +111,7 @@ export default async function ProfilePage() {
             { href: "/materials", label: "Material requests", icon: Package, show: true },
             { href: "/personal", label: "Personal notes & to-dos", icon: NotebookTabs, show: true },
             { href: "/products", label: "Products (for material requests)", icon: Boxes, show: can.createProjects(profile.role) },
-            { href: "/clients", label: "Clients", icon: Building2, show: can.createProjects(profile.role) },
+            { href: "/clients", label: "Customers", icon: Building2, show: can.createProjects(profile.role) },
             { href: "/help", label: "Help & how-to guides", icon: CircleHelp, show: true },
           ]
             .filter((l) => l.show)

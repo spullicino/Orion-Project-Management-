@@ -42,6 +42,19 @@ export async function listClients(): Promise<Client[]> {
   return (data ?? []) as Client[];
 }
 
+export type CustomerOption = { id: string; name: string; kind: string; client_id: string | null };
+
+/**
+ * The one customer list, for picking a project's customer (database update 0070) — names only.
+ * Before 0070: the old Clients list, as "cl:<id>".
+ */
+export async function listCustomerOptions(): Promise<CustomerOption[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("customer_options");
+  if (!error) return data ?? [];
+  return (await listClients()).map((c) => ({ id: `cl:${c.id}`, name: c.name, kind: "company", client_id: c.id }));
+}
+
 /** Active people, for "add member" pickers (managers). Includes resolved avatar URLs. */
 export async function listActivePeople(): Promise<(Profile & { avatar_src: string | null })[]> {
   const supabase = await createClient();
