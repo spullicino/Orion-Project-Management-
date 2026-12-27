@@ -24,6 +24,16 @@ export const HELP_TOPICS: HelpTopic[] = [
     summary: "Signing in, installing the app on your phone and finding your way around.",
     guides: [
       {
+        title: "Search everything",
+        steps: [
+          "Tap **🔍** in the top bar (on a computer: **Search** at the top of the menu, or press **Ctrl K** or **/**).",
+          "Type a ticket number (**1010** or **OGT-1010**) to jump straight to it, or part of a name: a customer, site, contact, phone number, project or project code, task, or a material request (**#12**, supplier or PO number).",
+          "Results come in groups — **Tickets** and **Customers & sites** first — and Help guides too. Capitals and accents don't matter (zammit finds Żammit), and small typos are fine.",
+          "You only find what you can already open: projects you're on, and tickets and customers if you use Aftersales.",
+          "Tap the box with nothing typed to see your **recent** results again.",
+        ],
+      },
+      {
         title: "Sign in",
         steps: [
           "Open the app address in your browser.",

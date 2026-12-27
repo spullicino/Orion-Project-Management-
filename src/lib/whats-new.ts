@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-29-search",
+    date: "2026-12-29",
+    title: "🔍 Search everything",
+    body: "Tap 🔍 in the top bar (Ctrl K on a computer) and type a ticket number, customer, site, phone number, project, task or material request — or a Help topic. Tickets and customers come first, and you only find what you can already open.",
+    help: "/help#getting-started",
+  },
+  {
     id: "2026-12-28-one-customer-list",
     date: "2026-12-28",
     title: "🤝 One customer list",

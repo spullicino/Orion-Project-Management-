@@ -10,6 +10,7 @@ import { TopBanner } from "@/components/layout/top-banner";
 import { loadMyBanner } from "@/lib/data/banner";
 import { getModuleLevel } from "@/lib/modules";
 import { myLastPunch } from "@/lib/data/attendance";
+import { SearchDialog } from "@/components/layout/search";
 import { Sidebar } from "@/components/layout/sidebar";
 import {
   OutboxPanel,
@@ -94,6 +95,7 @@ export default async function AppLayout({
           <AnnouncementGate />
           <PullToRefresh />
           <UpdateBanner />
+          <SearchDialog role={profile.role} />
         </div>
       </NotificationsProvider>
       </UnreadProvider>

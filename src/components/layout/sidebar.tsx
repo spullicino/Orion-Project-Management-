@@ -12,6 +12,7 @@ import type { Profile } from "@/types/database";
 import { SECONDARY_NAV, isActive, sidebarNav, type NavItem } from "./nav-items";
 import { CountBadge } from "./bottom-tabs";
 import { RefreshButton } from "@/components/pwa/refresh";
+import { SearchButton } from "./search";
 
 function NavLink({ item, pathname, newRequests, ticketCount }: { item: NavItem; pathname: string; newRequests?: number; ticketCount?: number }) {
   const active = isActive(pathname, item.href);
@@ -59,6 +60,9 @@ export function Sidebar({
         <Link href="/home" className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <Logo />
         </Link>
+        <div className="mt-4">
+          <SearchButton withLabel />
+        </div>
       </div>
       {/* Scrolls on its own when the window is shorter than the menu (logo and name stay put). */}
       <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 pb-2 [&>*]:shrink-0">

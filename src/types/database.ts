@@ -847,6 +847,10 @@ export type Database = {
       resume_ticket_clocks: { Args: Record<string, never>; Returns: number };
       combine_client: { Args: { p_client: string; p_customer: string | null; p_add_contact: boolean }; Returns: string };
       uncombine_client: { Args: { p_client: string }; Returns: undefined };
+      search_all: {
+        Args: { p_q: string; p_limit?: number };
+        Returns: { kind: "ticket" | "customer" | "site" | "contact" | "project" | "task" | "material"; id: string; title: string; subtitle: string | null; link: string; score: number }[];
+      };
       customer_options: { Args: Record<string, never>; Returns: { id: string; name: string; kind: string; client_id: string | null }[] };
       customer_client: { Args: { p_customer: string }; Returns: string };
       add_customer: { Args: { p_name: string; p_kind?: string }; Returns: { customer_id: string; client_id: string }[] };

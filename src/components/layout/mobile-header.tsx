@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { NotificationBell } from "@/components/notifications/notifications-provider";
 import { RefreshButton } from "@/components/pwa/refresh";
+import { SearchButton } from "./search";
 import { UserAvatar } from "@/components/ui/avatar";
 import type { Profile } from "@/types/database";
 
@@ -19,8 +20,10 @@ export function MobileHeader({ profile, avatarUrl }: { profile: Profile; avatarU
           <Activity className="size-5" aria-hidden />
         </Link>
       )}
+      <SearchButton />
       <RefreshButton />
-      <Link href="/help" aria-label="Help" className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground">
+      {/* Narrowest phones: Help is in Profile (and Search finds its guides). */}
+      <Link href="/help" aria-label="Help" className="flex size-11 max-[359px]:hidden items-center justify-center rounded-lg text-muted-foreground hover:text-foreground">
         <CircleHelp className="size-5" aria-hidden />
       </Link>
       <Link href="/schedule" aria-label="Schedule — visits and who is off" className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground">

@@ -4503,3 +4503,52 @@ describe("One customer list, step 2 (0070)", () => {
     });
   });
 });
+
+describe("Search everywhere (0071)", () => {
+  type Row = Record<string, unknown>;
+  const grant = (u: string, level: string) =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', 'aftersales', '${level}', '${USERS.admin}');`;
+  const C1 = "70000000-0000-4000-8000-0000000071c1";
+  const setup = `${grant(USERS.tech1, "agent")}
+    insert into public.as_customers (id, name, phone) values ('${C1}', 'Żammit Developments', '+356 7912 3456'), (gen_random_uuid(), 'Solair Owners Association', null);
+    insert into public.as_sites (customer_id, name) values ('${C1}', 'Solair – Flat 5');
+    insert into public.as_contacts (customer_id, name, email) values ('${C1}', 'Anna Borg', 'anna@zammit.test');
+    insert into public.as_tickets (number, subject, customer_id, created_by) values (9811, 'Intercom not ringing', '${C1}', '${USERS.admin}');`;
+  const find = async (db: { query: <X>(s: string) => Promise<X[]> }, q: string) =>
+    db.query<Row>(`select kind, title, link from public.search_all('${q.replace(/'/g, "''")}')`);
+
+  it("tickets by number or words; customers ignoring accents, capitals and small typos; phones", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      for (const q of ["9811", "OGT-9811", "ogt 9811"]) expect((await find(db, q))[0]).toMatchObject({ kind: "ticket", link: "/aftersales/tickets/9811" });
+      expect((await find(db, "intercom")).map((r) => r.kind)).toContain("ticket");
+      expect((await find(db, "zammit")).find((r) => r.kind === "customer")).toMatchObject({ title: "Żammit Developments", link: `/aftersales/customers/${C1}` });
+      expect((await find(db, "Solar Owners")).some((r) => r.kind === "customer" && r.title === "Solair Owners Association")).toBe(true);
+      expect((await find(db, "flat 5")).find((r) => r.kind === "site")).toMatchObject({ link: `/aftersales/customers/${C1}` });
+      expect((await find(db, "anna@zam")).some((r) => r.kind === "contact")).toBe(true);
+      expect((await find(db, "79123456")).some((r) => r.kind === "customer")).toBe(true);
+      expect(await find(db, "x")).toEqual([]);
+      expect(await find(db, "100%_")).toEqual([]);
+    });
+  });
+
+  it("only finds what you can open: projects and tasks you're on; no Aftersales without access", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      const kinds = (rows: Row[]) => rows.map((r) => `${r.kind}:${r.title}`);
+      expect(kinds(await find(db, "partition"))).toContain("task:Partition walls");
+      expect(kinds(await find(db, "mounting rails"))).not.toContain("task:Mounting rails"); // Mosta: not a member
+      expect(kinds(await find(db, "VAL-001"))[0]).toBe("project:VAL-001 – Valletta Office Fit-out");
+      expect(kinds(await find(db, "mosta")).some((k) => k.startsWith("project:"))).toBe(false);
+    });
+    await withSetup(setup, USERS.basic, async (db) => {
+      expect(await find(db, "9811")).toEqual([]);
+      expect(await find(db, "zammit")).toEqual([]);
+      expect(await find(db, "anna")).toEqual([]);
+    });
+    await withSetup(setup, USERS.manager, async (db) => {
+      // A manager without Aftersales: projects and tasks, but no tickets or customers.
+      const rows = await find(db, "mounting rails");
+      expect(rows.some((r) => r.kind === "task")).toBe(true);
+      expect((await find(db, "zammit")).length).toBe(0);
+    });
+  });
+});
