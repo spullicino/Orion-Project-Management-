@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-27-combine-customers",
+    date: "2026-12-27",
+    title: "🤝 One customer list — step 1",
+    body: "Admins: Clients → Combine with Aftersales. For each project client, confirm which Aftersales customer is the same company (similar names are suggested), or make a new one. Nothing is deleted and both lists keep working; the next step moves projects onto the one list.",
+    help: "/help#client-links",
+    minRole: "admin",
+  },
+  {
     id: "2026-12-23-gantt-date-order",
     date: "2026-12-23",
     title: "📊 Gantt tasks keep their place",

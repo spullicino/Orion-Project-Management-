@@ -522,6 +522,18 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Tap **Add** to create a client with contact details and a logo — the logo appears on exports.",
         ],
       },
+      {
+        title: "Combine Clients with Aftersales customers",
+        minRole: "admin",
+        steps: [
+          "We're moving to **one customer list**. Step 1: say which Aftersales customer each project client is.",
+          "Open **Clients** → **Combine with Aftersales**. Under **To check**, each client shows the Aftersales customers with a similar name, and how many sites, tickets and maintenance plans they have.",
+          "Tap **Same company** on the right one, or pick **Another customer…** from the list. Not in Aftersales at all? Tap **Not in Aftersales — make a new customer**.",
+          "Tick **Also add … as a contact** to copy the client's contact person to the customer. With an email they can sign in to the customer portal and see their own tickets, so leave it off if they shouldn't.",
+          "Nothing is deleted and both lists keep working. Combined by mistake? Open **Combined** and tap **Separate**. While combined, renaming one renames the other.",
+          "A developer and the people who buy flats from them are **different customers** — combine the client with the developer's customer only.",
+        ],
+      },
     ],
   },
   {

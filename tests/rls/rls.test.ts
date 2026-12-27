@@ -4353,3 +4353,61 @@ describe("A booked visit stops the ticket's clock (0068)", () => {
     });
   });
 });
+
+describe("One customer list, step 1: combining Clients with Aftersales customers (0069)", () => {
+  type Row = Record<string, unknown>;
+  const CL = "70000000-0000-4000-8000-0000000069c1";
+  const CU = "70000000-0000-4000-8000-0000000069d1";
+  const CU2 = "70000000-0000-4000-8000-0000000069d2";
+  const setup = `
+    insert into public.clients (id, name, contact_name, contact_email, contact_phone, notes, created_by)
+      values ('${CL}', 'Solair Developments Ltd', 'Joe Abela', 'joe@solair.test', '+356 7900 0001', 'Pays on time', '${USERS.admin}');
+    insert into public.as_customers (id, name, notes) values ('${CU}', 'Solair Developments', null), ('${CU2}', 'Solair Dev (old)', 'x');
+    update public.as_customers set client_id = '${CL}' where id = '${CU2}';`;
+
+  it("only admins can combine; managers and technicians can't", async () => {
+    await withSetup(setup, USERS.manager, async (db) => {
+      expect(await db.fails(`select public.combine_client('${CL}', '${CU}')`)).toMatch(/Only administrators/);
+      expect(await db.fails(`select public.uncombine_client('${CL}')`)).toMatch(/Only administrators/);
+    });
+    await withSetup(setup, USERS.tech1, async (db) => {
+      expect(await db.fails(`select public.combine_client('${CL}', null)`)).toMatch(/Only administrators/);
+    });
+  });
+
+  it("'same as' links the customer, fills its blanks, unlinks the other one (kept) — contact only when asked", async () => {
+    await withSetup(setup, USERS.admin, async (db) => {
+      await db.query(`select public.combine_client('${CL}', '${CU}', false)`);
+      const rows = await db.query<Row>(`select id, client_id, phone, notes from public.as_customers where id in ('${CU}', '${CU2}') order by id`);
+      expect(rows).toEqual([
+        { id: CU, client_id: CL, phone: "+356 7900 0001", notes: "Pays on time" },
+        { id: CU2, client_id: null, phone: null, notes: "x" },
+      ]);
+      expect((await db.query(`select 1 from public.as_contacts where customer_id = '${CU}'`)).length).toBe(0);
+      await db.query(`select public.combine_client('${CL}', '${CU}', true)`);
+      await db.query(`select public.combine_client('${CL}', '${CU}', true)`); // twice: still one contact
+      expect(await db.query<Row>(`select name, email::text as email from public.as_contacts where customer_id = '${CU}'`)).toEqual([{ name: "Joe Abela", email: "joe@solair.test" }]);
+      const [log] = await db.query<Row>(`select action, changes->>'customer' as customer from public.audit_log where entity = 'client' order by created_at desc limit 1`);
+      expect(log).toEqual({ action: "combined", customer: "Solair Developments" });
+    });
+  });
+
+  it("a new Aftersales customer can be made from the client; names stay in step; undo deletes nothing", async () => {
+    await withSetup(setup, USERS.admin, async (db) => {
+      const [{ id }] = await db.query<Row>(`select public.combine_client('${CL}', null, true) as id`);
+      const [made] = await db.query<Row>(`select name, kind, client_id, phone from public.as_customers where id = '${id}'`);
+      expect(made).toEqual({ name: "Solair Developments Ltd", kind: "company", client_id: CL, phone: "+356 7900 0001" });
+      expect((await db.query(`select 1 from public.as_customers where client_id = '${CL}'`)).length).toBe(1);
+
+      await db.query(`update public.clients set name = 'Solair Group' where id = '${CL}'`);
+      expect((await db.query<Row>(`select name from public.as_customers where id = '${id}'`))[0].name).toBe("Solair Group");
+      await db.query(`update public.as_customers set name = 'Solair Group Ltd' where id = '${id}'`);
+      expect((await db.query<Row>(`select name from public.clients where id = '${CL}'`))[0].name).toBe("Solair Group Ltd");
+
+      await db.query(`select public.uncombine_client('${CL}')`);
+      expect((await db.query<Row>(`select client_id from public.as_customers where id = '${id}'`))[0].client_id).toBeNull();
+      expect((await db.query(`select 1 from public.as_customers where id in ('${id}', '${CU}', '${CU2}')`)).length).toBe(3);
+      expect((await db.query(`select 1 from public.clients where id = '${CL}'`)).length).toBe(1);
+    });
+  });
+});

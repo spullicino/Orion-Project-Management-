@@ -845,6 +845,8 @@ export type Database = {
       queue_booking_reminders: { Args: Record<string, never>; Returns: number };
       queue_visit_followups: { Args: Record<string, never>; Returns: number };
       resume_ticket_clocks: { Args: Record<string, never>; Returns: number };
+      combine_client: { Args: { p_client: string; p_customer: string | null; p_add_contact: boolean }; Returns: string };
+      uncombine_client: { Args: { p_client: string }; Returns: undefined };
       as_booking_start: { Args: { p_booking: string }; Returns: { ticket_number: number; visit_id: string }[] };
       schedule_leave: { Args: { p_from: string; p_to: string }; Returns: { user_id: string; name: string; day: string; part: "day" | "am" | "pm" | "hours"; hours: number }[] };
       as_schedule_leave: { Args: { p_from: string; p_to: string }; Returns: { user_id: string; day: string; part: "day" | "am" | "pm" | "hours"; hours: number }[] };
