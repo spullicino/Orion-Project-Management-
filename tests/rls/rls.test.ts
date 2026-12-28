@@ -331,15 +331,15 @@ describe("daily updates", () => {
   it("authors can edit their own update for 24 hours only", async () => {
     await withSetup(
       `update public.daily_updates set created_at = now() - interval '2 days'
-       where author_id = '${USERS.tech1}' and work_date < current_date`,
+       where author_id = '${USERS.tech1}' and work_date < public.malta_today()`,
       USERS.tech1,
       async (db) => {
         const fresh = await db.query(
-          `update public.daily_updates set hours = 6 where author_id = '${USERS.tech1}' and work_date = current_date returning id`,
+          `update public.daily_updates set hours = 6 where author_id = '${USERS.tech1}' and work_date = public.malta_today() returning id`,
         );
         expect(fresh).toHaveLength(1);
         const old = await db.query(
-          `update public.daily_updates set hours = 6 where author_id = '${USERS.tech1}' and work_date < current_date returning id`,
+          `update public.daily_updates set hours = 6 where author_id = '${USERS.tech1}' and work_date < public.malta_today() returning id`,
         );
         expect(old).toHaveLength(0);
       },
@@ -517,7 +517,7 @@ describe("phase 2: board, My Tasks and templates functions", () => {
       expect(await db.fails(`select public.duplicate_project('${PROJECTS.valletta}', 'Copy')`)).toMatch(/Only managers/);
     });
     await asUser(USERS.manager, async (db) => {
-      const { id } = (await one(db, `select public.duplicate_project('${PROJECTS.valletta}', 'Template', true, current_date + 7) as id`)) as { id: string };
+      const { id } = (await one(db, `select public.duplicate_project('${PROJECTS.valletta}', 'Template', true, public.malta_today() + 7) as id`)) as { id: string };
       const b = (await one(db, `select public.get_project_board('${id}') as b`)).b as {
         project: { is_template: boolean; start_date: string };
         groups: unknown[];
@@ -594,10 +594,10 @@ describe("phase 3: client share links", () => {
 
   it("only managers can create share links or milestones", async () => {
     await asUser(USERS.tech1, async (db) => {
-      expect(await db.fails(`insert into public.milestones (project_id, title, date) values ('${PROJECTS.valletta}', 'X', current_date)`)).toMatch(/row-level security/);
+      expect(await db.fails(`insert into public.milestones (project_id, title, date) values ('${PROJECTS.valletta}', 'X', public.malta_today())`)).toMatch(/row-level security/);
     });
     await asUser(USERS.manager, async (db) => {
-      expect(await db.fails(`insert into public.milestones (project_id, title, date) values ('${PROJECTS.valletta}', 'X', current_date)`)).toBeNull();
+      expect(await db.fails(`insert into public.milestones (project_id, title, date) values ('${PROJECTS.valletta}', 'X', public.malta_today())`)).toBeNull();
       expect(await db.fails(`insert into public.share_links (project_id) values ('${PROJECTS.valletta}')`)).toBeNull();
     });
   });
@@ -634,13 +634,13 @@ describe("phase 4: daily diary feed, gallery and status", () => {
 
   it("only managers get the who-has-posted overview", async () => {
     await asUser(USERS.tech1, async (db) => {
-      expect(await val(db, "public.get_daily_status(current_date)")).toBeNull();
+      expect(await val(db, "public.get_daily_status(public.malta_today())")).toBeNull();
     });
     await asUser(USERS.manager, async (db) => {
-      const s = (await val(db, "public.get_daily_status(current_date)")) as { project: { name: string }; people: { first_name: string; posted: boolean }[] }[];
+      const s = (await val(db, "public.get_daily_status(public.malta_today())")) as { project: { name: string }; people: { first_name: string; posted: boolean }[] }[];
       const valletta = s.find((p) => p.project.name === "Valletta Office Fit-out")!;
       expect(valletta.people).toEqual([expect.objectContaining({ first_name: "Tina", posted: true })]);
-      const yesterday = (await val(db, "public.get_daily_status(current_date - 3)")) as typeof s;
+      const yesterday = (await val(db, "public.get_daily_status(public.malta_today() - 3)")) as typeof s;
       expect(yesterday.find((p) => p.project.name === "Mosta Solar Installation")!.people[0].posted).toBe(false);
     });
   });
@@ -661,8 +661,8 @@ describe("phase 4: daily diary feed, gallery and status", () => {
     await withSetup(
       `insert into public.daily_update_photos (daily_update_id, project_id, storage_path, uploaded_by)
        select id, project_id, project_id || '/daily/' || id || '/p1.jpg', author_id from public.daily_updates
-       where author_id = '${USERS.tech1}' and work_date = current_date;
-       create temp table t_update as select id, project_id from public.daily_updates where author_id = '${USERS.tech1}' and work_date = current_date;
+       where author_id = '${USERS.tech1}' and work_date = public.malta_today();
+       create temp table t_update as select id, project_id from public.daily_updates where author_id = '${USERS.tech1}' and work_date = public.malta_today();
        grant select on t_update to authenticated;`,
       USERS.tech2,
       async (db) => {

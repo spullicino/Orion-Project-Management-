@@ -63,10 +63,10 @@ insert into public.clients (id, name, contact_name, contact_email, contact_phone
 insert into public.projects (id, name, code, description, client_id, start_date, end_date, color, created_by) values
   ('20000000-0000-4000-8000-000000000001', 'Valletta Office Fit-out', 'VAL-001',
    'Full fit-out of the 3rd floor office: partitions, electrical, data cabling and finishes.',
-   '10000000-0000-4000-8000-000000000001', current_date - 21, current_date + 40, '#2563eb', '00000000-0000-4000-8000-000000000002'),
+   '10000000-0000-4000-8000-000000000001', public.malta_today() - 21, public.malta_today() + 40, '#2563eb', '00000000-0000-4000-8000-000000000002'),
   ('20000000-0000-4000-8000-000000000002', 'Mosta Solar Installation', 'MOS-002',
    '45 kWp rooftop PV system with inverter room and grid connection.',
-   '10000000-0000-4000-8000-000000000002', current_date - 7, current_date + 30, '#ea580c', '00000000-0000-4000-8000-000000000002');
+   '10000000-0000-4000-8000-000000000002', public.malta_today() - 7, public.malta_today() + 30, '#ea580c', '00000000-0000-4000-8000-000000000002');
 
 insert into public.project_members (project_id, user_id, added_by) values
   ('20000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000002'),
@@ -89,7 +89,7 @@ insert into public.groups (id, project_id, name, color, position) values
 insert into public.tasks (id, project_id, group_id, title, status_id, priority, start_date, due_date, progress, position, created_by)
 select t.id::uuid, t.project_id::uuid, t.group_id::uuid, t.title,
        (select s.id from public.status_labels s where s.project_id = t.project_id::uuid and s.name = t.status),
-       t.priority::public.task_priority, current_date + t.s, current_date + t.d, t.progress, t.pos,
+       t.priority::public.task_priority, public.malta_today() + t.s, public.malta_today() + t.d, t.progress, t.pos,
        '00000000-0000-4000-8000-000000000002'
 from (values
   ('40000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'Site survey & measurements', 'Done',          'medium',  -21, -18, 100, 1),
@@ -124,20 +124,20 @@ insert into public.task_checklist_items (task_id, title, is_done, position) valu
   ('40000000-0000-4000-8000-000000000004', 'Chase permit from landlord', false, 3);
 
 insert into public.milestones (project_id, title, date, created_by) values
-  ('20000000-0000-4000-8000-000000000001', 'Client walkthrough', current_date + 10, '00000000-0000-4000-8000-000000000002'),
-  ('20000000-0000-4000-8000-000000000001', 'Handover',           current_date + 40, '00000000-0000-4000-8000-000000000002'),
-  ('20000000-0000-4000-8000-000000000002', 'Grid energisation',  current_date + 28, '00000000-0000-4000-8000-000000000002');
+  ('20000000-0000-4000-8000-000000000001', 'Client walkthrough', public.malta_today() + 10, '00000000-0000-4000-8000-000000000002'),
+  ('20000000-0000-4000-8000-000000000001', 'Handover',           public.malta_today() + 40, '00000000-0000-4000-8000-000000000002'),
+  ('20000000-0000-4000-8000-000000000002', 'Grid energisation',  public.malta_today() + 28, '00000000-0000-4000-8000-000000000002');
 
 insert into public.comments (task_id, author_id, body) values
   ('40000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000003', 'Waiting on landlord permit before chasing walls.'),
   ('40000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000002', 'I''ll call them this afternoon.');
 
 insert into public.daily_updates (project_id, author_id, work_date, work_done, hours, issues) values
-  ('20000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', current_date - 1,
+  ('20000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', public.malta_today() - 1,
    'Finished stud framing on the east side. Started boarding meeting room 2.', 8, null),
-  ('20000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', current_date,
+  ('20000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', public.malta_today(),
    'Boarding meeting room 2 complete. Electrical containment marked out.', 7.5, 'Permit for wall chasing still pending.'),
-  ('20000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000004', current_date,
+  ('20000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000004', public.malta_today(),
    'Mounting rails installed on south roof (rows 1–4).', 8, null);
 
 insert into public.messages (channel_id, author_id, body)
