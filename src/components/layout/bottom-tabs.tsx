@@ -101,7 +101,7 @@ export function BottomTabs({
           <div className="overflow-y-auto overscroll-contain px-4 pb-4 pt-2">
             <h2 className="px-1 pb-2 text-lg font-semibold">Create</h2>
             <ul className="grid gap-2">
-              {createActions(access).map(({ key, label, description, href, icon: Icon }) => (
+              {createActions(access, { pathname }).map(({ key, label, description, href, icon: Icon }) => (
                 <li key={key}>
                   <Link href={href} onClick={() => setSheet(null)} className="flex min-h-14 items-center gap-3 rounded-xl border bg-card px-4 py-3 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">

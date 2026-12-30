@@ -95,7 +95,7 @@ export default async function AppLayout({
           <AnnouncementGate />
           <PullToRefresh />
           <UpdateBanner />
-          <SearchDialog role={profile.role} />
+          <SearchDialog role={profile.role} userId={profile.id} aftersales={!!aftersales} attendance={!!attendance} />
         </div>
       </NotificationsProvider>
       </UnreadProvider>

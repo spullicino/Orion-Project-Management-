@@ -9,8 +9,9 @@ import { createClient } from "@/lib/supabase/server";
 export const metadata: Metadata = { title: "Customers · Aftersales" };
 const maltaToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Malta" }).format(new Date());
 
-export default async function CustomersPage() {
+export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
   await requireModule("aftersales");
+  const sp = await searchParams;
   const supabase = await createClient();
   const [lookups, projects, { data: open }] = await Promise.all([
     loadLookups(supabase),
@@ -27,7 +28,7 @@ export default async function CustomersPage() {
   return (
     <>
       <PageHeader title="Customers & sites" description="Everyone you work for — their projects, contacts, and sites with warranty dates." />
-      <CustomersView lookups={lookups} projectCounts={projectCounts} openCounts={openCounts} today={maltaToday()} />
+      <CustomersView lookups={lookups} projectCounts={projectCounts} openCounts={openCounts} today={maltaToday()} openNew={sp.new === "1"} />
     </>
   );
 }

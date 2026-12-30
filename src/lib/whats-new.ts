@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-31-create-and-ctrl-k",
+    date: "2026-12-31",
+    title: "➕ Create on computers, and a smarter Ctrl K",
+    body: "On a computer, the blue + Create at the top of the menu starts a task, ticket, daily update, material request, visit, project or customer in two clicks — inside a project it's for that project. Ctrl K (⌘K on a Mac) now also shows your assigned work, Create shortcuts and every page before you type.",
+    help: "/help#getting-started",
+  },
+  {
     id: "2026-12-31-status-colours",
     date: "2026-12-31",
     title: "🎨 Calmer colours, red only when it's late",

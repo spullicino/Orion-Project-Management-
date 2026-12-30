@@ -30,7 +30,8 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Type a ticket number (**1010** or **OGT-1010**) to jump straight to it, or part of a name: a customer, site, contact, phone number, project or project code, task, or a material request (**#12**, supplier or PO number).",
           "Results come in groups — **Tickets** and **Customers & sites** first — and Help guides too. Capitals and accents don't matter (zammit finds Żammit), and small typos are fine.",
           "You only find what you can already open: projects you're on, and tickets and customers if you use Aftersales.",
-          "Tap the box with nothing typed to see your **recent** results again.",
+          "Tap the box with nothing typed to see **Create** shortcuts, what's **assigned to you**, your **recent** results and every page (**Go to**).",
+          "Type a command too — **ticket**, **daily update**, **schedule** — and press **Enter**. On a computer: **↑ ↓** to move, **Enter** to open, **Esc** to close.",
         ],
       },
       {
@@ -64,7 +65,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "Find your way around",
         steps: [
           "**On a phone:** use the bar at the bottom — **Today**, **Projects**, **+ Create**, **Aftersales** (or **Schedule** if you don't use Aftersales) and **More**.",
-          "**+ Create** starts a task, ticket, daily update, material request or visit — only the ones you can do are listed.",
+          "**+ Create** starts a task, ticket, daily update, material request or visit — only the ones you can do are listed. On a computer it's the blue **+ Create** at the top of the menu (with **Project** and **Customer** too). Inside a project, the task, daily update and material request are for that project.",
           "**More** has everything else: My Tasks, Schedule, Material requests, Daily Update, Chats, Personal, Help and Profile (and Team overview, Time & Attendance, Products, Customers and Admin if you have them).",
           "**Profile** (your account, notifications, appearance and sign out) is in **More**, or tap your **picture at the top right**.",
           "**On a computer:** use the menu on the left. It's in groups — **Today** (Home, Notifications, My Tasks, Daily Update), **Work**, **Operations**, **People & clients**, **Review** and **Admin** — and you only see what you can open. Red numbers show what's waiting; a green dot on Time & Attendance means you're punched in.",

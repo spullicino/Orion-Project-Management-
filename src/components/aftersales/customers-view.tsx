@@ -3,7 +3,7 @@
 import { ArrowLeft, Building2, Copy, FolderKanban, Globe, KeyRound, Loader2, Mail, MapPin, Pencil, Phone, Plus, Search, Trash2, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { deleteContact, deleteCustomer, deleteSite, saveContact, saveCustomer, saveSite, setPortalShared, siteSold } from "@/app/(app)/aftersales/actions";
 import { Button } from "@/components/ui/button";
@@ -356,10 +356,17 @@ function PortalCard({ customer, contacts }: { customer: AsCustomer; contacts: As
 
 const CUSTOMER_COLS = "@[56rem]:grid @[56rem]:grid-cols-[1.25rem_minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,2fr)_7rem] @[56rem]:gap-4";
 
-export function CustomersView({ lookups, projectCounts = {}, openCounts, today }: { lookups: AsLookups; projectCounts?: Record<string, number>; openCounts: Record<string, number>; today: string }) {
+export function CustomersView({ lookups, projectCounts = {}, openCounts, today, openNew = false }: { lookups: AsLookups; projectCounts?: Record<string, number>; openCounts: Record<string, number>; today: string; /** Opened from + Create → Customer (?new=1). */ openNew?: boolean }) {
   const router = useRouter();
   const [q, setQ] = useState("");
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(openNew);
+  // Drop ?new=1 from the address so going back or refreshing doesn't open it again.
+  useEffect(() => {
+    if (!openNew) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("new");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+  }, [openNew]);
   const shown = useMemo(() => {
     const w = q.trim().toLowerCase();
     if (!w) return lookups.customers;
@@ -446,6 +453,7 @@ export function CustomerDetail({
   logo,
   today,
   nowMs,
+  openNewTicket = false,
 }: {
   customer: AsCustomer;
   lookups: AsLookups;
@@ -459,6 +467,8 @@ export function CustomerDetail({
   logo?: React.ReactNode;
   today: string;
   nowMs: number;
+  /** Opened from + Create → Ticket on this customer's page (?new=1). */
+  openNewTicket?: boolean;
 }) {
   const router = useRouter();
   const { confirm, dialog } = useConfirm();
@@ -497,7 +507,7 @@ export function CustomerDetail({
           {customer.notes && <p className="mt-2 whitespace-pre-wrap text-sm">{customer.notes}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          <NewTicketButton lookups={lookups} presetCustomer={{ id: customer.id, name: customer.name }} />
+          <NewTicketButton lookups={lookups} presetCustomer={{ id: customer.id, name: customer.name }} openOnLoad={openNewTicket} />
           <Button variant="outline" onClick={() => setEditing(true)}>
             <Pencil aria-hidden /> Edit
           </Button>

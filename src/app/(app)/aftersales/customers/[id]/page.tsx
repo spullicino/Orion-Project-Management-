@@ -12,9 +12,9 @@ const maltaToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Ma
 const nowMs = () => Date.now();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string }> }) {
   const { profile, level } = await requireModule("aftersales");
-  const { id } = await params;
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!UUID.test(id)) notFound();
   const supabase = await createClient();
   const lookups = await loadLookups(supabase);
@@ -44,6 +44,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       logo={logo}
       today={maltaToday()}
       nowMs={nowMs()}
+      openNewTicket={sp.new === "1"}
     />
   );
 }

@@ -1,4 +1,4 @@
-import { Activity, Bell, Boxes, CalendarDays, CalendarPlus, Clock, Headset, History, LayoutDashboard, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, House, ListChecks, MessagesSquare, ShieldCheck, SquareCheckBig, Ticket, UserRound, Wrench, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Boxes, CalendarDays, CalendarPlus, Clock, Headset, History, LayoutDashboard, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, FolderPlus, House, ListChecks, MessagesSquare, ShieldCheck, SquareCheckBig, Ticket, UserRound, Wrench, type LucideIcon } from "lucide-react";
 import { hasRole } from "@/lib/auth/roles";
 import type { AppRole } from "@/types/database";
 
@@ -157,20 +157,51 @@ export function moreNav(a: Access): NavItem[] {
     .filter((i): i is NavItem => !!i && (!i.minRole || hasRole(a.role, i.minRole)) && (i.href !== "/attendance" || !!a.attendance));
 }
 
-/** An action in the + Create sheet, linking to the existing create flow. */
-export type CreateAction = { key: "task" | "ticket" | "daily" | "material" | "visit"; label: string; description: string; href: string; icon: LucideIcon };
+/** An action in + Create (phone sheet, computer menu and Ctrl K), linking to the existing create flow. */
+export type CreateAction = { key: "task" | "ticket" | "daily" | "material" | "visit" | "project" | "customer"; label: string; description: string; href: string; icon: LucideIcon };
 
-/** What this person can create, each opening the existing form (or the closest existing place for it). */
-export function createActions(a: Access): CreateAction[] {
+const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
+/** Where the person is, for filling in the project / customer of what they create. */
+export type CreateContext = { projectId?: string; customerId?: string; area?: "materials" };
+export function createContext(pathname: string): CreateContext {
+  const project = new RegExp(`^/projects/(${UUID_RE})(/|$)`, "i").exec(pathname);
+  if (project) return { projectId: project[1] };
+  const customer = new RegExp(`^/aftersales/customers/(${UUID_RE})(/|$)`, "i").exec(pathname);
+  if (customer) return { customerId: customer[1] };
+  if (pathname === "/materials" || pathname.startsWith("/materials/")) return { area: "materials" };
+  return {};
+}
+
+/**
+ * What this person can create, each opening the existing form (or the closest
+ * existing place for it). Inside a project the task, daily update and material
+ * request are for that project; on a customer's page a ticket is for that
+ * customer. `desktop` adds Project and Customer (the computer's + Create menu
+ * and Ctrl K). The server still checks every save.
+ */
+export function createActions(a: Access, opts: { pathname?: string; desktop?: boolean } = {}): CreateAction[] {
   const manager = hasRole(a.role, "manager");
   const tech = hasRole(a.role, "technician");
+  const ctx = createContext(opts.pathname ?? "");
+  const p = ctx.projectId;
   const out: CreateAction[] = [];
-  if (manager) out.push({ key: "task", label: "Task", description: "In a project, or a general task", href: "/my-tasks?general=new", icon: SquareCheckBig });
+  if (tech && p) out.push({ key: "task", label: "Task", description: "Add it on this project's Board", href: `/projects/${p}/board`, icon: SquareCheckBig });
+  else if (manager) out.push({ key: "task", label: "Task", description: "In a project, or a general task", href: "/my-tasks?general=new", icon: SquareCheckBig });
   else if (tech) out.push({ key: "task", label: "Task", description: "Open a project and add it on its board", href: "/projects", icon: SquareCheckBig });
-  if (a.aftersales) out.push({ key: "ticket", label: "Ticket", description: "A new Aftersales ticket", href: "/aftersales?new=1", icon: Ticket });
-  if (tech) out.push({ key: "daily", label: "Daily Update", description: "What you did today", href: "/daily-update", icon: ClipboardPenLine });
-  if (tech) out.push({ key: "material", label: "Material request", description: "Get materials delivered to site", href: "/materials?new=1", icon: Package });
+  if (a.aftersales)
+    out.push(
+      ctx.customerId
+        ? { key: "ticket", label: "Ticket", description: "For this customer", href: `/aftersales/customers/${ctx.customerId}?new=1`, icon: Ticket }
+        : { key: "ticket", label: "Ticket", description: "A new Aftersales ticket", href: "/aftersales?new=1", icon: Ticket },
+    );
+  if (tech) out.push({ key: "daily", label: "Daily Update", description: p ? "For this project" : "What you did today", href: p ? `/daily-update?project=${p}` : "/daily-update", icon: ClipboardPenLine });
+  if (tech) out.push({ key: "material", label: "Material request", description: p ? "For this project" : "Get materials delivered to site", href: p ? `/projects/${p}/materials?new=1` : "/materials?new=1", icon: Package });
   if (a.aftersales && tech) out.push({ key: "visit", label: "Visit", description: "Book a visit on the Schedule", href: "/schedule?book=1", icon: CalendarPlus });
+  if (opts.desktop && manager) out.push({ key: "project", label: "Project", description: "Start a new project", href: "/projects/new", icon: FolderPlus });
+  if (opts.desktop && a.aftersales) out.push({ key: "customer", label: "Customer", description: "Add sites and contacts on its page", href: "/aftersales/customers?new=1", icon: Building2 });
+  // On Material requests, the request comes first.
+  if (ctx.area === "materials") out.sort((x, y) => Number(y.key === "material") - Number(x.key === "material"));
   return out;
 }
 

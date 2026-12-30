@@ -4,6 +4,7 @@ import { SIDEBAR_COOKIE } from "@/components/layout/nav-items";
 import { UnreadProvider } from "@/components/chat/unread-provider";
 import { Sidebar } from "@/components/layout/sidebar";
 import { BottomTabs } from "@/components/layout/bottom-tabs";
+import { SearchDialog } from "@/components/layout/search";
 import { NotificationsProvider } from "@/components/notifications/notifications-provider";
 import type { Profile } from "@/types/database";
 
@@ -31,6 +32,7 @@ export default async function SidebarPreview({ searchParams }: { searchParams: P
             ))}
           </main>
           <BottomTabs role={role} newRequests={2} aftersales={aftersales} attendance={attendance} punchedIn ticketCount={3} />
+          <SearchDialog role={role} userId="me" aftersales={aftersales} attendance={attendance} />
         </div>
       </NotificationsProvider>
     </UnreadProvider>

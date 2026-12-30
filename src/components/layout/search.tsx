@@ -1,14 +1,18 @@
 "use client";
 
-import { Building2, CircleHelp, Clock, FolderKanban, Loader2, MapPin, Package, Search, SquareCheckBig, Ticket, UserRound, X } from "lucide-react";
+import { ArrowRight, Building2, CircleHelp, CornerDownLeft, FolderKanban, Loader2, MapPin, Package, Search, SquareCheckBig, Ticket, UserRound, X } from "lucide-react";
 import { Dialog as D } from "radix-ui";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasRole } from "@/lib/auth/roles";
-import { RECENT_KEY, addRecent, groupHits, helpHits, readRecent, type SearchHit, type SearchKind } from "@/lib/search";
+import { KIND_LABEL, assignedTaskHits, assignedTicketHits, nextIndex, paletteSections, type PaletteItem } from "@/lib/palette";
+import { RECENT_KEY, addRecent, helpHits, readRecent, type SearchHit, type SearchKind } from "@/lib/search";
+import { OPEN_TICKET_STATUSES } from "@/lib/status";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import type { AppRole } from "@/types/database";
+import type { MyTask } from "@/types/board";
+import { createActions, sidebarGroups } from "./nav-items";
 
 const OPEN_EVENT = "orion:search";
 /** Opens the search from anywhere (the 🔍 buttons). */
@@ -46,25 +50,58 @@ export function SearchButton({ withLabel = false }: { withLabel?: boolean }) {
 
 type Help = Parameters<typeof helpHits>[0];
 
-/** Search everywhere (database update 0071): tickets, customers, projects, tasks, materials and Help. */
-export function SearchDialog({ role }: { role: AppRole }) {
+/**
+ * Ctrl K / ⌘K (or the Search button): create something, go somewhere, see
+ * your assigned work and recent items, and search everything (database update 0071).
+ */
+export function SearchDialog({ role, userId, aftersales = false, attendance = false }: { role: AppRole; userId?: string; aftersales?: boolean; attendance?: boolean }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [busy, setBusy] = useState(false);
   const [missing, setMissing] = useState(false);
   const [recent, setRecent] = useState<SearchHit[]>([]);
+  const [assigned, setAssigned] = useState<SearchHit[]>([]);
   const [active, setActive] = useState(0);
   const [help, setHelp] = useState<Help | null>(null);
   const seq = useRef(0);
+  const loadedAt = useRef(0);
+
+  const access = useMemo(() => ({ role, aftersales, attendance }), [role, aftersales, attendance]);
+  const actions = useMemo(() => createActions(access, { pathname, desktop: true }), [access, pathname]);
+  const navItems = useMemo(() => sidebarGroups(access).flatMap((g) => g.items), [access]);
+
+  // Your open tasks and tickets: the same light queries My Tasks uses, at most once a minute.
+  const loadAssigned = useCallback(async () => {
+    if (!userId || Date.now() - loadedAt.current < 60_000) return;
+    loadedAt.current = Date.now();
+    const supabase = createClient();
+    const [tasks, tickets] = await Promise.all([
+      supabase.rpc("get_my_tasks").then(({ data }) => assignedTaskHits((data ?? []) as unknown as MyTask[], 4)),
+      aftersales
+        ? supabase
+            .from("as_tickets")
+            .select("id, number, subject, status")
+            .eq("assigned_to", userId)
+            .in("status", OPEN_TICKET_STATUSES)
+            .order("updated_at", { ascending: false })
+            .limit(3)
+            .then(({ data }) => assignedTicketHits((data ?? []) as Parameters<typeof assignedTicketHits>[0]))
+        : Promise.resolve([]),
+    ]).catch(() => [[], []] as SearchHit[][]);
+    setAssigned([...tickets, ...tasks]);
+  }, [userId, aftersales]);
 
   const show = useCallback(() => {
     setRecent(readRecent(localStorage.getItem(RECENT_KEY)));
+    setActive(0);
     setOpen(true);
+    void loadAssigned();
     // Help is big: only loaded when the search is first opened.
     import("@/lib/help").then((m) => setHelp((h) => h ?? m.HELP_TOPICS));
-  }, []);
+  }, [loadAssigned]);
 
   // Open with the 🔍 buttons, Ctrl+K / ⌘K, or "/" (when not typing somewhere).
   useEffect(() => {
@@ -102,51 +139,80 @@ export function SearchDialog({ role }: { role: AppRole }) {
     return () => clearTimeout(timer);
   }, [text, tooShort]);
 
-  const groups = useMemo(() => {
+  const sections = useMemo(() => {
     const local = help ? helpHits(help, q, (min) => !min || hasRole(role, min)) : [];
-    return groupHits([...(tooShort ? [] : hits), ...local]);
-  }, [hits, help, q, role, tooShort]);
-  const flat = useMemo(() => (q.trim() ? groups.flatMap((g) => g.hits) : recent), [groups, q, recent]);
+    return paletteSections({
+      query: q,
+      actions,
+      destinations: navItems.map((i) => ({ href: i.href, label: i.label, description: i.description })),
+      assigned,
+      recent,
+      results: [...(tooShort ? [] : hits), ...local],
+    });
+  }, [help, q, role, actions, navItems, assigned, recent, tooShort, hits]);
+  const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
+  const current = Math.min(active, Math.max(flat.length - 1, 0));
+
+  // Keep the highlighted row in view.
+  useEffect(() => {
+    document.getElementById(`palette-${current}`)?.scrollIntoView({ block: "nearest" });
+  }, [current, open]);
 
   const go = useCallback(
-    (hit: SearchHit) => {
-      const next = addRecent(readRecent(localStorage.getItem(RECENT_KEY)), { ...hit, score: 0 });
-      localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+    (item: PaletteItem) => {
+      if (item.type === "record") {
+        const next = addRecent(readRecent(localStorage.getItem(RECENT_KEY)), { ...item.hit, score: 0 });
+        localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+      }
       setOpen(false);
       setQ("");
-      router.push(hit.link);
+      router.push(item.type === "record" ? item.hit.link : item.href);
     },
     [router],
   );
 
   function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "ArrowDown") {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp" || ((e.key === "Home" || e.key === "End") && !q)) {
       e.preventDefault();
-      setActive((i) => Math.min(i + 1, flat.length - 1));
-    } else if (e.key === "ArrowUp") {
+      setActive(nextIndex(current, e.key, flat.length));
+    } else if (e.key === "Enter" && flat[current]) {
       e.preventDefault();
-      setActive((i) => Math.max(i - 1, 0));
-    } else if (e.key === "Enter" && flat[active]) {
-      e.preventDefault();
-      go(flat[active]);
+      go(flat[current]);
     }
   }
 
-  const row = (h: SearchHit, i: number) => {
-    const Icon = ICONS[h.kind] ?? Search;
+  const iconFor = (item: PaletteItem) => {
+    if (item.type === "create") return actions.find((a) => a.key === item.key)?.icon ?? Search;
+    if (item.type === "nav") return navItems.find((n) => n.href === item.href)?.icon ?? ArrowRight;
+    return ICONS[item.hit.kind] ?? Search;
+  };
+
+  const row = (item: PaletteItem, i: number, mixed: boolean) => {
+    const Icon = iconFor(item);
+    const title = item.type === "record" ? item.hit.title : item.title;
+    const subtitle = item.type === "record" ? item.hit.subtitle : item.subtitle;
+    const on = i === current;
     return (
-      <li key={`${h.kind}:${h.id}`}>
+      <li key={item.id} role="presentation">
         <button
           type="button"
-          onClick={() => go(h)}
+          id={`palette-${i}`}
+          role="option"
+          aria-selected={on}
+          tabIndex={-1}
+          onClick={() => go(item)}
           onMouseMove={() => setActive(i)}
-          className={cn("flex min-h-12 w-full items-center gap-3 rounded-lg px-3 py-2 text-left", i === active && "bg-accent")}
+          className={cn("flex min-h-12 w-full items-center gap-3 rounded-lg px-3 py-2 text-left outline-none", on && "bg-accent ring-2 ring-inset ring-ring/60")}
         >
-          <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium">{h.title}</span>
-            {h.subtitle && <span className="block truncate text-sm text-muted-foreground">{h.subtitle}</span>}
+          <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", item.type === "create" ? "bg-primary/10 text-primary" : "text-muted-foreground")}>
+            <Icon className="size-5" aria-hidden />
           </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">{title}</span>
+            {subtitle && <span className="block truncate text-sm text-muted-foreground">{subtitle}</span>}
+          </span>
+          {item.type === "record" && mixed && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{KIND_LABEL[item.hit.kind]}</span>}
+          {on && <CornerDownLeft className="hidden size-4 shrink-0 text-muted-foreground md:block" aria-hidden />}
         </button>
       </li>
     );
@@ -161,8 +227,8 @@ export function SearchDialog({ role }: { role: AppRole }) {
           onKeyDown={onKeyDown}
           className="fixed inset-x-0 top-0 z-50 flex max-h-dvh flex-col border-b bg-card shadow-xl pt-safe md:inset-x-auto md:left-1/2 md:top-[10dvh] md:max-h-[75dvh] md:w-[min(40rem,calc(100vw-2rem))] md:-translate-x-1/2 md:rounded-2xl md:border"
         >
-          <D.Title className="sr-only">Search</D.Title>
-          <D.Description className="sr-only">Find tickets, customers, sites, projects, tasks, material requests and help.</D.Description>
+          <D.Title className="sr-only">Search and commands</D.Title>
+          <D.Description className="sr-only">Create something, go to a page, or find tickets, customers, sites, projects, tasks, material requests and help. Use the arrow keys and Enter.</D.Description>
           <div className="flex items-center gap-2 border-b px-3 py-2">
             {busy && !tooShort ? <Loader2 className="size-5 shrink-0 animate-spin text-muted-foreground" aria-hidden /> : <Search className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
             <input
@@ -172,37 +238,40 @@ export function SearchDialog({ role }: { role: AppRole }) {
               enterKeyHint="go"
               autoComplete="off"
               value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Ticket number, customer, site, project, task…"
-              aria-label="Search"
+              onChange={(e) => {
+                setQ(e.target.value);
+                setActive(0);
+              }}
+              placeholder="Search, or type a command (e.g. ticket, daily update)…"
+              aria-label="Search or type a command"
+              role="combobox"
+              aria-expanded
+              aria-controls="palette-list"
+              aria-activedescendant={flat.length ? `palette-${current}` : undefined}
               className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
             />
             <D.Close className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground" aria-label="Close search">
               <X className="size-5" aria-hidden />
             </D.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
-            {missing && <p className="p-3 text-sm text-muted-foreground">Search needs database update 0071 — ask your administrator. Help guides still show below.</p>}
-            {!text &&
-              (recent.length ? (
-                <section>
-                  <h2 className="flex items-center gap-1 px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    <Clock className="size-3.5" aria-hidden /> Recent
-                  </h2>
-                  <ul>{recent.map((h) => row(h, i++))}</ul>
-                </section>
-              ) : (
-                <p className="p-3 text-sm text-muted-foreground">Type a ticket number (e.g. 1010), a customer, site, phone number, project or task.</p>
-              ))}
-            {text &&
-              groups.map((g) => (
-                <section key={g.key}>
-                  <h2 className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g.label}</h2>
-                  <ul>{g.hits.map((h) => row(h, i++))}</ul>
-                </section>
-              ))}
-            {text && !busy && !groups.length && !tooShort && <p className="p-3 text-sm text-muted-foreground">Nothing found for “{text}”.</p>}
+          <div id="palette-list" role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+            {missing && <p className="p-3 text-sm text-muted-foreground">Search needs database update 0071 — ask your administrator. Commands and Help still show below.</p>}
+            {sections.map((sec) => (
+              <section key={sec.key} role="group" aria-labelledby={`palette-h-${sec.key}`}>
+                <h2 id={`palette-h-${sec.key}`} className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {sec.label}
+                </h2>
+                <ul role="presentation">{sec.items.map((item) => row(item, i++, sec.key === "recent" || sec.key === "assigned"))}</ul>
+              </section>
+            ))}
+            {!text && !recent.length && <p className="px-3 pt-3 text-sm text-muted-foreground">Type a ticket number (e.g. 1010), a customer, site, phone number, project or task. Things you open show here next time.</p>}
+            {text && !busy && !tooShort && !flat.length && <p className="p-3 text-sm text-muted-foreground">Nothing found for “{text}”.</p>}
           </div>
+          <p className="hidden items-center gap-3 border-t px-4 py-2 text-xs text-muted-foreground md:flex">
+            <span><kbd className="rounded border px-1">↑</kbd> <kbd className="rounded border px-1">↓</kbd> move</span>
+            <span><kbd className="rounded border px-1">Enter</kbd> open</span>
+            <span><kbd className="rounded border px-1">Esc</kbd> close</span>
+          </p>
         </D.Content>
       </D.Portal>
     </D.Root>

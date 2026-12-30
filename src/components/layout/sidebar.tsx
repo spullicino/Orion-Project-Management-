@@ -11,7 +11,8 @@ import { UserAvatar } from "@/components/ui/avatar";
 import { ROLE_LABEL } from "@/lib/auth/roles";
 import { cn, fullName } from "@/lib/utils";
 import type { Profile } from "@/types/database";
-import { activeHref, badgeText, SIDEBAR_COOKIE, sidebarGroups, type NavItem } from "./nav-items";
+import { activeHref, badgeText, createActions, SIDEBAR_COOKIE, sidebarGroups, type NavItem } from "./nav-items";
+import { CreateMenu } from "./create-menu";
 import { CountBadge } from "./bottom-tabs";
 import { RefreshButton } from "@/components/pwa/refresh";
 import { SearchButton } from "./search";
@@ -96,6 +97,8 @@ export function Sidebar({
   const groups = sidebarGroups({ role: profile.role, aftersales, attendance });
   const current = activeHref(pathname, groups.flatMap((g) => g.items.map((i) => i.href)));
   const badges = { newRequests, ticketCount, punchedIn };
+  // Basic users with nothing to create get no button (not a dead one).
+  const creates = createActions({ role: profile.role, aftersales, attendance }, { pathname, desktop: true });
 
   function toggle() {
     const next = !collapsed;
@@ -123,8 +126,13 @@ export function Sidebar({
             {collapsed ? <PanelLeftOpen className="size-5" aria-hidden /> : <PanelLeftClose className="size-5" aria-hidden />}
           </button>
         </div>
-        {/* Actions, not places: Search and Refresh. */}
-        <div className={cn("mt-3 flex gap-1", collapsed ? "flex-col items-center" : "items-center")}>
+        {/* Actions, not places: Create, Search and Refresh. */}
+        {creates.length > 0 && (
+          <div className={cn("mt-3", collapsed && "flex justify-center")}>
+            <CreateMenu actions={creates} collapsed={collapsed} />
+          </div>
+        )}
+        <div className={cn("mt-2 flex gap-1", collapsed ? "flex-col items-center" : "items-center")}>
           <div className={collapsed ? "" : "min-w-0 flex-1"}>
             <SearchButton withLabel={!collapsed} />
           </div>
