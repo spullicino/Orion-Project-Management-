@@ -16,10 +16,10 @@ import { hasRole } from "@/lib/auth/roles";
 import { requireActiveProfile } from "@/lib/auth/session";
 import { getBoard } from "@/lib/data/projects";
 import { PROJECT_STATUS } from "@/lib/status";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { formatDate } from "@/lib/utils";
 
 /** The badge next to the project name (nothing for Active). Words from lib/status.ts. */
-const STATUS_LABEL = { active: null, on_hold: PROJECT_STATUS.on_hold.label, completed: PROJECT_STATUS.completed.label, archived: PROJECT_STATUS.archived.label } as const;
 
 export default async function ProjectLayout({ children, params }: { children: React.ReactNode; params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;
@@ -60,7 +60,7 @@ export default async function ProjectLayout({ children, params }: { children: Re
             {p.name}
             {!p.is_template && <ProjectSwitcher currentId={p.id} />}
             {p.is_template && <Badge variant="secondary">Template</Badge>}
-            {STATUS_LABEL[p.status] && <Badge variant="secondary">{STATUS_LABEL[p.status]}</Badge>}
+            {p.status !== "active" && <StatusBadge status={PROJECT_STATUS[p.status]} srPrefix="Project status" />}
             {!p.is_template && p.status === "active" && (() => {
               const h = projectHealth(board.tasks.filter((t) => !t.is_internal), p.end_date);
               return (

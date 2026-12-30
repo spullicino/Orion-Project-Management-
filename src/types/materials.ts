@@ -32,14 +32,8 @@ export type MaterialListItem = {
 
 export type MaterialSource = "supplier" | "stores";
 export type DeliveryStatus = "waiting" | "ordered" | "picked" | "partly_delivered" | "delivered" | "cancelled";
-export const DELIVERY_STATUS: Record<DeliveryStatus, { label: string; tone: string }> = {
-  waiting: { label: "Waiting", tone: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100" },
-  ordered: { label: "Ordered", tone: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100" },
-  picked: { label: "Picked", tone: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100" },
-  partly_delivered: { label: "Partly delivered", tone: "bg-violet-100 text-violet-900 dark:bg-violet-900/40 dark:text-violet-100" },
-  delivered: { label: "Delivered", tone: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100" },
-  cancelled: { label: "Cancelled", tone: "bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200" },
-};
+// Labels and colours live in lib/status.ts.
+export { DELIVERY_STATUS } from "@/lib/status";
 /** "Our stores" or the supplier's name. */
 export const sourceLabel = (d: { source: MaterialSource; supplier: string | null }) => (d.source === "stores" ? "Our stores" : d.supplier || "Supplier");
 

@@ -33,7 +33,7 @@ import type { AsLookups, TicketDetail, TicketMessage } from "@/types/aftersales"
 import type { TicketPatch } from "@/lib/validation/aftersales";
 import type { TicketStatus } from "@/types/database";
 import { CustomerPicker } from "./customer-picker";
-import { PriorityPill, SlaPill, StatusPill, WarrantyBadge } from "./pills";
+import { SlaPill, WarrantyBadge } from "./pills";
 
 const when = (iso: string) =>
   new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Malta" }).format(new Date(iso));
@@ -293,9 +293,8 @@ export function TicketView({
             <Pencil aria-hidden />
           </Button>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusPill status={ticket.status} />
-          <PriorityPill priority={ticket.priority} />
+        {/* Status and priority are the dropdowns in Details (one control each, not a pill as well). */}
+        <div className="flex flex-wrap items-center gap-2 empty:hidden">
           <SlaPill info={slaInfo(ticket, nowMs)} showPaused />
           {site && <WarrantyBadge end={site.warranty_end} today={today} />}
         </div>

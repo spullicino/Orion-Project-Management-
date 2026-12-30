@@ -10,6 +10,13 @@
  * `tone` is Tailwind classes for a pill's background + text; `color` is a hex
  * colour (used where the UI draws dots, bars and Gantt colours).
  *
+ * Colour meanings (`kind`, see TONE): grey = not started / new / closed,
+ * blue = moving (assigned, in progress, ordered, active), amber = waiting or
+ * needs attention, green = done, red = a real exception only (overdue, SLA
+ * breached, late). "alert" is a softer red for flags that need action but
+ * aren't late yet (Urgent, At risk), so a true exception still stands out.
+ * Words always come with the colour.
+ *
  * Deliberate duplicates that are NOT read from this file:
  * - Ticket status in SQL: app.as_status_label() (migration 0033) writes the
  *   "Status: New → In progress" history lines and the search subtitles. Keep
@@ -30,96 +37,139 @@
 import type { HealthLevel } from "@/lib/health";
 import type { LeaveStatus } from "@/lib/leave";
 import type { MaintKind } from "@/lib/maintenance";
-import type { ProjectStatus } from "@/types/board";
 import type { TicketPriority, TicketStatus } from "@/types/database";
 import type { GeneralStatus } from "@/types/general-tasks";
-import type { MaterialStatus } from "@/types/materials";
+import type { DeliveryStatus, MaterialStatus } from "@/types/materials";
+import type { ProjectStatus, VariationApproval } from "@/types/board";
 
-export type StatusStyle = { label: string; tone: string };
+/** What a colour means. */
+export type ToneKind = "neutral" | "info" | "warning" | "success" | "alert" | "danger";
+export const TONE: Record<ToneKind, string> = {
+  neutral: "bg-slate-500/15 text-slate-700 dark:text-slate-300",
+  info: "bg-blue-600/15 text-blue-800 dark:text-blue-300",
+  warning: "bg-amber-500/20 text-amber-900 dark:text-amber-300",
+  success: "bg-emerald-600/15 text-emerald-800 dark:text-emerald-300",
+  alert: "bg-red-500/15 text-red-800 dark:text-red-300",
+  danger: "bg-red-600 text-white",
+};
+/** Hex versions, for dots and bars. */
+export const TONE_HEX: Record<ToneKind, string> = { neutral: "#94a3b8", info: "#3b82f6", warning: "#f59e0b", success: "#22c55e", alert: "#f87171", danger: "#dc2626" };
+
+export type StatusStyle = { label: string; tone: string; kind?: ToneKind };
+const st = (label: string, kind: ToneKind): StatusStyle => ({ label, tone: TONE[kind], kind });
 
 // ---------------------------------------------------------------- Tickets
 
 export const TICKET_STATUS: Record<TicketStatus, StatusStyle> = {
-  new: { label: "New", tone: "bg-sky-600/15 text-sky-800 dark:text-sky-300" },
-  assigned: { label: "Assigned", tone: "bg-indigo-600/15 text-indigo-800 dark:text-indigo-300" },
-  in_progress: { label: "In progress", tone: "bg-amber-500/20 text-amber-900 dark:text-amber-300" },
-  waiting: { label: "Waiting for customer", tone: "bg-violet-600/15 text-violet-800 dark:text-violet-300" },
-  resolved: { label: "Resolved", tone: "bg-emerald-600/15 text-emerald-800 dark:text-emerald-300" },
-  closed: { label: "Closed", tone: "bg-muted text-muted-foreground" },
+  new: st("New", "neutral"),
+  assigned: st("Assigned", "info"),
+  in_progress: st("In progress", "info"),
+  waiting: st("Waiting for customer", "warning"),
+  resolved: st("Resolved", "success"),
+  closed: st("Closed", "neutral"),
 };
 export const TICKET_STATUSES = Object.keys(TICKET_STATUS) as TicketStatus[];
 export const OPEN_TICKET_STATUSES: TicketStatus[] = ["new", "assigned", "in_progress", "waiting"];
 
 export const TICKET_PRIORITY: Record<TicketPriority, StatusStyle> = {
-  low: { label: "Low", tone: "bg-muted text-muted-foreground" },
-  normal: { label: "Normal", tone: "bg-secondary text-secondary-foreground" },
-  high: { label: "High", tone: "bg-orange-500/20 text-orange-900 dark:text-orange-300" },
-  urgent: { label: "Urgent", tone: "bg-red-600 text-white" },
+  low: st("Low", "neutral"),
+  normal: st("Normal", "neutral"),
+  high: st("High", "warning"),
+  urgent: st("Urgent", "alert"),
 };
 export const TICKET_PRIORITIES = Object.keys(TICKET_PRIORITY) as TicketPriority[];
 
 // ------------------------------------------------------ Material requests
 
 export const MATERIAL_STATUS: Record<MaterialStatus, StatusStyle> = {
-  requested: { label: "Requested", tone: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100" },
-  ordered: { label: "Ordered", tone: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100" },
-  partly_delivered: { label: "Partly delivered", tone: "bg-violet-100 text-violet-900 dark:bg-violet-900/40 dark:text-violet-100" },
-  delivered: { label: "Delivered", tone: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100" },
-  rejected: { label: "Rejected", tone: "bg-red-100 text-red-900 dark:bg-red-900/40 dark:text-red-100" },
-  cancelled: { label: "Cancelled", tone: "bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200" },
+  requested: st("Requested", "neutral"),
+  ordered: st("Ordered", "info"),
+  partly_delivered: st("Partly delivered", "info"),
+  delivered: st("Delivered", "success"),
+  rejected: st("Rejected", "warning"),
+  cancelled: st("Cancelled", "neutral"),
 };
 export const OPEN_MATERIAL_STATUSES: MaterialStatus[] = ["requested", "ordered", "partly_delivered"];
 
 // ------------------------------------------------------------------ Leave
 
-/** Leave requests have labels only (no colours yet). */
-export const LEAVE_STATUS_LABEL: Record<LeaveStatus, string> = {
-  pending: "Waiting for approval",
-  approved: "Approved",
-  partly_approved: "Partly approved",
-  rejected: "Not approved",
-  cancelled: "Cancelled",
+export const LEAVE_STATUS: Record<LeaveStatus, StatusStyle> = {
+  pending: st("Waiting for approval", "warning"),
+  approved: st("Approved", "success"),
+  partly_approved: st("Partly approved", "success"),
+  rejected: st("Not approved", "neutral"),
+  cancelled: st("Cancelled", "neutral"),
 };
+export const LEAVE_STATUS_LABEL = Object.fromEntries(Object.entries(LEAVE_STATUS).map(([k, v]) => [k, v.label])) as Record<LeaveStatus, string>;
 
 // --------------------------------------------------------------- Projects
 
-/**
- * Project status. The labels match what screens show today. The tones are
- * defined here for later; no screen uses them yet (the project header still
- * shows a grey badge, and nothing for Active).
- */
+/** Project status. Screens show it for On hold, Completed and Archived (Active is the normal case). */
 export const PROJECT_STATUS: Record<ProjectStatus, StatusStyle> = {
-  active: { label: "Active", tone: "bg-emerald-600/15 text-emerald-800 dark:text-emerald-300" },
-  on_hold: { label: "On hold", tone: "bg-amber-500/20 text-amber-900 dark:text-amber-300" },
-  completed: { label: "Completed", tone: "bg-sky-600/15 text-sky-800 dark:text-sky-300" },
-  archived: { label: "Archived", tone: "bg-muted text-muted-foreground" },
+  active: st("Active", "info"),
+  on_hold: st("On hold", "warning"),
+  completed: st("Completed", "success"),
+  archived: st("Archived", "neutral"),
 };
 export const PROJECT_STATUSES = Object.keys(PROJECT_STATUS) as ProjectStatus[];
 
 // ------------------------------------------- General (non-project) tasks
 
 export const GENERAL_STATUSES: { value: GeneralStatus; label: string; color: string }[] = [
-  { value: "not_started", label: "Not started", color: "#94a3b8" },
-  { value: "working", label: "Working on it", color: "#f59e0b" },
-  { value: "waiting", label: "Waiting", color: "#8b5cf6" },
-  { value: "done", label: "Done", color: "#22c55e" },
+  { value: "not_started", label: "Not started", color: TONE_HEX.neutral },
+  { value: "working", label: "Working on it", color: TONE_HEX.info },
+  { value: "waiting", label: "Waiting", color: TONE_HEX.warning },
+  { value: "done", label: "Done", color: TONE_HEX.success },
 ];
 
 // --------------------------------------------------------- Project health
 
 export const HEALTH_LABEL: Record<HealthLevel, string> = { red: "At risk", amber: "Needs attention", green: "On track" };
-/** Pill colours for HealthBadge (it adds the icon). */
-export const HEALTH_TONE: Record<HealthLevel, string> = {
-  green: "bg-green-500/15 text-green-800 dark:text-green-300",
-  amber: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
-  red: "bg-red-500/15 text-red-800 dark:text-red-300",
-};
+/** Health: On track green; Needs attention (behind schedule, one late task) amber; At risk — only when it's serious (important tasks late, many late, or past the end date) — soft red. */
+export const HEALTH_KIND: Record<HealthLevel, ToneKind> = { green: "success", amber: "warning", red: "alert" };
+export const HEALTH_TONE: Record<HealthLevel, string> = { green: TONE.success, amber: TONE.warning, red: TONE.alert };
+/** A task's own risk mark (the icon next to it): red when late, amber when it needs attention. */
+export const RISK_LABEL = { red: "Late", amber: "Needs attention" } as const;
 
 // ------------------------------------------------------ Maintenance kinds
 
 export const MAINT_KIND: Record<MaintKind, { label: string; short: string; emoji: string; tone: string }> = {
-  visit: { label: "Maintenance visit", short: "Visit", emoji: "🛠️", tone: "bg-sky-600/15 text-sky-800 dark:text-sky-300" },
-  equipment: { label: "Equipment service", short: "Equipment", emoji: "🧯", tone: "bg-orange-500/15 text-orange-800 dark:text-orange-300" },
-  renewal: { label: "Renewal / subscription", short: "Renewal", emoji: "🔁", tone: "bg-violet-600/15 text-violet-800 dark:text-violet-300" },
+  // Kinds are categories, not statuses: neutral pills, told apart by emoji and word (so orange doesn't read as "warning").
+  visit: { label: "Maintenance visit", short: "Visit", emoji: "🛠️", tone: TONE.neutral },
+  equipment: { label: "Equipment service", short: "Equipment", emoji: "🧯", tone: TONE.neutral },
+  renewal: { label: "Renewal / subscription", short: "Renewal", emoji: "🔁", tone: TONE.neutral },
 };
 export const MAINT_KINDS: MaintKind[] = ["visit", "equipment", "renewal"];
+
+// -------------------------------------------- Maintenance: when it's due
+
+/** Overdue is the exception (solid red); due this month or date-to-confirm need attention. */
+export const MAINT_DUE_KIND: Record<"undated" | "overdue" | "month" | "soon" | "later", ToneKind> = {
+  undated: "warning",
+  overdue: "danger",
+  month: "warning",
+  soon: "neutral",
+  later: "neutral",
+};
+
+// ------------------------------------------- Material deliveries, variations
+
+export const DELIVERY_STATUS: Record<DeliveryStatus, StatusStyle> = {
+  waiting: st("Waiting", "neutral"),
+  ordered: st("Ordered", "info"),
+  picked: st("Picked", "info"),
+  partly_delivered: st("Partly delivered", "info"),
+  delivered: st("Delivered", "success"),
+  cancelled: st("Cancelled", "neutral"),
+};
+
+export const VARIATION_APPROVAL: Record<VariationApproval, StatusStyle> = {
+  pending: st("Awaiting client approval", "warning"),
+  approved: st("Approved by client", "success"),
+  rejected: st("Rejected by client", "warning"),
+};
+
+// ------------------------------------------- Ticket SLA (reply / fix-by clock)
+
+/** Overdue = SLA breached (solid red); due soon amber; paused grey; a booked visit blue. */
+export const SLA_KIND = { overdue: "danger", soon: "warning", running: "neutral", paused: "neutral", visit: "info" } as const satisfies Record<string, ToneKind>;

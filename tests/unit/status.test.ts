@@ -32,3 +32,92 @@ describe("one status vocabulary (lib/status.ts)", () => {
     for (const g of status.GENERAL_STATUSES) expect(g.color).toMatch(/^#[0-9a-f]{6}$/);
   });
 });
+
+// ---------------------------------------------------------------- Prompt 4: colour meanings
+import { createElement as h2 } from "react";
+import { renderToStaticMarkup as html2 } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import { StatusBadge } from "@/components/ui/status-badge";
+import * as S from "@/lib/status";
+import { PRIORITY_META, kanbanGroupTag, filterTasks } from "@/lib/board";
+
+const kinds = (table: Record<string, S.StatusStyle>) => Object.fromEntries(Object.entries(table).map(([k, v]) => [k, v.kind]));
+const RED: S.ToneKind[] = ["danger", "alert"];
+
+describe("colour meanings", () => {
+  it("each status maps to grey / blue / amber / green as agreed", () => {
+    expect(kinds(S.TICKET_STATUS)).toEqual({ new: "neutral", assigned: "info", in_progress: "info", waiting: "warning", resolved: "success", closed: "neutral" });
+    expect(kinds(S.MATERIAL_STATUS)).toEqual({ requested: "neutral", ordered: "info", partly_delivered: "info", delivered: "success", rejected: "warning", cancelled: "neutral" });
+    expect(kinds(S.PROJECT_STATUS)).toEqual({ active: "info", on_hold: "warning", completed: "success", archived: "neutral" });
+    expect(kinds(S.LEAVE_STATUS)).toEqual({ pending: "warning", approved: "success", partly_approved: "success", rejected: "neutral", cancelled: "neutral" });
+    expect(kinds(S.DELIVERY_STATUS)).toEqual({ waiting: "neutral", ordered: "info", picked: "info", partly_delivered: "info", delivered: "success", cancelled: "neutral" });
+    expect(kinds(S.VARIATION_APPROVAL)).toEqual({ pending: "warning", approved: "success", rejected: "warning" });
+    expect(S.GENERAL_STATUSES.map((g) => g.color)).toEqual([S.TONE_HEX.neutral, S.TONE_HEX.info, S.TONE_HEX.warning, S.TONE_HEX.success]);
+    expect(S.HEALTH_KIND).toEqual({ green: "success", amber: "warning", red: "alert" });
+  });
+  it("red is only for exceptions: SLA breached, overdue maintenance; soft red for Urgent and At risk", () => {
+    const allStatuses = [S.TICKET_STATUS, S.MATERIAL_STATUS, S.PROJECT_STATUS, S.LEAVE_STATUS, S.DELIVERY_STATUS, S.VARIATION_APPROVAL].flatMap((t) => Object.values(t));
+    expect(allStatuses.filter((s) => RED.includes(s.kind!))).toEqual([]);
+    expect(Object.entries(S.TICKET_PRIORITY).filter(([, v]) => RED.includes(v.kind!)).map(([k]) => k)).toEqual(["urgent"]);
+    expect(S.TICKET_PRIORITY.urgent.kind).toBe("alert");
+    expect(S.SLA_KIND.overdue).toBe("danger");
+    expect(Object.entries(S.MAINT_DUE_KIND).filter(([, v]) => v === "danger").map(([k]) => k)).toEqual(["overdue"]);
+    expect(S.HEALTH_KIND.amber).not.toMatch(/danger|alert/); // behind schedule is amber, never red
+    expect(Object.values(S.MAINT_KIND).every((k) => k.tone === S.TONE.neutral)).toBe(true);
+    // Board priority: only Critical is red; High amber.
+    expect(PRIORITY_META.critical.color).toBe("#dc2626");
+    expect(PRIORITY_META.high.color).toBe(S.TONE_HEX.warning);
+  });
+  it("every tone is used through the shared table (no ad-hoc solid red in the status components)", () => {
+    for (const f of ["src/components/aftersales/pills.tsx", "src/components/materials/material-detail.tsx", "src/components/materials/materials-view.tsx", "src/components/aftersales/maintenance-view.tsx", "src/components/aftersales/maint-plan-view.tsx", "src/components/aftersales/maint-home.tsx", "src/components/overview/team-overview.tsx"])
+      expect(readFileSync(f, "utf8"), f).not.toContain("bg-red-600 text-white");
+  });
+  it("labels stay the same words everywhere (database values untouched)", () => {
+    expect(S.TICKET_STATUS.waiting.label).toBe("Waiting for customer");
+    expect(S.LEAVE_STATUS_LABEL.pending).toBe("Waiting for approval");
+    expect(Object.keys(S.TICKET_STATUS)).toEqual(["new", "assigned", "in_progress", "waiting", "resolved", "closed"]);
+    expect(S.RISK_LABEL.amber).toBe(S.HEALTH_LABEL.amber); // the task mark and project health use the same words
+  });
+});
+
+describe("StatusBadge adoption", () => {
+  it("words always come with the colour; hex statuses become a dot + word", () => {
+    const s = html2(h2(StatusBadge, { status: S.TICKET_STATUS.in_progress, srPrefix: "Status" }));
+    expect(s).toContain(S.TONE.info);
+    expect(s).toContain('<span class="sr-only">Status: </span>In progress');
+    const dot = html2(h2(StatusBadge, { label: "Stuck", color: "#e2445c" }));
+    expect(dot).toContain("bg-card");
+    expect(dot).toContain("background-color:#e2445c");
+    expect(dot).toContain("Stuck");
+  });
+  it("screens use the shared badge", () => {
+    const uses = (f: string) => readFileSync(f, "utf8").includes("<StatusBadge");
+    for (const f of ["src/components/aftersales/pills.tsx", "src/components/materials/material-detail.tsx", "src/components/materials/material-deliveries.tsx", "src/components/board/variations.tsx", "src/components/attendance/leave-view.tsx", "src/components/health-badge.tsx", "src/components/projects/projects-browser.tsx", "src/app/(app)/projects/[projectId]/layout.tsx", "src/components/my-tasks/my-tasks-view.tsx", "src/components/my-tasks/my-tasks-list.tsx", "src/components/overview/team-overview.tsx"])
+      expect(uses(f), f).toBe(true);
+  });
+  it("the ticket page shows status and priority once (the dropdowns), not also as header pills", () => {
+    const t = readFileSync("src/components/aftersales/ticket-view.tsx", "utf8");
+    expect(t).not.toContain("<StatusPill");
+    expect(t).not.toContain("<PriorityPill");
+    expect(t).toContain("TICKET_STATUSES.map");
+  });
+});
+
+describe("Kanban: no second, conflicting status on a card", () => {
+  const names = ["Not started", "Working on it", "Stuck", "Done"];
+  it("hides the group when it's the column's word, labels it when it looks like a status", () => {
+    expect(kanbanGroupTag("Done", "Done", names)).toEqual({ show: false, text: "" });
+    expect(kanbanGroupTag("done ", "Done", names).show).toBe(false);
+    expect(kanbanGroupTag("In progress", "Not started", names)).toEqual({ show: true, text: "Group: In progress" });
+    expect(kanbanGroupTag("Done", "Working on it", names)).toEqual({ show: true, text: "Group: Done" });
+    expect(kanbanGroupTag("First floor", "Stuck", names)).toEqual({ show: true, text: "First floor" });
+  });
+});
+
+describe("status filters still work", () => {
+  it("open lists are unchanged", () => {
+    expect(S.OPEN_TICKET_STATUSES).toEqual(["new", "assigned", "in_progress", "waiting"]);
+    expect(S.OPEN_MATERIAL_STATUSES).toEqual(["requested", "ordered", "partly_delivered"]);
+    expect(typeof filterTasks).toBe("function");
+  });
+});

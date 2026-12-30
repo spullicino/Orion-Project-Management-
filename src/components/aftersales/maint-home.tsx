@@ -1,4 +1,5 @@
 import { ArrowRight, Wrench } from "lucide-react";
+import { MAINT_DUE_KIND, TONE } from "@/lib/status";
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { addDays, dueLabel, MAINT_KIND } from "@/lib/maintenance";
@@ -48,7 +49,7 @@ export function MaintHome({ plans, meId, today, manager, limit = 3 }: { plans: M
                   <span className="min-w-0 truncate font-medium">{p.title}</span>
                 </span>
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                  <span className={cn("inline-flex h-6 items-center rounded-full px-2 text-xs font-semibold", p.due && p.due < today ? "bg-red-600 text-white" : "bg-amber-500/25 text-amber-900 dark:text-amber-300")}>{dueLabel(p.due, today)}</span>
+                  <span className={cn("inline-flex h-6 items-center rounded-full px-2 text-xs font-semibold", TONE[MAINT_DUE_KIND[p.due && p.due < today ? "overdue" : "month"]])}>{dueLabel(p.due, today)}</span>
                   <span className="min-w-0 truncate text-muted-foreground">
                     {p.customer.name}
                     {p.assigned_to !== meId && ` · ${p.assigned_name ?? "nobody has it"}`}

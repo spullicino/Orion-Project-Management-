@@ -4,6 +4,8 @@ import { AlertTriangle, ChevronRight, LayoutGrid, List, Search, X } from "lucide
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { HealthBadge } from "@/components/health-badge";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { PROJECT_STATUS } from "@/lib/status";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ProgressBar } from "@/components/ui/progress";
@@ -74,7 +76,7 @@ function ProjectCard({ p }: { p: ProjectSummary }) {
             <span>
               {p.member_ids.length} {p.member_ids.length === 1 ? "person" : "people"}
             </span>
-            {p.status !== "active" && <span className="capitalize">{p.status.replace("_", " ")}</span>}
+            {p.status !== "active" && <StatusBadge status={PROJECT_STATUS[p.status]} srPrefix="Project status" />}
           </div>
         </CardContent>
       </Card>
@@ -98,7 +100,7 @@ function ProjectRow({ p }: { p: ProjectSummary }) {
               <AlertTriangle className="size-3.5" aria-hidden /> {p.overdue_count} overdue
             </span>
           )}
-          {p.status !== "active" && <span className="capitalize">{p.status.replace("_", " ")}</span>}
+          {p.status !== "active" && <StatusBadge status={PROJECT_STATUS[p.status]} srPrefix="Project status" />}
         </span>
       </span>
       {p.health && <HealthBadge level={p.health.level} title={healthSummary(p.health)} className="hidden shrink-0 sm:inline-flex" />}

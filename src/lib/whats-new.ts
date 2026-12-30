@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-31-status-colours",
+    date: "2026-12-31",
+    title: "🎨 Calmer colours, red only when it's late",
+    body: "Statuses now use the same colours everywhere: grey for new, blue for under way, amber for waiting, green for done. Red is kept for real problems — overdue, a missed reply time, late materials — so they stand out. On a ticket, status and priority show once, in Details.",
+    help: "/help#getting-started",
+  },
+  {
     id: "2026-12-31-wide-screens",
     date: "2026-12-31",
     title: "🖥️ More room on big screens",

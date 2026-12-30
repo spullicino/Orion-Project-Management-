@@ -12,6 +12,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { buildMaterialPdf } from "@/lib/materials/pdf";
 import { shortDate } from "@/lib/board";
 import { cn } from "@/lib/utils";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { DELIVERY_STATUS, sourceLabel, type DeliveryStatus, type MaterialDelivery, type MaterialRequestDetail } from "@/types/materials";
 import { buildGroups, startingChoice, type Choice } from "@/lib/materials/deliveries";
 import { useSuppliers } from "./material-form";
@@ -21,7 +22,7 @@ const when = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric",
 const OPEN: DeliveryStatus[] = ["waiting", "ordered", "picked", "partly_delivered"];
 
 export function DeliveryPill({ status, className }: { status: DeliveryStatus; className?: string }) {
-  return <span className={cn("inline-flex h-6 items-center rounded-full px-2.5 text-xs font-semibold", DELIVERY_STATUS[status].tone, className)}>{DELIVERY_STATUS[status].label}</span>;
+  return <StatusBadge status={DELIVERY_STATUS[status]} srPrefix="Delivery" className={className} />;
 }
 
 /** The request's items for one delivery. */

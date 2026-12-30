@@ -27,7 +27,8 @@ import {
   type Product,
 } from "@/types/materials";
 import { Switch } from "@/components/ui/switch";
-import { MaterialDetail, StatusPill } from "./material-detail";
+import { MaterialDetail, StatusPill, UrgentBadge } from "./material-detail";
+import { TONE } from "@/lib/status";
 import { MaterialReport } from "./material-report";
 import {
   MaterialForm,
@@ -170,11 +171,7 @@ export function MaterialsView({
       <span className="flex flex-wrap items-center gap-2">
         <span className="font-semibold">#{r.number}</span>
         <StatusPill status={r.status} />
-        {r.urgent && (
-          <span className="inline-flex h-7 items-center rounded-full bg-red-600 px-3 text-xs font-semibold text-white">
-            Urgent
-          </span>
-        )}
+        {r.urgent && <UrgentBadge />}
         {r.late && (
           <span className="text-sm font-medium text-destructive">Late</span>
         )}
@@ -408,7 +405,7 @@ export function MaterialsView({
                             {g.items.length}
                           </span>
                           {g.urgent > 0 && (
-                            <span className="rounded-full bg-red-600 px-2 py-0.5 text-white">
+                            <span className={cn("rounded-full px-2 py-0.5", TONE.alert)}>
                               {g.urgent} urgent
                             </span>
                           )}

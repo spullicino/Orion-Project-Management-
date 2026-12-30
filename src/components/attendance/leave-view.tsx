@@ -28,21 +28,15 @@ import {
 } from "@/lib/leave";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { LEAVE_STATUS } from "@/lib/status";
 
 type Person = { id: string; name: string; daily_hours: number; work_days: number[] };
 const dayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const dayLabel = (d: string) => dayFmt.format(new Date(`${d}T12:00:00Z`));
 
 function StatusChip({ status }: { status: LeaveRequest["status"] }) {
-  const tone =
-    status === "approved"
-      ? "bg-success/15 text-success"
-      : status === "partly_approved"
-        ? "bg-success/10 text-success"
-        : status === "pending"
-          ? "bg-warning/20 text-amber-800 dark:text-amber-200"
-          : "bg-muted text-muted-foreground";
-  return <span className={cn("inline-flex rounded-full px-2 py-0.5 text-xs font-medium", tone)}>{STATUS_LABEL[status]}</span>;
+  return <StatusBadge status={LEAVE_STATUS[status]} srPrefix="Leave" />;
 }
 
 export function BalanceCard({ balance, title = "Your annual leave" }: { balance: LeaveBalance; title?: string }) {

@@ -10,7 +10,8 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { todayISO } from "@/lib/board";
-import { cn, formatDate } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { VARIATION_APPROVAL, voNumber, type BoardTask, type VariationApproval } from "@/types/board";
 import { useBoard } from "./board-context";
 
@@ -136,7 +137,7 @@ function EditDetailsDialog({ task, onClose }: { task: BoardTask; onClose: () => 
 
 export function ApprovalPill({ approval, className }: { approval: VariationApproval | null | undefined; className?: string }) {
   const a = VARIATION_APPROVAL[approval ?? "pending"];
-  return <span className={cn("inline-flex h-6 items-center rounded-full px-2 text-xs font-semibold", a.tone, className)}>{a.label}</span>;
+  return <StatusBadge status={a} className={className} />;
 }
 
 /** In the task panel: the variation's details and approval, and the links between original and variations. */

@@ -76,7 +76,7 @@ export function WhatsNewButton({ entries, seen, preview = false }: { entries: Wh
                       <li key={e.id} className="rounded-xl border p-3">
                         <p className="flex items-center gap-2 font-semibold">
                           {e.title}
-                          {isNew && <span className="rounded-full bg-destructive px-2 py-0.5 text-[11px] font-bold text-white">New</span>}
+                          {isNew && <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">New</span>}
                         </p>
                         <p className="mt-1 text-sm text-muted-foreground">{e.body}</p>
                         {e.help && (

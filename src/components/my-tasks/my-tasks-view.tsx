@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Briefcase, Check, MessageSquare, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
@@ -7,7 +8,7 @@ import { toast } from "sonner";
 import { updateGeneralTask } from "@/app/(app)/my-tasks/general-actions";
 import { Button } from "@/components/ui/button";
 import { bucketMyTasks, DUE_STYLES, dueState, shortDate } from "@/lib/board";
-import { cn, fullName, readableTextOn } from "@/lib/utils";
+import { cn, fullName } from "@/lib/utils";
 import type { MyTask } from "@/types/board";
 import type { AppRole } from "@/types/database";
 import { GENERAL_STATUSES, type GeneralTask } from "@/types/general-tasks";
@@ -57,9 +58,7 @@ function GeneralItem({ task, canTick, showPeople, onOpen, onChanged }: { task: G
             <Briefcase className="size-3.5" aria-hidden />
             {task.client ? `General · ${task.client.name}` : "General"}
           </span>
-          <span className="rounded px-1.5 py-0.5 text-xs font-semibold" style={{ background: status.color, color: readableTextOn(status.color) }}>
-            {status.label}
-          </span>
+          <StatusBadge label={status.label} color={status.color} srPrefix="Status" />
           {task.due_date && <span className={DUE_STYLES[state]}>{shortDate(task.due_date)}</span>}
           {task.comment_count > 0 && (
             <span className="inline-flex items-center gap-1 text-muted-foreground">

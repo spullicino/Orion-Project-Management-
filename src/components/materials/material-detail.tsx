@@ -16,6 +16,8 @@ import { shortDate, todayISO } from "@/lib/board";
 import { chatTime } from "@/lib/chat";
 import { buildMaterialPdf } from "@/lib/materials/pdf";
 import { cn, formatDate, fullName } from "@/lib/utils";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { TICKET_PRIORITY } from "@/lib/status";
 import { MATERIAL_STATUS, sourceLabel, type MaterialDelivery, type MaterialRequestDetail, type MaterialStatus } from "@/types/materials";
 import { DeliveriesSection, DeliveryPill, SplitDialog } from "./material-deliveries";
 import { DocumentsSection, ReceiveDialog } from "./material-documents";
@@ -41,7 +43,12 @@ const EVENT_LABEL: Record<string, string> = {
 };
 
 export function StatusPill({ status, className }: { status: MaterialStatus; className?: string }) {
-  return <span className={cn("inline-flex h-7 items-center rounded-full px-3 text-xs font-semibold", MATERIAL_STATUS[status].tone, className)}>{MATERIAL_STATUS[status].label}</span>;
+  return <StatusBadge status={MATERIAL_STATUS[status]} srPrefix="Status" className={className} />;
+}
+
+/** "Urgent" on a material request: needs action, softer than a real exception (Late). */
+export function UrgentBadge({ className }: { className?: string }) {
+  return <StatusBadge status={TICKET_PRIORITY.urgent} className={className} />;
 }
 
 /** The request panel: items, photos, delivery details, manager actions, comments and history. */
@@ -145,7 +152,7 @@ export function MaterialDetail({
                 <h2 className="text-xl font-bold">Material request #{r.number}</h2>
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusPill status={r.status} />
-                  {r.urgent && <span className="inline-flex h-7 items-center rounded-full bg-red-600 px-3 text-xs font-semibold text-white">Urgent</span>}
+                  {r.urgent && <UrgentBadge />}
                   {late && <span className="text-sm font-medium text-destructive">Late — needed {shortDate(r.needed_by!)}</span>}
                 </div>
                 <p className="text-sm text-muted-foreground">

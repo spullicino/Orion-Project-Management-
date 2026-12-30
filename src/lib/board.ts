@@ -54,10 +54,11 @@ export const REPEAT_OPTIONS: { value: RepeatRule; label: string }[] = [
 export const repeatLabel = (rule: RepeatRule | null | undefined) => REPEAT_OPTIONS.find((o) => o.value === rule)?.label ?? null;
 
 export const PRIORITIES: { value: Priority; label: string; color: string }[] = [
+  // Same meanings as lib/status.ts: Critical red, High amber, Medium (the usual) and Low grey.
   { value: "critical", label: "Critical", color: "#dc2626" },
-  { value: "high", label: "High", color: "#ea580c" },
-  { value: "medium", label: "Medium", color: "#0584c7" },
-  { value: "low", label: "Low", color: "#64748b" },
+  { value: "high", label: "High", color: "#f59e0b" },
+  { value: "medium", label: "Medium", color: "#94a3b8" },
+  { value: "low", label: "Low", color: "#cbd5e1" },
 ];
 export const PRIORITY_META = Object.fromEntries(PRIORITIES.map((p) => [p.value, p])) as Record<Priority, (typeof PRIORITIES)[number]>;
 
@@ -215,4 +216,21 @@ export function autoGroupFor<G extends { id: string; name: string; position: num
   if (!stage) return null;
   const names: readonly string[] = STAGE_GROUPS[stage];
   return [...groups].sort((a, b) => a.position - b.position).find((g) => names.includes(groupKey(g.name))) ?? null;
+}
+
+// Words that read like a task status (so a Board group with that name could be mistaken for one).
+const STATUS_WORDS = ["not started", "to do", "todo", "working on it", "in progress", "stuck", "blocked", "waiting", "on hold", "review", "done", "completed", "finished"];
+const norm = (s: string) => s.trim().toLowerCase();
+
+/**
+ * A Kanban card's group tag. The card's column IS its status, so the group
+ * name is hidden when it's the same word as the column, and shown as
+ * "Group: …" when it looks like a status (e.g. group "Done" in the
+ * "Working on it" column) — never as a second, conflicting status.
+ */
+export function kanbanGroupTag(group: string, column: string | null, statusNames: string[]): { show: boolean; text: string } {
+  const g = norm(group);
+  if (column && g === norm(column)) return { show: false, text: "" };
+  const looksLikeStatus = statusNames.some((n) => norm(n) === g) || STATUS_WORDS.includes(g);
+  return { show: true, text: looksLikeStatus ? `Group: ${group}` : group };
 }

@@ -2,11 +2,8 @@ import type { AppRole, RepeatRule } from "./database";
 
 export type Priority = "low" | "medium" | "high" | "critical";
 export type VariationApproval = "pending" | "approved" | "rejected";
-export const VARIATION_APPROVAL: Record<VariationApproval, { label: string; tone: string }> = {
-  pending: { label: "Awaiting client approval", tone: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100" },
-  approved: { label: "Approved by client", tone: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100" },
-  rejected: { label: "Rejected by client", tone: "bg-destructive/10 text-destructive" },
-};
+// Labels and colours live in lib/status.ts.
+export { VARIATION_APPROVAL } from "@/lib/status";
 /** "VO-001" */
 export const voNumber = (n: number) => `VO-${String(n).padStart(3, "0")}`;
 export type ProjectStatus = "active" | "on_hold" | "completed" | "archived";

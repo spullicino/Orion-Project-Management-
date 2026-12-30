@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Check } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -7,7 +8,6 @@ import { toast } from "sonner";
 import { markTaskDone } from "@/app/(app)/projects/actions";
 import { bucketMyTasks, DUE_STYLES, dueState, shortDate } from "@/lib/board";
 import { cn } from "@/lib/utils";
-import { readableTextOn } from "@/lib/utils";
 import type { MyTask } from "@/types/board";
 
 export function TaskItem({ task, canEdit }: { task: MyTask; canEdit: boolean }) {
@@ -48,9 +48,7 @@ export function TaskItem({ task, canEdit }: { task: MyTask; canEdit: boolean }) 
             {task.project.name}
           </span>
           {task.status && (
-            <span className="rounded px-1.5 py-0.5 text-xs font-semibold" style={{ background: task.status.color, color: readableTextOn(task.status.color) }}>
-              {task.status.name}
-            </span>
+            <StatusBadge label={task.status.name} color={task.status.color} srPrefix="Status" />
           )}
           {task.due_date && <span className={DUE_STYLES[state]}>{shortDate(task.due_date)}</span>}
         </span>

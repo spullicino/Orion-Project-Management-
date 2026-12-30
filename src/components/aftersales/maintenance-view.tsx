@@ -9,18 +9,13 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { ticketRef } from "@/lib/aftersales";
 import { DUE_GROUPS, MAINT_KIND, MAINT_KINDS, dueGroup, dueLabel, monthGrid, occurrences, repeatLabel, type DueGroup } from "@/lib/maintenance";
 import { cn, formatDate } from "@/lib/utils";
+import { MAINT_DUE_KIND, TONE } from "@/lib/status";
 import type { AsLookups, MaintListItem } from "@/types/aftersales";
 import { MaintPlanDialog, type PlanPreset } from "./maint-plan-dialog";
 import { SetDateButton } from "./maint-set-date";
 
 const pill = "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold";
-const DUE_TONE: Record<DueGroup, string> = {
-  undated: "bg-amber-500/25 text-amber-900 dark:text-amber-300",
-  overdue: "bg-red-600 text-white",
-  month: "bg-amber-500/25 text-amber-900 dark:text-amber-300",
-  soon: "bg-muted text-muted-foreground",
-  later: "bg-muted text-muted-foreground",
-};
+const DUE_TONE = Object.fromEntries(Object.entries(MAINT_DUE_KIND).map(([k, v]) => [k, TONE[v]])) as Record<DueGroup, string>;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export function KindPill({ kind, className }: { kind: MaintListItem["kind"]; className?: string }) {

@@ -15,6 +15,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { ticketRef } from "@/lib/aftersales";
 import { addDays, dueGroup, dueLabel, nextDate, repeatLabel } from "@/lib/maintenance";
+import { MAINT_DUE_KIND, TONE } from "@/lib/status";
 import { cn, formatDate } from "@/lib/utils";
 import type { AsLookups, MaintEquipment, MaintHistory, MaintPlan } from "@/types/aftersales";
 import { MaintPlanDialog } from "./maint-plan-dialog";
@@ -83,7 +84,7 @@ export function MaintPlanView({
         <div className="flex flex-wrap items-center gap-1.5">
           <KindPill kind={plan.kind} />
           {plan.status === "active" ? (
-            <span className={cn(pill, g === "overdue" ? "bg-red-600 text-white" : g === "month" || g === "undated" ? "bg-amber-500/25 text-amber-900 dark:text-amber-300" : "bg-muted text-muted-foreground")}>{dueLabel(due, today)}</span>
+            <span className={cn(pill, TONE[MAINT_DUE_KIND[g]])}>{dueLabel(due, today)}</span>
           ) : (
             <span className={cn(pill, "bg-muted text-muted-foreground")}>{plan.status === "paused" ? "Paused" : "Ended"}</span>
           )}

@@ -14,7 +14,7 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { useMemo, useState } from "react";
-import { DUE_STYLES, dueState, filterTasks, shortDate } from "@/lib/board";
+import { DUE_STYLES, dueState, filterTasks, kanbanGroupTag, shortDate } from "@/lib/board";
 import { cn } from "@/lib/utils";
 import { readableTextOn } from "@/lib/utils";
 import type { BoardTask, StatusLabel } from "@/types/board";
@@ -28,16 +28,18 @@ const NO_STATUS = "__none__";
 let lastDragEnd = 0;
 
 function CardBody({ task, dragging }: { task: BoardTask; dragging?: boolean }) {
-  const { board, membersById, risks } = useBoard();
+  const { board, membersById, risks, labelsById } = useBoard();
   const risk = risks.get(task.id);
   const group = board.groups.find((g) => g.id === task.group_id);
+  const column = task.status_id ? (labelsById.get(task.status_id)?.name ?? null) : null;
+  const tag = group ? kanbanGroupTag(group.name, column, board.labels.map((l) => l.name)) : null;
   const state = dueState(task.due_date, !!task.completed_at);
   return (
     <div className={cn("rounded-xl border bg-card p-3 text-left shadow-sm", dragging && "rotate-2 shadow-xl ring-2 ring-primary")}>
-      {group && (
-        <span className="mb-1 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+      {group && tag?.show && (
+        <span className="mb-1 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground" title={`Board group: ${group.name}`}>
           <span className="size-2 rounded-full" style={{ background: group.color }} aria-hidden />
-          {group.name}
+          {tag.text}
         </span>
       )}
       <p className={cn("font-medium leading-snug", task.completed_at && "text-muted-foreground line-through")}>{task.title}</p>

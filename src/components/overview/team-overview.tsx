@@ -6,6 +6,8 @@ import { todayISO } from "@/lib/board";
 import { getDailyFeed, getDailyStatus } from "@/lib/data/diary";
 import { getMaterialRequests } from "@/lib/data/materials";
 import { cn, formatDate, fullName } from "@/lib/utils";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { TONE } from "@/lib/status";
 import type { DailyStatus, DailyUpdate } from "@/types/diary";
 import { groupByProject } from "@/lib/materials/group";
 import { MATERIAL_STATUS, OPEN_STATUSES, type MaterialListItem } from "@/types/materials";
@@ -162,7 +164,7 @@ export function TeamOverviewCards({
                     <span className="line-clamp-2 min-w-0 flex-1 break-words py-1 text-sm font-semibold">{g.project.name}</span>
                     <span className="flex shrink-0 items-center gap-1 text-xs font-medium">
                       <span className="rounded-full bg-card px-2 py-0.5">{g.items.length} open</span>
-                      {g.urgent > 0 && <span className="rounded-full bg-red-600 px-2 py-0.5 text-white">{g.urgent} urgent</span>}
+                      {g.urgent > 0 && <span className={cn("rounded-full px-2 py-0.5", TONE.alert)}>{g.urgent} urgent</span>}
                       {g.late > 0 && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-destructive">{g.late} late</span>}
                     </span>
                   </Link>
@@ -179,7 +181,7 @@ export function TeamOverviewCards({
                             </span>
                           </span>
                           <span className="flex shrink-0 flex-col items-end gap-1">
-                            <span className={cn("inline-flex h-6 items-center rounded-full px-2 text-xs font-semibold", MATERIAL_STATUS[r.status].tone)}>{MATERIAL_STATUS[r.status].label}</span>
+                            <StatusBadge status={MATERIAL_STATUS[r.status]} srPrefix="Status" />
                             {(r.urgent || r.late) && <span className="text-xs font-semibold text-destructive">{r.urgent ? "Urgent" : "Late"}</span>}
                           </span>
                         </Link>

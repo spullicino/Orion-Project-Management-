@@ -97,7 +97,7 @@ export function CalendarView() {
                 <div
                   className={cn(
                     "mb-1 flex size-7 items-center justify-center rounded-full text-xs font-semibold",
-                    d === today ? "bg-destructive text-white" : outside ? "text-muted-foreground" : "text-foreground",
+                    d === today ? "bg-primary text-primary-foreground" : outside ? "text-muted-foreground" : "text-foreground",
                   )}
                 >
                   {+d.slice(8, 10)}

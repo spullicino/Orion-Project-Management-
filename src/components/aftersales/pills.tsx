@@ -1,28 +1,30 @@
 import { AlarmClock, CalendarClock, Pause, ShieldCheck, ShieldOff } from "lucide-react";
 import { TICKET_PRIORITY, TICKET_STATUS, warrantyState, type SlaInfo } from "@/lib/aftersales";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { SLA_KIND, TONE } from "@/lib/status";
 import { cn, formatDate } from "@/lib/utils";
 import type { TicketPriority, TicketStatus } from "@/types/database";
 
 const pill = "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold";
 
 export function StatusPill({ status, className }: { status: TicketStatus; className?: string }) {
-  return <span className={cn(pill, TICKET_STATUS[status].tone, className)}>{TICKET_STATUS[status].label}</span>;
+  return <StatusBadge status={TICKET_STATUS[status]} srPrefix="Status" className={className} />;
 }
 
 export function PriorityPill({ priority, className, hideNormal }: { priority: TicketPriority; className?: string; hideNormal?: boolean }) {
   if (hideNormal && priority === "normal") return null;
-  return <span className={cn(pill, TICKET_PRIORITY[priority].tone, className)}>{TICKET_PRIORITY[priority].label}</span>;
+  return <StatusBadge status={TICKET_PRIORITY[priority]} srPrefix="Priority" className={className} />;
 }
 
 export function WarrantyBadge({ end, today, className }: { end: string | null; today: string; className?: string }) {
   const w = warrantyState(end, today);
   if (!w) return null;
   return w === "in" ? (
-    <span className={cn(pill, "bg-emerald-600/15 text-emerald-800 dark:text-emerald-300", className)}>
+    <span className={cn(pill, TONE.success, className)}>
       <ShieldCheck className="size-3.5" aria-hidden /> Under warranty until {formatDate(end)}
     </span>
   ) : (
-    <span className={cn(pill, "bg-muted text-muted-foreground", className)}>
+    <span className={cn(pill, TONE.neutral, className)}>
       <ShieldOff className="size-3.5" aria-hidden /> Warranty ended {formatDate(end)}
     </span>
   );
@@ -33,17 +35,11 @@ export function SlaPill({ info, className, showPaused }: { info: SlaInfo | null;
   if (!info || (info.paused && !info.visit && !showPaused)) return null;
   if (info.visit)
     return (
-      <span className={cn(pill, "bg-primary/10 text-primary", className)} title="Visit booked — the clock is stopped until then">
+      <span className={cn(pill, TONE[SLA_KIND.visit], className)} title="Visit booked — the clock is stopped until then">
         <CalendarClock className="size-3.5" aria-hidden /> {info.label}
       </span>
     );
-  const tone = info.paused
-    ? "bg-muted text-muted-foreground"
-    : info.overdue
-      ? "bg-red-600 text-white"
-      : info.soon
-        ? "bg-amber-500/25 text-amber-900 dark:text-amber-300"
-        : "bg-muted text-muted-foreground";
+  const tone = TONE[SLA_KIND[info.paused ? "paused" : info.overdue ? "overdue" : info.soon ? "soon" : "running"]];
   return (
     <span className={cn(pill, tone, className)}>
       {info.paused ? <Pause className="size-3.5" aria-hidden /> : <AlarmClock className="size-3.5" aria-hidden />} {info.label}
