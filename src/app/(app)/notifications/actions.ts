@@ -7,6 +7,7 @@ import { pushConfigured, sendPendingPush } from "@/lib/notify/push";
 import { rateLimit } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { unreadNotificationCount } from "@/lib/data/badges";
 import { prefsSchema } from "@/lib/validation/notifications";
 
 export type Notification = {
@@ -54,10 +55,10 @@ export async function loadNotifications(before?: string | null): Promise<Result<
 export async function loadNotificationCount(): Promise<Result<number>> {
   const me = await getCurrentProfile();
   if (!me) return fail("SIGNED_OUT");
-  const supabase = await createClient();
-  const { count, error } = await supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null);
-  if (error) return fail(error.message);
-  return { ok: true, data: count ?? 0 };
+  // Same count as the menu badge and the page's unread rows (see unreadNotificationCount).
+  const { count, error } = await unreadNotificationCount(await createClient());
+  if (error) return fail(error);
+  return { ok: true, data: count };
 }
 
 export async function markNotificationsRead(ids: string[] | "all"): Promise<Result> {

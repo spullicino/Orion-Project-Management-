@@ -32,7 +32,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "You only find what you can already open: projects you're on, and tickets and customers if you use Aftersales.",
           "Tap the box with nothing typed to see **Create** shortcuts, what's **assigned to you**, your **recent** results and every page (**Go to**).",
           "Type a command too — **ticket**, **daily update**, **schedule** — and press **Enter**. On a computer: **↑ ↓** to move, **Enter** to open, **Esc** to close.",
-          "On a computer, red counts in the menu show unread **Notifications** and **Chats**, **Aftersales** tickets for you and new material requests (**Team overview**); a green dot on **Time & Attendance** means you're punched in. They update as you move between pages — hover over an item to see its count.",
+          "On a computer, red counts in the menu show unread **Notifications** and **Chats**, **Aftersales** tickets for you and new material requests (**Team overview**); a green dot on **Time & Attendance** means you're punched in. They update as you move between pages; the Notifications count is the number of unread (bold) items on the Notifications page.",
         ],
       },
       {

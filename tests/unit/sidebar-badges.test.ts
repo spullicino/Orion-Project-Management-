@@ -3,7 +3,7 @@ import { createElement, type ComponentType, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { UnreadProvider } from "@/components/chat/unread-provider";
-import { badgeTitle, Sidebar } from "@/components/layout/sidebar";
+import { Sidebar } from "@/components/layout/sidebar";
 import { NotificationsProvider } from "@/components/notifications/notifications-provider";
 import type { Profile } from "@/types/database";
 
@@ -20,17 +20,37 @@ vi.mock("@/components/pwa/refresh", () => ({ RefreshButton: () => null }));
 const level: Record<string, string | null> = { aftersales: "agent", attendance: "agent" };
 vi.mock("@/lib/modules", () => ({ getModuleLevel: async (_p: unknown, m: string) => level[m] ?? null }));
 
-/** A Supabase stand-in: every count query answers with the number for its table. */
-function fakeDb(counts: Record<string, number>, opts: { unread?: number; punch?: "in" | "out" | null; fail?: string[] } = {}) {
+type Row = { id: string; user_id: string; read_at: string | null; created_at: string } & Record<string, unknown>;
+
+/**
+ * A Supabase stand-in with real filtering: `.is()`, `.eq()`, `.limit()`, and "read own" for
+ * notifications (only the signed-in person's rows). `header: false` drops the count header, as
+ * the live failure did: a count-only (HEAD) request then gets no total and no error.
+ */
+function fakeDb(counts: Record<string, number>, opts: { unread?: number; punch?: "in" | "out" | null; fail?: string[]; notifications?: Row[]; me?: string; header?: boolean } = {}) {
   const seen: string[] = [];
   const query = (table: string) => {
+    let head = false;
+    let wantCount = false;
+    let limit = Infinity;
+    const filters: ((r: Row) => boolean)[] = [];
     const q = {
-      select: () => q, is: () => q, eq: () => q, in: () => q, or: () => q, order: () => q, limit: () => q,
+      select: (_cols?: string, o?: { count?: string; head?: boolean }) => ((head = !!o?.head), (wantCount = !!o?.count), q),
+      is: (c: string, v: null) => (filters.push((r) => r[c] === v), q),
+      eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), q),
+      in: () => q, or: () => q, order: (...args: unknown[]) => (void args, q), lt: () => q,
+      limit: (n: number) => ((limit = n), q),
       maybeSingle: async () => ({ data: opts.punch ? { kind: opts.punch, at: "2026-12-30T08:00:00Z" } : null, error: null }),
       then: (ok: (r: unknown) => unknown) => {
-        seen.push(table);
+        seen.push(head ? `HEAD ${table}` : table);
         const error = opts.fail?.includes(table) ? { message: "denied" } : null;
-        return Promise.resolve(ok({ count: error ? null : (counts[table] ?? 0), data: null, error }));
+        if (error) return Promise.resolve(ok({ count: null, data: null, error }));
+        if (table === "notifications" && opts.notifications) {
+          const all = opts.notifications.filter((r) => r.user_id === (opts.me ?? "me") && filters.every((f) => f(r)));
+          const rows = all.slice(0, limit);
+          return Promise.resolve(ok({ count: wantCount && opts.header !== false ? all.length : null, data: head ? null : rows, error: null }));
+        }
+        return Promise.resolve(ok({ count: opts.header === false ? null : (counts[table] ?? 0), data: head ? null : [], error: null }));
       },
     };
     return q;
@@ -38,11 +58,16 @@ function fakeDb(counts: Record<string, number>, opts: { unread?: number; punch?:
   return { seen, db: { from: query, rpc: async () => ({ data: opts.unread ?? 0, error: null }) } };
 }
 
+const note = (id: string, read_at: string | null, user_id = "me"): Row => ({ id, user_id, read_at, created_at: `2026-12-30T0${id.length}:00:00Z`, type: "task.assigned", title: id, body: null, link: null });
+
 const profile = { id: "me", first_name: "Shawn", last_name: "Test", email: "x@example.com", role: "admin", status: "active" } as unknown as Profile;
 
 // The real providers (children passed the createElement way).
 const Unread = UnreadProvider as ComponentType<{ initial: number; children?: ReactNode }>;
 const Notifications = NotificationsProvider as ComponentType<{ userId: string; initial: number; children?: ReactNode }>;
+
+/** The opening <a …> tag of a menu link. */
+const link = (html: string, href: string) => html.match(new RegExp(`<a[^>]*href="${href}"[^>]*>`))?.[0] ?? "";
 
 async function layoutSidebar(collapsed: boolean, db: ReturnType<typeof fakeDb>["db"], who: Profile = profile) {
   const { loadBadgeCounts } = await import("@/lib/data/badges");
@@ -71,7 +96,6 @@ describe("computer sidebar badges, real providers and loader (5C)", () => {
     expect(h).toContain('aria-label="3 tickets for you"');
     expect(h).toContain('aria-label="2 new material requests"');
     expect(h).toContain('aria-label="punched in"');
-    expect(h).toContain('title="Notifications: 5 unread notifications"');
   });
   it("collapsed: a number bubble on each icon and the punched-in dot", async () => {
     const { db } = fakeDb(counts, { unread: 4, punch: "in" });
@@ -84,7 +108,7 @@ describe("computer sidebar badges, real providers and loader (5C)", () => {
     const { db } = fakeDb(counts, { unread: 4, fail: ["notifications"] });
     const h = await layoutSidebar(false, db);
     expect(h).not.toMatch(/aria-label="\d+ unread notifications"/);
-    expect(h).toContain('title="Notifications: no unread notifications"');
+    expect(link(h, "/notifications")).toContain('data-count="0"');
     expect(h).toContain('aria-label="3 tickets for you"');
     expect(err).toHaveBeenCalledWith(expect.stringContaining("[badges] notifications count failed"));
     err.mockRestore();
@@ -100,15 +124,76 @@ describe("computer sidebar badges, real providers and loader (5C)", () => {
     expect(c.ticketCount).toBe(0);
     level.aftersales = "agent";
   });
-  it("hover text always says the count, including none", () => {
-    const b = { newRequests: 0, ticketCount: 0, punchedIn: false };
-    expect(badgeTitle({ href: "/notifications", label: "Notifications" }, b, 0, 0)).toBe("Notifications: no unread notifications");
-    expect(badgeTitle({ href: "/attendance", label: "Time & Attendance" }, b, 0, 0)).toBe("Time & Attendance: not punched in");
-    expect(badgeTitle({ href: "/projects", label: "Projects" }, b, 0, 0)).toBeUndefined();
+  it("collapsed: the icon's hover name carries the count; expanded rows rely on the visible badge", async () => {
+    const { db } = fakeDb(counts, { unread: 4 });
+    const open = await layoutSidebar(false, db);
+    const shut = await layoutSidebar(true, db);
+    expect(shut).toContain('title="Notifications (5)"');
+    expect(shut).toContain('title="Chats (4)"');
+    expect(link(open, "/notifications")).not.toContain("title=");
+    expect(link(open, "/notifications")).toContain('data-count="5"');
   });
   it("the layout and the sidebar refresh use the same loader", () => {
     expect(readFileSync("src/app/(app)/layout.tsx", "utf8")).toContain("loadBadgeCounts(supabase, profile)");
     expect(readFileSync("src/app/(app)/badge-actions.ts", "utf8")).toContain("loadBadgeCounts(await createClient(), me)");
     expect(readFileSync("src/components/layout/sidebar.tsx", "utf8")).toContain("refreshBadges()");
+  });
+});
+
+describe("Notifications badge agrees with the Notifications page (5D)", () => {
+  const today = "2026-12-30T09:00:00Z";
+  const rows = [
+    note("a", null), note("bb", null), note("ccc", null), // unread (bold on the page)
+    note("dddd", today), // read
+    note("eeeee", null, "someone-else"), // somebody else's: never counted, never listed
+  ];
+  /** What the page shows as unread: its own list query, rows with no read_at. */
+  async function pageUnread(db: ReturnType<typeof fakeDb>["db"]) {
+    const res = await (db.from("notifications").select("*, project:projects(name, color)").order("created_at", { ascending: false }).limit(40) as unknown as Promise<{ data: Row[] }>);
+    return res.data.filter((n) => !n.read_at).length;
+  }
+
+  it("badge = the page's unread rows: unread counted, read and other people's left out", async () => {
+    const { db } = fakeDb({}, { notifications: rows });
+    const { unreadNotificationCount } = await import("@/lib/data/badges");
+    expect(await pageUnread(db)).toBe(3);
+    expect((await unreadNotificationCount(db as never)).count).toBe(3);
+  });
+  it("the live failure: no count header (no error) — the page lists 3 unread, the badge still shows 3", async () => {
+    const { db, seen } = fakeDb({}, { notifications: rows, header: false });
+    const { unreadNotificationCount } = await import("@/lib/data/badges");
+    expect(await pageUnread(db)).toBe(3);
+    expect((await unreadNotificationCount(db as never)).count).toBe(3);
+    // The old count-only request: no total, no error — the badge said "no unread notifications".
+    const old = await (db.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null) as unknown as Promise<{ count: number | null; error: unknown }>);
+    expect(old).toMatchObject({ count: null, error: null });
+    expect(seen.filter((x) => x === "HEAD notifications")).toHaveLength(1); // only the old one above
+  });
+  it("the rendered sidebar shows the page's unread number, expanded and collapsed", async () => {
+    const { db } = fakeDb({}, { notifications: rows, header: false });
+    for (const collapsed of [false, true]) {
+      const h = await layoutSidebar(collapsed, db);
+      expect(h).toContain('aria-label="3 unread notifications"');
+    }
+  });
+  it("all read: no badge; more than 99 unread: 99+ (asks for at most 100 rows)", async () => {
+    const { unreadNotificationCount } = await import("@/lib/data/badges");
+    expect((await unreadNotificationCount(fakeDb({}, { notifications: [note("x", today)] }).db as never)).count).toBe(0);
+    const many = Array.from({ length: 150 }, (_, i) => note(`n${i}`, null));
+    expect((await unreadNotificationCount(fakeDb({}, { notifications: many, header: false }).db as never)).count).toBe(100);
+    const h = await layoutSidebar(false, fakeDb({}, { notifications: many, header: false }).db);
+    expect(h).toContain(">99+<");
+  });
+  it("live updates and the refresh use the same count (provider refresh, sidebar refresh, layout)", () => {
+    expect(readFileSync("src/app/(app)/notifications/actions.ts", "utf8")).toContain("unreadNotificationCount(await createClient())");
+    expect(readFileSync("src/lib/data/badges.ts", "utf8")).toContain("unreadNotificationCount(supabase)");
+    expect(readFileSync("src/lib/data/badges.ts", "utf8")).not.toMatch(/from\("notifications"\)[^;]*head: true/);
+  });
+  it("an empty total without an error is logged, not shown as a silent zero", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { loadBadgeCounts } = await import("@/lib/data/badges");
+    await loadBadgeCounts(fakeDb({ as_tickets: 3 }, { header: false }).db as never, profile);
+    expect(err).toHaveBeenCalledWith(expect.stringContaining("[badges] tickets count came back empty"));
+    err.mockRestore();
   });
 });

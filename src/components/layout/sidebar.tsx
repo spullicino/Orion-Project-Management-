@@ -49,14 +49,6 @@ export function ItemBadge({ href, badges, notifications, unread, collapsed }: { 
   return <CountBadge count={b.count} label={b.label} />;
 }
 
-/** Hover text that always says what the badge counts — "Notifications: 5 unread notifications" or "…: none". */
-export function badgeTitle(item: Pick<NavItem, "href" | "label">, badges: Badges, notifications: number, unread: number): string | undefined {
-  if (item.href === "/attendance") return `${item.label}: ${badges.punchedIn ? "you're punched in" : "not punched in"}`;
-  const b = badgeFor(item.href, badges, notifications, unread);
-  if (!b) return undefined;
-  return `${item.label}: ${b.count > 0 ? `${b.count} ${b.label}` : `no ${b.label}`}`;
-}
-
 function NavLink({ item, active, badges, notifications, unread, collapsed }: { item: NavItem; active: boolean; badges: Badges; notifications: number; unread: number; collapsed: boolean }) {
   const Icon = item.icon;
   const b = badgeFor(item.href, badges, notifications, unread);
@@ -65,7 +57,7 @@ function NavLink({ item, active, badges, notifications, unread, collapsed }: { i
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
-      title={badgeTitle(item, badges, notifications, unread) ?? (collapsed ? item.label + count : undefined)}
+      title={collapsed ? item.label + count : undefined}
       data-count={b ? b.count : undefined}
       className={cn(
         "relative flex h-11 items-center gap-3 rounded-lg text-sm font-medium transition-colors",
