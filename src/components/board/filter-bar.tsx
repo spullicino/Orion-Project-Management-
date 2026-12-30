@@ -22,7 +22,7 @@ export function FilterBar({ hideStatus = false, sticky = false }: { hideStatus?:
   ].filter(Boolean).length;
   return (
     // sticky (Board, computers): stays at the top while you scroll a long board.
-    <div className={cn("mb-4 grid gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center", sticky && "md:sticky md:top-0 md:z-20 md:-mx-1 md:bg-background/95 md:px-1 md:py-2 md:backdrop-blur")}>
+    <div className={cn("mb-4 grid gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center", sticky && "md:sticky md:top-0 md:z-20 md:-mx-1 md:bg-background md:px-1 md:py-2")}>
       <div className="flex gap-2 sm:col-span-2 lg:w-64">
         <div className="relative flex-1">
           <Search

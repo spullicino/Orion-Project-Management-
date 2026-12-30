@@ -10,7 +10,8 @@ import { getMyTasks, listProjects } from "@/lib/data/projects";
 import { loadBookings } from "@/lib/data/schedule";
 import { levelAtLeast, type ModuleLevel } from "@/lib/modules";
 import type { createClient } from "@/lib/supabase/server";
-import { crewState, findClashes, isUnscheduled, nobodyBooked, notPosted, orderToday, ticketBuckets, type TodayItem } from "@/lib/today";
+import { planGroup } from "@/lib/maintenance";
+import { crewState, findClashes, isUnscheduled, needsAttention, nobodyBooked, notPosted, orderToday, ticketBuckets, type TodayItem } from "@/lib/today";
 import { OPEN_STATUSES } from "@/types/materials";
 import type { GeneralTask } from "@/types/general-tasks";
 import type { MaterialListItem } from "@/types/materials";
@@ -266,15 +267,12 @@ export async function loadTeamDay(supabase: Db, profile: Pick<Profile, "id" | "r
     crew,
     updates: status ? { posted: status.reduce((n, r) => n + r.update_count, 0), missing: missing! } : null,
     materials: { open: open.length, waiting: open.filter((r) => r.status === "requested").length, late: open.filter((r) => r.late).length },
-    projects: hasRole(profile.role, "manager")
-      ? projects
-          .filter((p) => p.health && p.health.level !== "green")
-          .sort((a, b) => (a.health!.level === b.health!.level ? b.health!.red - a.health!.red : a.health!.level === "red" ? -1 : 1))
-      : [],
+    projects: hasRole(profile.role, "manager") ? needsAttention(projects) : [],
     maintenance: plans
       ? {
-          overdue: plans.filter((p) => p.status === "active" && !!p.due && p.due < today).length,
-          undated: plans.filter((p) => p.status === "active" && !p.next_due).length,
+          // The Maintenance list's own groups (a plan without a next date is "Date to confirm", not overdue).
+          overdue: plans.filter((p) => p.status === "active" && planGroup(p, today) === "overdue").length,
+          undated: plans.filter((p) => p.status === "active" && planGroup(p, today) === "undated").length,
         }
       : null,
     approvals,

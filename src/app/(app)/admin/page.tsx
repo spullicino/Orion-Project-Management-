@@ -83,7 +83,7 @@ export default async function AdminPage() {
         }
       />
       <div className="grid gap-5">
-        <Card>
+        <Card id="pending" className="scroll-mt-20">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               Waiting for approval {pending.length > 0 && <Badge>{pending.length}</Badge>}

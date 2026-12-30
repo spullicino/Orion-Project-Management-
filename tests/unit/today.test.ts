@@ -197,8 +197,10 @@ describe("Crew view (managers)", () => {
       }),
     );
     expect(rows(calm)).toEqual([]);
-    expect(calm).toContain("Every ticket has someone and a visit");
-    expect(calm).toContain("Nothing blocked right now.");
+    // 6B: empty sections fold into one "All clear" line after the numbers.
+    expect(order(calm)).toEqual(["board"]);
+    expect(calm).toMatch(/data-today-clear="dispatch crew blockers"/);
+    expect(calm).toContain("every ticket has someone and a visit");
   });
 });
 
@@ -272,6 +274,7 @@ describe("Home and Team overview merged", () => {
   });
   it("notification project marker is an upright tag, not a round dot like unread", () => {
     const list = src("src/components/notifications/notifications-list.tsx");
-    expect(list).toMatch(/className="h-3 w-1 shrink-0 rounded-sm" style=\{\{ background: n\.project\?\.color \}\} data-marker="project"/);
+    expect(list).toContain("<ProjectTag name={project}");
+    expect(src("src/components/today/today-parts.tsx")).toMatch(/className="h-3 w-1 shrink-0 rounded-sm" style=\{\{ background: color \}\} data-marker="project"/);
   });
 });

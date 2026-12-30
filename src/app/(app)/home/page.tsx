@@ -4,6 +4,7 @@ import Link from "next/link";
 import { PunchPanel } from "@/components/attendance/punch-panel";
 import { PageHeader } from "@/components/layout/page-header";
 import { WaitingHome } from "@/components/home/waiting-home";
+import { FreshToday } from "@/components/today/fresh-today";
 import { MyDayView } from "@/components/today/my-day";
 import { CompanyDayView, CrewDayView } from "@/components/today/team-day";
 import { ViewSwitch } from "@/components/today/today-parts";
@@ -115,7 +116,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       )}
 
       <ViewSwitch views={views} current={view} />
-      {body}
+      <FreshToday renderedAt={nowMs}>{body}</FreshToday>
     </>
   );
 }

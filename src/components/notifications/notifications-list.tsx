@@ -7,7 +7,9 @@ import { toast } from "sonner";
 import { loadNotifications, markNotificationsRead, reportUnreadMismatch, type Notification } from "@/app/(app)/notifications/actions";
 import { Button } from "@/components/ui/button";
 import { listTime } from "@/lib/chat";
-import { fileLabel, isUnread, notificationLook, projectLabel, showMarkAllRead, wholeMessageShown } from "@/lib/notification-read";
+import { BODY_SAVED_LIMIT, fileLabel, isUnread, notificationLook, projectLabel, showMarkAllRead, wholeMessageShown } from "@/lib/notification-read";
+import { previewText } from "@/lib/today";
+import { ProjectTag } from "@/components/today/today-parts";
 import { cn } from "@/lib/utils";
 import { useNotifications } from "./notifications-provider";
 
@@ -142,10 +144,9 @@ function NotificationRow({ n, onOpen, onRead }: { n: Notification; onOpen: () =>
         </span>
         <span className="min-w-0 flex-1">
           {project && (
-            <span className="mb-0.5 flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              {/* The project's colour as a small upright tag — round dots mean unread. */}
-              <span className="h-3 w-1 shrink-0 rounded-sm" style={{ background: n.project?.color }} data-marker="project" aria-hidden />
-              <span className="truncate">{project}</span>
+            <span className="mb-0.5 flex min-w-0 text-xs font-medium text-muted-foreground">
+              {/* The project's colour as a small upright tag (the same as on Today) — round dots mean unread. */}
+              <ProjectTag name={project} color={n.project?.color ?? "transparent"} />
             </span>
           )}
           <span className={cn("block", look.title)}>
@@ -154,7 +155,7 @@ function NotificationRow({ n, onOpen, onRead }: { n: Notification; onOpen: () =>
           </span>
           {n.body && (
             <span ref={bodyRef} className="line-clamp-2 break-words text-sm text-muted-foreground">
-              {n.body}
+              {previewText(n.body, BODY_SAVED_LIMIT)}
             </span>
           )}
           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">

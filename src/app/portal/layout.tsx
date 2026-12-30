@@ -13,7 +13,7 @@ export default async function PortalLayout({ children }: { children: React.React
   const signedIn = !!data?.claims?.sub;
   return (
     <div className="flex min-h-dvh flex-col bg-background">
-      <header className="sticky top-0 z-30 border-b bg-card/95 pt-safe backdrop-blur">
+      <header className="sticky top-0 z-30 border-b bg-card pt-safe">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center gap-3 px-4">
           <Link href="/portal" className="flex min-w-0 items-center gap-3 rounded-lg">
             <Logo className="h-7" />

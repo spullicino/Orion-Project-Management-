@@ -267,7 +267,7 @@ export function DiaryDays({ updates, me, showProject }: { updates: DailyUpdate[]
     <div className="grid gap-6">
       {days.map((d) => (
         <section key={d.date} aria-label={label(d.date)}>
-          <h2 className="sticky top-14 z-10 -mx-1 mb-2 bg-background/95 px-1 py-1.5 text-sm font-semibold text-muted-foreground backdrop-blur md:top-0">
+          <h2 className="sticky top-14 z-10 -mx-1 mb-2 bg-background px-1 py-1.5 text-sm font-semibold text-muted-foreground md:top-0">
             {label(d.date)} <span className="font-normal">· {d.items.length} {d.items.length === 1 ? "update" : "updates"}</span>
           </h2>
           <div className="grid gap-3">

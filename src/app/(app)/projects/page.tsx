@@ -10,12 +10,14 @@ import { can } from "@/lib/auth/roles";
 import { requireActiveProfile } from "@/lib/auth/session";
 import { DatabaseUpdateNeeded } from "@/lib/data/db-errors";
 import { listProjects } from "@/lib/data/projects";
+import { needsAttention } from "@/lib/today";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Projects" };
 
 const VIEWS = [
   { key: "active", label: "Active" },
+  { key: "attention", label: "Need attention", managerOnly: true },
   { key: "archived", label: "All incl. archived" },
   { key: "templates", label: "Templates", managerOnly: true },
 ] as const;
@@ -27,6 +29,8 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   let projects: Awaited<ReturnType<typeof listProjects>>;
   try {
     projects = await listProjects({ archived: current === "archived", templates: current === "templates" });
+    // Today's "projects need attention" link: amber and red only, worst first (the same rule as Today).
+    if (current === "attention") projects = needsAttention(projects);
   } catch (e) {
     if (e instanceof DatabaseUpdateNeeded) {
       return (
@@ -77,12 +81,19 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         ))}
       </nav>
 
+      {current === "attention" && (
+        <h2 className="mb-3 text-lg font-semibold" data-filter="attention">
+          Projects that need attention ({projects.length})
+        </h2>
+      )}
       <ProjectsBrowser
         projects={projects}
         empty={
           <Card>
             <CardContent className="py-12 text-center text-muted-foreground">
-              {current === "templates"
+              {current === "attention"
+                ? "No project needs attention right now. 👍"
+                : current === "templates"
                 ? "No templates yet. Open a project, go to Settings and choose “Save as template”."
                 : isManager
                   ? "No projects yet. Create the first one with “New project”."

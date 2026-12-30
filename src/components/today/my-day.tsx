@@ -7,7 +7,7 @@ import { maltaTime } from "@/lib/attendance";
 import type { MyDay } from "@/lib/data/today";
 import { mapsLink, telLink, upNext, type TodayItem } from "@/lib/today";
 import { cn } from "@/lib/utils";
-import { AllClear, Section } from "./today-parts";
+import { AllClear, AllClearSummary, ProjectTag, Section } from "./today-parts";
 
 const span = (i: TodayItem) => (i.start ? `${maltaTime(i.start)}${i.end ? `–${maltaTime(i.end)}` : ""}` : null);
 const where = (i: TodayItem) => [i.customer, i.site].filter(Boolean).join(" · ") || i.project?.name || null;
@@ -36,6 +36,12 @@ export function MyDayView({
   extra?: React.ReactNode;
 }) {
   const next = upNext(day.items, nowMs);
+  const hasUnscheduled = day.unscheduled.length > 0 || day.undatedTasks > 0;
+  // Empty sections fold into one "All clear" line at the end, so they never push my work down.
+  const clear = [
+    ...(aftersales && !next ? [{ id: "next", title: "Up next", text: "no more visits booked for you today." }] : []),
+    ...(!hasUnscheduled ? [{ id: "unscheduled", title: "Assigned, not scheduled", text: "everything you have is booked in or dated." }] : []),
+  ];
   return (
     <div className="grid gap-6 lg:grid-cols-2" data-today-view="mine">
       {attendance && (
@@ -44,9 +50,8 @@ export function MyDayView({
             <CardContent className="grid gap-3 p-4">
               <PunchPanel compact userId={userId} last={day.lastPunch} nowMs={nowMs} noticeSeen={noticeSeen} />
               {day.allocation && (
-                <p className="flex items-center gap-2 text-sm" data-today="allocation">
-                  <span className="h-3 w-1 shrink-0 rounded-sm" style={{ background: day.allocation.color }} aria-hidden />
-                  On <span className="font-medium">{day.allocation.name}</span>
+                <p className="flex min-w-0 items-center gap-1.5 text-sm" data-today="allocation">
+                  On <ProjectTag name={day.allocation.name} color={day.allocation.color} className="font-medium" />
                 </p>
               )}
             </CardContent>
@@ -54,9 +59,9 @@ export function MyDayView({
         </Section>
       )}
 
-      {aftersales && (
+      {aftersales && next && (
         <Section id="next" title="Up next" icon={PlayCircle}>
-          {next ? <UpNext item={next} /> : <AllClear>No more visits booked for you today.</AllClear>}
+          <UpNext item={next} />
         </Section>
       )}
 
@@ -81,14 +86,15 @@ export function MyDayView({
                         {span(i) ?? (i.overdue ? "Overdue" : "Due today")}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className={cn("block truncate font-medium", i.done && "line-through")}>{i.title}</span>
+                        <span className={cn("line-clamp-2 break-words font-medium", i.done && "line-through")}>{i.title}</span>
                         <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-                          {i.project && <span className="h-3 w-1 shrink-0 rounded-sm" style={{ background: i.project.color }} aria-hidden />}
-                          <span className="truncate">
-                            {KIND[i.kind]}
-                            {where(i) ? ` · ${where(i)}` : ""}
-                            {i.done ? " · done" : ""}
-                          </span>
+                          <span className="shrink-0">{KIND[i.kind]} ·</span>
+                          {i.project ? (
+                            <ProjectTag name={i.project.name} color={i.project.color} />
+                          ) : (
+                            <span className="truncate">{[i.customer, i.site].filter(Boolean).join(" · ")}</span>
+                          )}
+                          {i.done && <span className="shrink-0">· done</span>}
                         </span>
                       </span>
                       <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -114,8 +120,9 @@ export function MyDayView({
         </Section>
       </div>
 
+      {hasUnscheduled && (
       <Section id="unscheduled" title="Assigned, not scheduled" icon={CalendarX2}>
-        {day.unscheduled.length || day.undatedTasks ? (
+        {(
           <Card className="overflow-hidden p-0">
             <ul className="divide-y">
               {day.unscheduled.slice(0, 5).map((t) => (
@@ -123,7 +130,7 @@ export function MyDayView({
                   <Link href={`/aftersales/tickets/${t.number}`} className="flex min-h-14 items-center gap-3 px-4 py-2.5 hover:bg-accent/40">
                     <Wrench className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{t.subject}</span>
+                      <span className="line-clamp-2 break-words font-medium">{t.subject}</span>
                       <span className="block truncate text-sm text-muted-foreground">{[t.customer, t.site].filter(Boolean).join(" · ") || "No visit booked"}</span>
                     </span>
                     <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -150,10 +157,9 @@ export function MyDayView({
               )}
             </ul>
           </Card>
-        ) : (
-          <AllClear>Everything you have is booked in or dated.</AllClear>
         )}
       </Section>
+      )}
 
       {day.update !== undefined && (
         <Section id="update" title="Daily update" icon={ClipboardPenLine}>
@@ -188,6 +194,11 @@ export function MyDayView({
       )}
 
       {extra && <div className="lg:col-span-2">{extra}</div>}
+      {clear.length > 0 && (
+        <div className="lg:col-span-2">
+          <AllClearSummary items={clear} />
+        </div>
+      )}
     </div>
   );
 }

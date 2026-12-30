@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ticketRef } from "@/lib/aftersales";
-import { DUE_GROUPS, MAINT_KIND, MAINT_KINDS, dueGroup, dueLabel, monthGrid, occurrences, repeatLabel, type DueGroup } from "@/lib/maintenance";
+import { DUE_GROUPS, MAINT_KIND, MAINT_KINDS, dueGroup, planGroup, dueLabel, monthGrid, occurrences, repeatLabel, type DueGroup } from "@/lib/maintenance";
 import { cn, formatDate } from "@/lib/utils";
 import { MAINT_DUE_KIND, TONE } from "@/lib/status";
 import type { AsLookups, MaintListItem } from "@/types/aftersales";
@@ -34,6 +34,7 @@ export function MaintenanceView({
   meId,
   today,
   preset,
+  only = null,
 }: {
   plans: MaintListItem[];
   lookups: AsLookups;
@@ -42,6 +43,8 @@ export function MaintenanceView({
   meId: string;
   today: string;
   preset: PlanPreset | null;
+  /** Opened from Today: just this group (e.g. Date to confirm), with a way back to all plans. */
+  only?: DueGroup | null;
 }) {
   const [mode, setMode] = useState<"list" | "calendar">("list");
   const [q, setQ] = useState("");
@@ -135,9 +138,17 @@ export function MaintenanceView({
       ) : mode === "list" ? (
         // Computers: plan cards in 2 columns, 3 on very wide screens.
         <div className="@container grid gap-6">
-          {DUE_GROUPS.map((g) => {
-            const rows = active.filter((p) => dueGroup(p.next_due ? p.due : null, today, p.remind_days) === g.key);
-            if (!rows.length && g.key !== "overdue" && g.key !== "month") return null;
+          {only && (
+            <p role="status" data-filter={only} className="flex flex-wrap items-center gap-2 rounded-xl border bg-primary/5 px-4 py-2 text-sm">
+              Showing only <span className="font-semibold">{DUE_GROUPS.find((g) => g.key === only)?.label}</span>
+              <Link href="/aftersales/maintenance" className="ml-auto inline-flex h-11 items-center text-primary hover:underline md:h-8">
+                Show all plans
+              </Link>
+            </p>
+          )}
+          {DUE_GROUPS.filter((g) => !only || g.key === only).map((g) => {
+            const rows = active.filter((p) => planGroup(p, today) === g.key);
+            if (!rows.length && !only && g.key !== "overdue" && g.key !== "month") return null;
             return (
               <section key={g.key} aria-labelledby={`g-${g.key}`}>
                 <h2 id={`g-${g.key}`} className="mb-2 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
@@ -152,7 +163,7 @@ export function MaintenanceView({
                     ))}
                   </ul>
                 ) : (
-                  <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">{g.key === "overdue" ? "Nothing overdue 👍" : "Nothing due this month."}</p>
+                  <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">{g.key === "overdue" ? "Nothing overdue 👍" : g.key === "undated" ? "Every plan has a date. 👍" : "Nothing due this month."}</p>
                 )}
               </section>
             );

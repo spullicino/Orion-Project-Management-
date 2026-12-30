@@ -35,13 +35,41 @@ export function AllClear({ children }: { children: React.ReactNode }) {
 }
 
 /** Exceptions: one tappable row each, opening the list already filtered. Zero rows never reach here. */
-export function AttentionList({ rows, empty, children }: { rows: AttentionRow[]; empty: string; children?: React.ReactNode }) {
+export function AttentionList({ rows, empty, children, limit }: { rows: AttentionRow[]; empty: string; children?: React.ReactNode; limit?: number }) {
   if (!rows.length && !children) return <AllClear>{empty}</AllClear>;
+  const shown = limit ? rows.slice(0, limit) : rows;
+  const more = limit ? rows.slice(limit) : [];
   return (
     <Card className="overflow-hidden p-0">
       <ul className="divide-y">
-        {rows.map((r) => (
-          <li key={r.key}>
+        {shown.map((r) => (
+          <AttentionItem key={r.key} r={r} />
+        ))}
+        {more.length > 0 && (
+          <li>
+            <details className="group" data-today-more={more.length}>
+              <summary className="flex h-11 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-primary hover:bg-accent/40 [&::-webkit-details-marker]:hidden">
+                <span className="group-open:hidden">Show {more.length} more</span>
+                <span className="hidden group-open:inline">Show fewer</span>
+                <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
+              </summary>
+              <ul className="divide-y border-t">
+                {more.map((r) => (
+                  <AttentionItem key={r.key} r={r} />
+                ))}
+              </ul>
+            </details>
+          </li>
+        )}
+        {children}
+      </ul>
+    </Card>
+  );
+}
+
+function AttentionItem({ r }: { r: AttentionRow }) {
+  return (
+          <li>
             <Link
               href={r.href}
               data-today-row={r.key}
@@ -57,10 +85,6 @@ export function AttentionList({ rows, empty, children }: { rows: AttentionRow[];
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             </Link>
           </li>
-        ))}
-        {children}
-      </ul>
-    </Card>
   );
 }
 
@@ -146,4 +170,40 @@ export function ViewSwitch({ views, current }: { views: TodayView[]; current: To
       ))}
     </nav>
   );
+}
+
+/** A project's colour as a small upright tag and its name — the same on Today and Notifications. */
+export function ProjectTag({ name, color, className }: { name: string; color: string; className?: string }) {
+  return (
+    <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)} data-project-tag>
+      <span className="h-3 w-1 shrink-0 rounded-sm" style={{ background: color }} data-marker="project" aria-hidden />
+      <span className="truncate">{name}</span>
+    </span>
+  );
+}
+
+/** Sections with nothing in them, folded into one line at the end — they never push exceptions down. */
+export function AllClearSummary({ items }: { items: { id: string; title: string; text: string }[] }) {
+  if (!items.length) return null;
+  return (
+    <details className="group rounded-xl border border-dashed bg-card/50" data-today-clear={items.map((i) => i.id).join(" ")}>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-2 text-sm text-muted-foreground [&::-webkit-details-marker]:hidden">
+        <span className="font-medium text-foreground">All clear:</span>
+        <span className="min-w-0 flex-1">{items.map((i) => i.title).join(" · ")}</span>
+        <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      <ul className="grid gap-1 px-4 pb-3 text-sm text-muted-foreground">
+        {items.map((i) => (
+          <li key={i.id}>
+            <span className="font-medium text-foreground">{i.title}</span> — {i.text}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** Exception sections in two independent columns on computers: a long list never leaves a hole beside a short one. */
+export function ExceptionColumns({ children }: { children: React.ReactNode }) {
+  return <div className="gap-6 lg:columns-2 [&>section]:mb-6 [&>section]:break-inside-avoid">{children}</div>;
 }

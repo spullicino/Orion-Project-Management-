@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-31-today-tidy",
+    date: "2026-12-31",
+    title: "🧭 Today: exceptions first, links land filtered",
+    body: "Sections with nothing in them fold into one “All clear” line at the bottom, so what needs you is always at the top; long At risk lists show the first five and “Show more”. Every number opens its list already filtered — e.g. Projects → Need attention, Maintenance → Date to confirm. Coming back to Today refreshes its numbers. The phone's top bar is solid when you scroll.",
+    help: "/help#home",
+  },
+  {
     id: "2026-12-31-today",
     date: "2026-12-31",
     title: "☀️ Home is now Today",

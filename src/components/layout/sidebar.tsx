@@ -81,6 +81,14 @@ function NavLink({ item, active, badges, notifications, unread, collapsed, sourc
   );
 }
 
+/** A menu link that kept focus from before a page change (and isn't the current page) loses it. */
+export function releaseStaleFocus(menu: Pick<HTMLElement, "contains"> | null, focused: Element | null) {
+  if (!menu || !focused || !menu.contains(focused)) return false;
+  if (focused.tagName !== "A" || focused.getAttribute("aria-current") === "page") return false;
+  (focused as HTMLElement).blur();
+  return true;
+}
+
 export function Sidebar({
   profile,
   avatarUrl,
@@ -110,6 +118,15 @@ export function Sidebar({
   const current = activeHref(pathname, groups.flatMap((g) => g.items.map((i) => i.href)));
   const { count: notifications, source: notificationsSource, refresh: refreshNotifications } = useNotifications();
   const { unread, refresh: refreshUnread } = useUnread();
+  const asideRef = useRef<HTMLElement>(null);
+  // One highlighted item only: after Back/Forward the link you clicked before still had keyboard
+  // focus, and its focus ring looked like a second current page. Let go of it when the page changes.
+  useEffect(() => {
+    const restore = () => releaseStaleFocus(asideRef.current, document.activeElement);
+    restore();
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, [pathname]);
   // The layout is rendered once, when the app opens: Next doesn't re-render it as you move between
   // pages, so its counts went stale (and Notifications/Chats only moved on a live update). Ask again
   // on open, on every page change and on coming back to the window — at most every 10 seconds, and
@@ -161,7 +178,7 @@ export function Sidebar({
   }
 
   return (
-    <aside className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col border-r bg-card md:flex", collapsed ? "w-[4.5rem]" : "w-64")}>
+    <aside ref={asideRef} className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col border-r bg-card md:flex", collapsed ? "w-[4.5rem]" : "w-64")}>
       <div className={cn("shrink-0 py-4", collapsed ? "px-2" : "px-5")}>
         <div className={cn("flex gap-1", collapsed ? "flex-col items-center" : "items-center justify-between")}>
           <Link href="/home" aria-label="Orion Projects home" className="flex rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

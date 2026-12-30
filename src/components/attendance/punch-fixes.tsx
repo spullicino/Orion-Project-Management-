@@ -106,7 +106,7 @@ export function FixRequests({ requests, names, canDecide, highlight }: { request
   if (!requests.length) return null;
   return (
     <section className="mb-6">
-      <h2 className="mb-2 text-lg font-semibold">Correction requests ({requests.length})</h2>
+      <h2 id="corrections" className="mb-2 scroll-mt-20 text-lg font-semibold">Correction requests ({requests.length})</h2>
       <ul className="grid gap-2">
         {requests.map((r) => (
           <li key={r.id} className={cn("grid gap-2 rounded-xl border bg-card p-3", highlight === r.id && "ring-2 ring-primary")}>

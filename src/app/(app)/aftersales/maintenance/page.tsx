@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { MaintenanceView } from "@/components/aftersales/maintenance-view";
 import { loadLookups } from "@/lib/data/aftersales";
 import { canManageMaint, loadMaintList, presetFromProject } from "@/lib/data/maintenance";
+import { pickDueGroup } from "@/lib/maintenance";
 import { requireModule } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 
@@ -38,6 +39,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
       meId={profile.id}
       today={maltaToday()}
       preset={preset}
+      only={pickDueGroup(sp.show)}
     />
   );
 }

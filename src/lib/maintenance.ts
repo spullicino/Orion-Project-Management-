@@ -63,6 +63,11 @@ export function dueGroup(due: string | null, today: string, remindDays = 14): Du
   if (due <= addMonths(today, 3)) return "soon";
   return "later";
 }
+/** A plan's group on the Maintenance list — Today counts with the same rule, so the numbers match. */
+export const planGroup = (p: { next_due: string | null; due: string | null; remind_days?: number | null }, today: string) =>
+  dueGroup(p.next_due ? p.due : null, today, p.remind_days ?? 14);
+/** ?show= on the Maintenance list (Today's links): one group only. */
+export const pickDueGroup = (v: string | null | undefined): DueGroup | null => (["undated", "overdue", "month", "soon", "later"] as const).find((g) => g === v) ?? null;
 export const DUE_GROUPS: { key: DueGroup; label: string }[] = [
   { key: "undated", label: "Date to confirm" },
   { key: "overdue", label: "Overdue" },

@@ -621,7 +621,7 @@ export function LeaveView({
 
       {isManager && (
         <section>
-          <h2 className="mb-2 text-lg font-semibold">Waiting for approval ({pending.length})</h2>
+          <h2 id="to-approve" className="mb-2 scroll-mt-20 text-lg font-semibold">Waiting for approval ({pending.length})</h2>
           {pending.length ? (
             <ul className="grid gap-3">
               {pending.map((r) => (

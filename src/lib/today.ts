@@ -182,3 +182,31 @@ export function notPosted<P extends { user_id: string; posted: boolean }>(rows: 
   const postedAnywhere = new Set(rows.flatMap((r) => r.people.filter((p) => p.posted).map((p) => p.user_id)));
   return [...seen.values()].filter((p) => !postedAnywhere.has(p.user_id));
 }
+
+// ---------------------------------------------------------------------------
+// Shared with the lists Today links to, so a count and its list always agree
+// ---------------------------------------------------------------------------
+type Healthy = { health?: { level: "green" | "amber" | "red"; red: number } | null };
+/** Projects whose health is amber or red, worst first (Today's rows and Projects → Need attention). */
+export function needsAttention<P extends Healthy>(projects: P[]): P[] {
+  return projects
+    .filter((p) => p.health && p.health.level !== "green")
+    .sort((a, b) => (a.health!.level === b.health!.level ? b.health!.red - a.health!.red : a.health!.level === "red" ? -1 : 1));
+}
+
+/** Today was shown from the browser's memory (Back/Forward) rather than just loaded: refresh before trusting its numbers. */
+export const STALE_AFTER_MS = 15000;
+export const isStale = (renderedAt: number, nowMs: number) => nowMs - renderedAt > STALE_AFTER_MS;
+
+/**
+ * A one- or two-line preview of a message: line breaks and runs of spaces become one space, and a message
+ * saved cut short ends on a whole word with a single "…" (never "……" or half a word).
+ */
+export function previewText(body: string | null | undefined, savedLimit = 200): string {
+  let t = (body ?? "").replace(/\s+/g, " ").trim();
+  if (!t) return "";
+  const cut = t.length >= savedLimit || /(\.\.\.|…)$/.test(t);
+  t = t.replace(/(\.\.\.|…)+$/, "").trimEnd();
+  if (cut && t.length >= savedLimit - 1) t = t.replace(/\s+\S*$/, "").replace(/[,;:.\-–—]+$/, "");
+  return cut ? `${t}…` : t;
+}
