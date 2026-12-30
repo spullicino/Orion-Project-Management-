@@ -31,7 +31,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { MentionBox, MentionText, keptMentions, type MentionPerson } from "@/components/ui/mention-box";
 import { Textarea } from "@/components/ui/textarea";
-import { describeChange, shortDate } from "@/lib/board";
+import { describeChange, shortDate, WAITING_CLASS, waitingTone } from "@/lib/board";
 import { createClient } from "@/lib/supabase/client";
 import { cn, fullName } from "@/lib/utils";
 import { ATTACHMENT_MAX_BYTES } from "@/lib/validation/projects";
@@ -459,7 +459,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
               <ul className="grid gap-1">
                 {detail.blocked_by.map((d) => (
                   <li key={d.id} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
-                    {d.completed_at ? <Link2 className="size-4 text-success" aria-hidden /> : <Lock className="size-4 text-destructive" aria-hidden />}
+                    {d.completed_at ? <Link2 className="size-4 text-success" aria-hidden /> : <Lock className={cn("size-4", WAITING_CLASS[waitingTone([d])])} aria-hidden />}
                     <button type="button" className="min-w-0 flex-1 truncate text-left hover:underline" onClick={() => openTask(d.id)}>
                       {d.title}
                     </button>

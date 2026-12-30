@@ -37,9 +37,15 @@ describe("context", () => {
     expect(createContext(`/projects/${P}/board`)).toEqual({ projectId: P });
     expect(createContext(`/projects/${P}`)).toEqual({ projectId: P });
     expect(createContext("/projects/new")).toEqual({});
-    expect(createContext(`/aftersales/customers/${C}`)).toEqual({ customerId: C });
-    expect(createContext("/aftersales/customers")).toEqual({});
-    expect(createContext("/materials")).toEqual({ area: "materials" });
+    expect(createContext(`/aftersales/customers/${C}`)).toEqual({ customerId: C, first: "ticket" });
+    expect(createContext("/aftersales/customers")).toEqual({ first: "ticket" });
+    expect(createContext("/materials")).toEqual({ first: "material" });
+    expect(createContext(`/projects/${P}/materials`)).toEqual({ projectId: P, first: "material" });
+    expect(createContext("/aftersales")).toEqual({ first: "ticket" });
+    expect(createContext("/aftersales/tickets/1010")).toEqual({ first: "ticket" });
+    expect(createContext("/schedule")).toEqual({ first: "visit" });
+    expect(createContext("/aftersales/schedule")).toEqual({ first: "visit" });
+    expect(createContext("/home")).toEqual({});
   });
   it("inside a project: task on its Board, daily update and material request for it", () => {
     const l = list({ role: "manager" }, `/projects/${P}/gantt`);
@@ -51,8 +57,17 @@ describe("context", () => {
   it("on a customer's page: a ticket for that customer", () => {
     expect(list({ role: "technician", aftersales: true }, `/aftersales/customers/${C}`)).toContain(`ticket /aftersales/customers/${C}?new=1`);
   });
-  it("on Material requests: Material request first", () => {
-    expect(list({ role: "technician", aftersales: true }, "/materials")[0]).toBe("material /materials?new=1");
+  it("the action for where you are comes first", () => {
+    const tech: Access = { role: "technician", aftersales: true };
+    expect(list(tech, "/materials")[0]).toBe("material /materials?new=1");
+    expect(list(tech, `/projects/${P}/materials`)[0]).toBe(`material /projects/${P}/materials?new=1`);
+    expect(list(tech, `/projects/${P}/board`)[0]).toBe(`task /projects/${P}/board`);
+    expect(list(tech, "/aftersales")[0]).toBe("ticket /aftersales?new=1");
+    expect(list(tech, "/schedule")[0]).toBe("visit /schedule?book=1");
+    // Not permitted: nothing is moved up (no Visit without Aftersales).
+    expect(list({ role: "technician" }, "/schedule")[0]).toBe("task /projects");
+    // The rest keep their order.
+    expect(list(tech, "/schedule")).toEqual(["visit /schedule?book=1", "task /projects", "ticket /aftersales?new=1", "daily /daily-update", "material /materials?new=1", "customer /aftersales/customers?new=1"]);
   });
   it("the forms the links rely on accept them", () => {
     const f = (p: string) => readFileSync(p, "utf8");
@@ -95,8 +110,17 @@ describe("Ctrl K palette", () => {
     expect(s.map((x) => x.label)).toEqual(["Create", "Assigned to me", "Recent", "Go to"]);
     expect(s[0].items.map((i) => (i.type === "create" ? i.title : ""))).toEqual(["Create task", "Create ticket", "Add daily update", "Request material", "Book visit", "Create project", "Add customer"]);
     expect(s[3].items.map((i) => (i.type === "nav" ? i.title : ""))).toContain("Customers & sites");
-    // Empty sections are left out.
-    expect(paletteSections({ ...base, query: "", assigned: [], recent: [] }).map((x) => x.label)).toEqual(["Create", "Go to"]);
+    // Empty or still loading: the section stays, with a note (not hidden).
+    const empty = paletteSections({ ...base, query: "", assigned: [], recent: [], assignedState: "loading" });
+    expect(empty.map((x) => x.label)).toEqual(["Create", "Assigned to me", "Recent", "Go to"]);
+    expect(empty[1]).toMatchObject({ items: [], empty: "Loading your tasks and tickets…" });
+    expect(empty[2].empty).toMatch(/^Nothing yet/);
+    expect(paletteSections({ ...base, query: "", assigned: [], assignedState: "ready" })[1].empty).toBe("Nothing open is assigned to you.");
+    expect(paletteSections({ ...base, query: "", assigned: [], assignedState: "error" })[1].empty).toMatch(/^Couldn't load/);
+    // Basic user with nothing to create: the Create section explains, rather than vanishing.
+    expect(paletteSections({ ...base, actions: [], query: "" })[0]).toMatchObject({ key: "create", items: [] });
+    // While typing, empty sections are left out.
+    expect(paletteSections({ ...base, query: "zzzz" })).toEqual([]);
   });
   it("while typing: matching commands and places, then records grouped by type", () => {
     const s = paletteSections({ ...base, query: "ticket", results: [hit("task", "Ticket follow-up"), hit("ticket", "OGT-9 · Door", 2), hit("customer", "Ticketmaster")] });

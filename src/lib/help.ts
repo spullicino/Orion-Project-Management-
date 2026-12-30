@@ -67,7 +67,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "**On a phone:** use the bar at the bottom — **Today**, **Projects**, **+ Create**, **Aftersales** (or **Schedule** if you don't use Aftersales) and **More**.",
           "**+ Create** starts a task, ticket, daily update, material request or visit — only the ones you can do are listed. On a computer it's the blue **+ Create** at the top of the menu (with **Project** and **Customer** too). Inside a project, the task, daily update and material request are for that project.",
           "**More** has everything else: My Tasks, Schedule, Material requests, Daily Update, Chats, Personal, Help and Profile (and Team overview, Time & Attendance, Products, Customers and Admin if you have them).",
-          "**Profile** (your account, notifications, appearance and sign out) is in **More**, or tap your **picture at the top right**.",
+          "**Profile** (your account, notifications, appearance and sign out) is in **More**, or tap your **picture at the top right**. On a computer: your **name at the bottom of the menu**.",
           "**On a computer:** use the menu on the left. It's in groups — **Today** (Home, Notifications, My Tasks, Daily Update), **Work**, **Operations**, **People & clients**, **Review** and **Admin** — and you only see what you can open. Red numbers show what's waiting; a green dot on Time & Attendance means you're punched in.",
           "**Too wide?** Click **⇤** next to the logo to shrink the menu to icons (hover an icon to see its name). This computer remembers your choice.",
           "The 🔔 bell at the top shows your notifications (on a computer, **Notifications** in the menu).",

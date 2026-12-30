@@ -30,6 +30,8 @@ export const PRIMARY_NAV: NavItem[] = [
   { href: "/chats", label: "Chats", icon: MessagesSquare },
   { href: "/profile", label: "Profile", icon: UserRound },
 ];
+/** Profile: on phones in More; on computers the name card at the bottom of the menu (and Ctrl K). */
+export const PROFILE_ITEM = PRIMARY_NAV.find((i) => i.href === "/profile")!;
 
 /** Managers and admins: today's daily updates and material requests of the team. */
 export const OVERVIEW_ITEM: NavItem = { href: "/overview", label: "Team overview", icon: LayoutDashboard, minRole: "manager" };
@@ -82,13 +84,14 @@ const SIDEBAR_LAYOUT: { key: SidebarGroup["key"]; label: string; hrefs: string[]
   { key: "operations", label: "Operations", hrefs: ["/attendance", "/materials", "/aftersales/maintenance", "/products"] },
   { key: "people", label: "People & clients", hrefs: ["/clients", "/personal"] },
   { key: "review", label: "Review", hrefs: ["/overview"] },
-  { key: "admin", label: "Admin", hrefs: ["/admin", "/admin/activity", "/admin/audit", "/help", "/profile"] },
+  // Profile isn't listed: it's the card with your name at the bottom of the menu.
+  { key: "admin", label: "Admin", hrefs: ["/admin", "/admin/activity", "/admin/audit", "/help"] },
 ];
 
 /**
  * Desktop sidebar, in labelled groups. Built from the same items (names and
- * permissions) as the phone More menu. The last group is called "Account"
- * for people who aren't administrators (it only has Help and Profile then).
+ * permissions) as the phone More menu. The last group is called "Support"
+ * for people who aren't administrators (it only has Help then).
  */
 export function sidebarGroups(a: Access): SidebarGroup[] {
   const pool: NavItem[] = [
@@ -102,7 +105,7 @@ export function sidebarGroups(a: Access): SidebarGroup[] {
   const byHref = new Map(pool.map((i) => [i.href, i]));
   return SIDEBAR_LAYOUT.map((g) => {
     const items = g.hrefs.map((h) => byHref.get(h)).filter((i): i is NavItem => !!i);
-    const label = g.key === "admin" && !items.some((i) => i.href.startsWith("/admin")) ? "Account" : g.label;
+    const label = g.key === "admin" && !items.some((i) => i.href.startsWith("/admin")) ? "Support" : g.label;
     return { key: g.key, label, items };
   }).filter((g) => g.items.length > 0);
 }
@@ -162,14 +165,20 @@ export type CreateAction = { key: "task" | "ticket" | "daily" | "material" | "vi
 
 const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
-/** Where the person is, for filling in the project / customer of what they create. */
-export type CreateContext = { projectId?: string; customerId?: string; area?: "materials" };
+/**
+ * Where the person is: the project / customer to fill in, and which action
+ * comes first (Material request on material pages, Ticket in Aftersales, Visit on the Schedule).
+ */
+export type CreateContext = { projectId?: string; customerId?: string; first?: CreateAction["key"] };
+const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 export function createContext(pathname: string): CreateContext {
-  const project = new RegExp(`^/projects/(${UUID_RE})(/|$)`, "i").exec(pathname);
-  if (project) return { projectId: project[1] };
+  const project = new RegExp(`^/projects/(${UUID_RE})(/[^?]*)?$`, "i").exec(pathname);
+  if (project) return { projectId: project[1], ...(under(project[2] ?? "", "/materials") ? { first: "material" as const } : {}) };
   const customer = new RegExp(`^/aftersales/customers/(${UUID_RE})(/|$)`, "i").exec(pathname);
-  if (customer) return { customerId: customer[1] };
-  if (pathname === "/materials" || pathname.startsWith("/materials/")) return { area: "materials" };
+  if (customer) return { customerId: customer[1], first: "ticket" };
+  if (under(pathname, "/materials")) return { first: "material" };
+  if (under(pathname, "/aftersales/schedule") || under(pathname, "/schedule")) return { first: "visit" };
+  if (under(pathname, "/aftersales")) return { first: "ticket" };
   return {};
 }
 
@@ -200,8 +209,8 @@ export function createActions(a: Access, opts: { pathname?: string; desktop?: bo
   if (a.aftersales && tech) out.push({ key: "visit", label: "Visit", description: "Book a visit on the Schedule", href: "/schedule?book=1", icon: CalendarPlus });
   if (opts.desktop && manager) out.push({ key: "project", label: "Project", description: "Start a new project", href: "/projects/new", icon: FolderPlus });
   if (opts.desktop && a.aftersales) out.push({ key: "customer", label: "Customer", description: "Add sites and contacts on its page", href: "/aftersales/customers?new=1", icon: Building2 });
-  // On Material requests, the request comes first.
-  if (ctx.area === "materials") out.sort((x, y) => Number(y.key === "material") - Number(x.key === "material"));
+  // The action for this part of the app comes first (if the person can do it).
+  if (ctx.first) out.sort((x, y) => Number(y.key === ctx.first) - Number(x.key === ctx.first));
   return out;
 }
 

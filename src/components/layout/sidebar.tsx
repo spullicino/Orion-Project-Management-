@@ -17,7 +17,7 @@ import { CountBadge } from "./bottom-tabs";
 import { RefreshButton } from "@/components/pwa/refresh";
 import { SearchButton } from "./search";
 
-type Badges = { newRequests: number; ticketCount: number; punchedIn: boolean };
+export type Badges = { newRequests: number; ticketCount: number; punchedIn: boolean };
 
 /** What an item's badge counts, from data the app already loads (0: no badge). */
 function badgeFor(href: string, badges: Badges, notifications: number, unread: number): { count: number; label: string } | null {
@@ -28,14 +28,23 @@ function badgeFor(href: string, badges: Badges, notifications: number, unread: n
   return null;
 }
 
-/** A count badge beside the name; when collapsed, a dot on the icon's corner (the count is in its label). */
-function ItemBadge({ href, badges, notifications, unread, collapsed }: { href: string; badges: Badges; notifications: number; unread: number; collapsed: boolean }) {
-  const dot = "absolute -right-1 -top-0.5 size-2.5 rounded-full ring-2 ring-card";
+/** "3", or "9+" — short enough to sit on an icon's corner in the collapsed menu. */
+export const miniCount = (n: number) => (n > 9 ? "9+" : String(Math.floor(n)));
+
+/** A count badge beside the name; when collapsed, a small count bubble on the icon's corner. */
+export function ItemBadge({ href, badges, notifications, unread, collapsed }: { href: string; badges: Badges; notifications: number; unread: number; collapsed: boolean }) {
   if (href === "/attendance")
-    return badges.punchedIn ? <span role="img" aria-label="punched in" title="You're punched in" className={cn("size-2.5 shrink-0 rounded-full bg-emerald-500", collapsed && dot)} /> : null;
+    return badges.punchedIn ? (
+      <span role="img" aria-label="punched in" title="You're punched in" className={cn("size-2.5 shrink-0 rounded-full bg-emerald-500", collapsed && "absolute -right-1 -top-0.5 size-3 ring-2 ring-card")} />
+    ) : null;
   const b = badgeFor(href, badges, notifications, unread);
   if (!b || !badgeText(b.count)) return null;
-  if (collapsed) return <span role="img" aria-label={`${b.count} ${b.label}`} className={cn(dot, "bg-destructive")} />;
+  if (collapsed)
+    return (
+      <span role="img" aria-label={`${b.count} ${b.label}`} data-badge={href} className="absolute -right-2.5 -top-2 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-white ring-2 ring-card">
+        {miniCount(b.count)}
+      </span>
+    );
   return <CountBadge count={b.count} label={b.label} />;
 }
 
@@ -156,8 +165,9 @@ export function Sidebar({
       <div className={cn("shrink-0 border-t", collapsed ? "p-2" : "p-3")}>
         <Link
           href="/profile"
-          title={collapsed ? `${fullName(profile)} · ${ROLE_LABEL[profile.role]}` : undefined}
-          aria-label={collapsed ? `${fullName(profile)}, ${ROLE_LABEL[profile.role]} — Profile` : undefined}
+          title={collapsed ? `${fullName(profile)} · ${ROLE_LABEL[profile.role]} — Profile` : "Profile: your account, notifications and sign out"}
+          aria-label={`Profile — ${fullName(profile)}, ${ROLE_LABEL[profile.role]}`}
+          aria-current={pathname === "/profile" ? "page" : undefined}
           className={cn("flex items-center gap-3 rounded-lg p-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", collapsed && "justify-center")}
         >
           <UserAvatar person={profile} src={avatarUrl} />

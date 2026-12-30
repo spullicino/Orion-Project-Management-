@@ -76,3 +76,33 @@ export function readRecent(raw: string | null): SearchHit[] {
     return [];
   }
 }
+
+/** Looks like a project code ("OG5376", "val-001", "VAL 001"): letters then digits, nothing else. */
+export function looksLikeCode(q: string): boolean {
+  return /^[a-z]{1,8}[\s_-]?\d{1,8}$/i.test(q.trim());
+}
+
+/** The ways a code may be written in a project's code or name: "VAL 001" → ["val001", "val-001"]. */
+export function codeVariants(q: string): string[] {
+  const m = /^([a-z]{1,8})[\s_-]?(\d{1,8})$/i.exec(q.trim());
+  if (!m) return [];
+  const [l, d] = [m[1].toLowerCase(), m[2]];
+  return [`${l}${d}`, `${l}-${d}`];
+}
+
+/** Project rows found by code variant, as search hits (exact code first). Skips ones search already found. */
+export function projectCodeHits(rows: { id: string; code: string | null; name: string; status: string }[], q: string, already: SearchHit[]): SearchHit[] {
+  const have = new Set(already.filter((h) => h.kind === "project").map((h) => h.id));
+  const variants = codeVariants(q);
+  const flat = (s: string | null) => fold(s ?? "").replace(/[\s_-]/g, "");
+  return rows
+    .filter((p) => !have.has(p.id))
+    .map((p) => ({
+      kind: "project" as const,
+      id: p.id,
+      title: p.code ? `${p.code} – ${p.name}` : p.name,
+      subtitle: p.status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()),
+      link: `/projects/${p.id}/board`,
+      score: variants.some((v) => flat(p.code) === v.replace("-", "")) ? 1 : 0.95,
+    }));
+}

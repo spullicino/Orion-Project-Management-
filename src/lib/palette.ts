@@ -1,6 +1,6 @@
 // What Ctrl K / ⌘K shows: create actions, places, your assigned work, recent and search results.
 import { ticketRef } from "@/lib/aftersales";
-import { fold, groupHits, type SearchHit, type SearchKind } from "@/lib/search";
+import { fold, groupHits, looksLikeCode, type SearchHit, type SearchKind } from "@/lib/search";
 import { TICKET_STATUS } from "@/lib/status";
 import type { MyTask } from "@/types/board";
 
@@ -8,7 +8,8 @@ export type PaletteItem =
   | { type: "create"; id: string; title: string; subtitle: string; href: string; key: string }
   | { type: "nav"; id: string; title: string; subtitle?: string; href: string }
   | { type: "record"; id: string; hit: SearchHit };
-export type PaletteSection = { key: string; label: string; items: PaletteItem[] };
+/** `empty`: shown (not selectable) when a section that always appears has nothing in it yet. */
+export type PaletteSection = { key: string; label: string; items: PaletteItem[]; empty?: string };
 
 export type PaletteAction = { key: string; label: string; description: string; href: string };
 export type PaletteDest = { href: string; label: string; description?: string };
@@ -52,6 +53,8 @@ export function paletteSections(o: {
   actions: PaletteAction[];
   destinations: PaletteDest[];
   assigned: SearchHit[];
+  /** Assigned work still loading (null: couldn't be loaded). */
+  assignedState?: "loading" | "ready" | "error";
   recent: SearchHit[];
   results: SearchHit[];
 }): PaletteSection[] {
@@ -61,14 +64,26 @@ export function paletteSections(o: {
   const q = o.query.trim();
   const out: PaletteSection[] = [];
   if (!q) {
-    out.push({ key: "create", label: "Create", items: o.actions.map(create) });
-    out.push({ key: "assigned", label: "Assigned to me", items: o.assigned.map(record) });
-    out.push({ key: "recent", label: "Recent", items: o.recent.map(record) });
+    // These four always show, so you can see what's there (or why nothing is).
+    out.push({ key: "create", label: "Create", items: o.actions.map(create), empty: "Nothing you can create here — ask a manager if you need to." });
+    const state = o.assignedState ?? "ready";
+    out.push({
+      key: "assigned",
+      label: "Assigned to me",
+      items: o.assigned.map(record),
+      empty: state === "loading" ? "Loading your tasks and tickets…" : state === "error" ? "Couldn't load your tasks — check your connection, or open My Tasks." : "Nothing open is assigned to you.",
+    });
+    out.push({ key: "recent", label: "Recent", items: o.recent.map(record), empty: "Nothing yet — things you open from search show here." });
     out.push({ key: "nav", label: "Go to", items: o.destinations.map(nav) });
+    return out.filter((s) => s.items.length || s.empty);
   } else {
     out.push({ key: "create", label: "Create", items: o.actions.filter((a) => matches(q, commandTitle(a), a.label, a.description)).slice(0, 4).map(create) });
     out.push({ key: "nav", label: "Go to", items: o.destinations.filter((d) => matches(q, d.label, d.description)).slice(0, 5).map(nav) });
-    for (const g of groupHits(o.results)) out.push({ key: g.key, label: g.label, items: g.hits.map(record) });
+    const groups = groupHits(o.results);
+    // A project code ("OG5376"): the project itself goes first, above tasks that mention it.
+    const p = groups.findIndex((g) => g.key === "projects");
+    if (looksLikeCode(q) && p > 0 && groups[p].hits[0].score >= 0.9 && !(groups[0].hits[0]?.score >= 2)) groups.unshift(...groups.splice(p, 1));
+    for (const g of groups) out.push({ key: g.key, label: g.label, items: g.hits.map(record) });
   }
   return out.filter((s) => s.items.length);
 }

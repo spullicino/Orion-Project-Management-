@@ -1,8 +1,8 @@
 import { cn } from "@/lib/utils";
 
 /** Grey placeholder shapes shown while a page loads. */
-export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-lg bg-muted", className)} aria-hidden />;
+export function Skeleton({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  return <div className={cn("animate-pulse rounded-lg bg-muted", className)} style={style} aria-hidden />;
 }
 
 /** Announces loading to screen readers; the shapes inside are decorative. */

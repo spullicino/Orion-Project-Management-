@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { setTaskAssignee } from "@/app/(app)/projects/actions";
 import { UserAvatar } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { blockingTasks, DUE_STYLES, dueState, PRIORITIES, PRIORITY_META, REPEAT_OPTIONS, repeatLabel, shortDate } from "@/lib/board";
+import { blockingTasks, DUE_STYLES, WAITING_CLASS, waitingTone, dueState, PRIORITIES, PRIORITY_META, REPEAT_OPTIONS, repeatLabel, shortDate } from "@/lib/board";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { cn, fullName } from "@/lib/utils";
@@ -303,10 +303,11 @@ export function DependencyCell({ task }: { task: BoardTask }) {
   const { byId } = useBoard();
   if (!task.blocked_by.length) return <span className="text-sm text-muted-foreground">—</span>;
   const open = blockingTasks(task, byId);
+  const tone = waitingTone(open);
   return (
     <span
-      className={cn("inline-flex items-center gap-1 text-sm", open.length ? "font-medium text-destructive" : "text-muted-foreground")}
-      title={open.length ? `Waiting for: ${open.map((t) => t.title).join(", ")}` : "All tasks it depends on are done"}
+      className={cn("inline-flex items-center gap-1 text-sm", WAITING_CLASS[tone])}
+      title={open.length ? `Waiting for: ${open.map((t) => t.title).join(", ")}${tone === "late" ? " (one is overdue)" : ""}` : "All tasks it depends on are done"}
     >
       {open.length ? <Lock className="size-4" aria-hidden /> : <Link2 className="size-4" aria-hidden />}
       {open.length ? `Waiting (${open.length})` : `${task.blocked_by.length} done`}

@@ -6,13 +6,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasRole } from "@/lib/auth/roles";
 import { KIND_LABEL, assignedTaskHits, assignedTicketHits, nextIndex, paletteSections, type PaletteItem } from "@/lib/palette";
-import { RECENT_KEY, addRecent, helpHits, readRecent, type SearchHit, type SearchKind } from "@/lib/search";
+import { RECENT_KEY, addRecent, codeVariants, helpHits, projectCodeHits, readRecent, type SearchHit, type SearchKind } from "@/lib/search";
 import { OPEN_TICKET_STATUSES } from "@/lib/status";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import type { AppRole } from "@/types/database";
 import type { MyTask } from "@/types/board";
-import { createActions, sidebarGroups } from "./nav-items";
+import { createActions, PROFILE_ITEM, sidebarGroups } from "./nav-items";
 
 const OPEN_EVENT = "orion:search";
 /** Opens the search from anywhere (the 🔍 buttons). */
@@ -64,6 +64,7 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
   const [missing, setMissing] = useState(false);
   const [recent, setRecent] = useState<SearchHit[]>([]);
   const [assigned, setAssigned] = useState<SearchHit[]>([]);
+  const [assignedState, setAssignedState] = useState<"loading" | "ready" | "error">("loading");
   const [active, setActive] = useState(0);
   const [help, setHelp] = useState<Help | null>(null);
   const seq = useRef(0);
@@ -71,15 +72,21 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
 
   const access = useMemo(() => ({ role, aftersales, attendance }), [role, aftersales, attendance]);
   const actions = useMemo(() => createActions(access, { pathname, desktop: true }), [access, pathname]);
-  const navItems = useMemo(() => sidebarGroups(access).flatMap((g) => g.items), [access]);
+  // Every place in the menu, plus Profile (the name card at the bottom of the menu).
+  const navItems = useMemo(() => [...sidebarGroups(access).flatMap((g) => g.items), PROFILE_ITEM], [access]);
 
   // Your open tasks and tickets: the same light queries My Tasks uses, at most once a minute.
   const loadAssigned = useCallback(async () => {
-    if (!userId || Date.now() - loadedAt.current < 60_000) return;
+    if (!userId) return setAssignedState("ready");
+    if (Date.now() - loadedAt.current < 60_000) return;
     loadedAt.current = Date.now();
     const supabase = createClient();
+    let failed = false;
     const [tasks, tickets] = await Promise.all([
-      supabase.rpc("get_my_tasks").then(({ data }) => assignedTaskHits((data ?? []) as unknown as MyTask[], 4)),
+      supabase.rpc("get_my_tasks").then(({ data, error }) => {
+        if (error) failed = true;
+        return assignedTaskHits((data ?? []) as unknown as MyTask[], 4);
+      }),
       aftersales
         ? supabase
             .from("as_tickets")
@@ -90,8 +97,13 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
             .limit(3)
             .then(({ data }) => assignedTicketHits((data ?? []) as Parameters<typeof assignedTicketHits>[0]))
         : Promise.resolve([]),
-    ]).catch(() => [[], []] as SearchHit[][]);
+    ]).catch(() => {
+      failed = true;
+      return [[], []] as SearchHit[][];
+    });
     setAssigned([...tickets, ...tasks]);
+    setAssignedState(failed && !tickets.length && !tasks.length ? "error" : "ready");
+    if (failed) loadedAt.current = 0; // try again next time
   }, [userId, aftersales]);
 
   const show = useCallback(() => {
@@ -129,11 +141,26 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
     const mine = ++seq.current;
     const timer = setTimeout(async () => {
       setBusy(true);
-      const { data, error } = await createClient().rpc("search_all", { p_q: text, p_limit: 6 });
+      const supabase = createClient();
+      const variants = codeVariants(text);
+      const [{ data, error }, byCode] = await Promise.all([
+        supabase.rpc("search_all", { p_q: text, p_limit: 6 }),
+        // A project code written another way ("VAL 001" for VAL-001): look up the project by code or name too.
+        variants.length
+          ? supabase
+              .from("projects")
+              .select("id, code, name, status")
+              .eq("is_template", false)
+              .or(variants.flatMap((v) => [`code.ilike.*${v}*`, `name.ilike.*${v}*`]).join(","))
+              .limit(4)
+              .then((r) => (r.data ?? []) as Parameters<typeof projectCodeHits>[0])
+          : Promise.resolve([]),
+      ]);
       if (mine !== seq.current) return;
       setBusy(false);
       setMissing(!!error && /search_all/.test(error.message));
-      setHits(error ? [] : ((data ?? []) as SearchHit[]));
+      const found = error ? [] : ((data ?? []) as SearchHit[]);
+      setHits([...found, ...projectCodeHits(byCode, text, found)]);
       setActive(0);
     }, 200);
     return () => clearTimeout(timer);
@@ -146,10 +173,11 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
       actions,
       destinations: navItems.map((i) => ({ href: i.href, label: i.label, description: i.description })),
       assigned,
+      assignedState,
       recent,
       results: [...(tooShort ? [] : hits), ...local],
     });
-  }, [help, q, role, actions, navItems, assigned, recent, tooShort, hits]);
+  }, [help, q, role, actions, navItems, assigned, assignedState, recent, tooShort, hits]);
   const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
   const current = Math.min(active, Math.max(flat.length - 1, 0));
 
@@ -261,13 +289,19 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
                 <h2 id={`palette-h-${sec.key}`} className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   {sec.label}
                 </h2>
-                <ul role="presentation">{sec.items.map((item) => row(item, i++, sec.key === "recent" || sec.key === "assigned"))}</ul>
+                {sec.items.length ? (
+                  <ul role="presentation">{sec.items.map((item) => row(item, i++, sec.key === "recent" || sec.key === "assigned"))}</ul>
+                ) : (
+                  <p className="flex min-h-10 items-center gap-2 px-3 text-sm text-muted-foreground">
+                    {sec.key === "assigned" && assignedState === "loading" && <Loader2 className="size-4 animate-spin" aria-hidden />}
+                    {sec.empty}
+                  </p>
+                )}
               </section>
             ))}
-            {!text && !recent.length && <p className="px-3 pt-3 text-sm text-muted-foreground">Type a ticket number (e.g. 1010), a customer, site, phone number, project or task. Things you open show here next time.</p>}
             {text && !busy && !tooShort && !flat.length && <p className="p-3 text-sm text-muted-foreground">Nothing found for “{text}”.</p>}
           </div>
-          <p className="hidden items-center gap-3 border-t px-4 py-2 text-xs text-muted-foreground md:flex">
+          <p className="hidden shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t px-4 py-2.5 text-xs leading-5 text-muted-foreground md:flex">
             <span><kbd className="rounded border px-1">↑</kbd> <kbd className="rounded border px-1">↓</kbd> move</span>
             <span><kbd className="rounded border px-1">Enter</kbd> open</span>
             <span><kbd className="rounded border px-1">Esc</kbd> close</span>

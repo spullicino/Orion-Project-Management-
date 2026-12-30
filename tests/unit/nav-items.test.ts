@@ -64,7 +64,8 @@ describe("More", () => {
     for (const role of ROLES)
       for (const aftersales of [false, true]) {
         const sidebar = new Map(sidebarGroups({ role, aftersales, attendance: true }).flatMap((g) => g.items).map((i) => [i.href, i.label]));
-        for (const item of moreNav({ role, aftersales, attendance: true })) expect(item.label, `${role} ${item.href}`).toBe(sidebar.get(item.href));
+        // Profile: on a computer it's the name card at the bottom of the menu, not a row.
+        for (const item of moreNav({ role, aftersales, attendance: true })) if (item.href !== "/profile") expect(item.label, `${role} ${item.href}`).toBe(sidebar.get(item.href));
       }
   });
   it("a technician reaches My Tasks, Schedule, Material requests and Daily Update in two taps (More → item)", () => {
@@ -103,7 +104,8 @@ function previousSidebar(role: AppRole, aftersales: boolean, attendance: boolean
   const admin = role === "admin";
   return [
     "/home", ...(manager ? ["/overview"] : []), "/projects", ...(aftersales ? ["/aftersales"] : []), ...(attendance ? ["/attendance"] : []),
-    "/daily-update", "/chats", "/profile", "/notifications",
+    // Profile: now only the name card at the bottom of the menu (Prompt 5B), checked below.
+    "/daily-update", "/chats", "/notifications",
     "/my-tasks", "/schedule", "/materials", "/personal", ...(manager ? ["/products", "/clients"] : []),
     ...(admin ? ["/admin", "/admin/activity", "/admin/audit"] : []), "/help",
   ];
@@ -117,14 +119,14 @@ describe("desktop sidebar groups", () => {
       "Work: Projects, Schedule, Chats",
       "Operations: Material requests",
       "People & clients: Personal",
-      "Account: Help, Profile",
+      "Support: Help",
     ]);
     expect(groups({ role: "technician", aftersales: true, attendance: true })).toEqual([
       "Today: Home, Notifications, My Tasks, Daily Update",
       "Work: Projects, Aftersales, Schedule, Chats",
       "Operations: Time & Attendance, Material requests, Maintenance",
       "People & clients: Personal",
-      "Account: Help, Profile",
+      "Support: Help",
     ]);
     expect(groups(MANAGER)).toEqual([
       "Today: Home, Notifications, My Tasks, Daily Update",
@@ -132,7 +134,7 @@ describe("desktop sidebar groups", () => {
       "Operations: Time & Attendance, Material requests, Products",
       `People & clients: ${PROJECT_CUSTOMERS}, Personal`,
       "Review: Team overview",
-      "Account: Help, Profile",
+      "Support: Help",
     ]);
     expect(groups(ADMIN)).toEqual([
       "Today: Home, Notifications, My Tasks, Daily Update",
@@ -140,8 +142,12 @@ describe("desktop sidebar groups", () => {
       "Operations: Time & Attendance, Material requests, Maintenance, Products",
       `People & clients: ${CUSTOMERS_AND_SITES}, Personal`,
       "Review: Team overview",
-      "Admin: Admin, Activity, Audit log, Help, Profile",
+      "Admin: Admin, Activity, Audit log, Help",
     ]);
+  });
+  it("Profile once: the card at the bottom, not a menu row as well", () => {
+    for (const role of ROLES) expect(sidebarGroups({ role, aftersales: true, attendance: true }).flatMap((g) => g.items.map((i) => i.href))).not.toContain("/profile");
+    expect(src("src/components/layout/sidebar.tsx")).toContain('href="/profile"');
   });
   it("group order is fixed; empty groups are left out", () => {
     const order = ["today", "work", "operations", "people", "review", "admin"];

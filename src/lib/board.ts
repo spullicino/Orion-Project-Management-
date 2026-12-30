@@ -63,7 +63,7 @@ export const PRIORITIES: { value: Priority; label: string; color: string }[] = [
 export const PRIORITY_META = Object.fromEntries(PRIORITIES.map((p) => [p.value, p])) as Record<Priority, (typeof PRIORITIES)[number]>;
 
 /** A task is blocked if any task it depends on isn't finished yet. */
-export function blockingTasks(task: Pick<BoardTask, "blocked_by">, byId: Map<string, Pick<BoardTask, "completed_at" | "title" | "id">>) {
+export function blockingTasks<T extends Pick<BoardTask, "completed_at" | "title" | "id">>(task: Pick<BoardTask, "blocked_by">, byId: Map<string, T>): T[] {
   return task.blocked_by.map((id) => byId.get(id)).filter((t): t is NonNullable<typeof t> => !!t && !t.completed_at);
 }
 
@@ -234,3 +234,14 @@ export function kanbanGroupTag(group: string, column: string | null, statusNames
   const looksLikeStatus = statusNames.some((n) => norm(n) === g) || STATUS_WORDS.includes(g);
   return { show: true, text: looksLikeStatus ? `Group: ${group}` : group };
 }
+
+/**
+ * Colour of "Waiting (n)" (a task waiting for other tasks): amber while it
+ * waits, red only when a task it waits for is itself overdue — the same rule
+ * as project health. Grey when nothing is left to wait for.
+ */
+export function waitingTone(open: { due_date: string | null }[], today = todayISO()): "late" | "waiting" | "clear" {
+  if (!open.length) return "clear";
+  return open.some((t) => !!t.due_date && t.due_date < today) ? "late" : "waiting";
+}
+export const WAITING_CLASS = { late: "font-medium text-destructive", waiting: "font-medium text-amber-700 dark:text-amber-300", clear: "text-muted-foreground" } as const;
