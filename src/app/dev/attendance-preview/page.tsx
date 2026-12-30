@@ -216,7 +216,7 @@ export default async function AttendancePreview({ searchParams }: { searchParams
             />
           )}
         </main>
-        <BottomTabs isManager aftersales attendance punchedIn ticketCount={2} />
+        <BottomTabs role="manager" aftersales attendance punchedIn ticketCount={2} />
       </NotificationsProvider>
     </UnreadProvider>
   );

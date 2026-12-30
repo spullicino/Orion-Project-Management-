@@ -1,15 +1,16 @@
 import { notFound } from "next/navigation";
 import { UnreadProvider } from "@/components/chat/unread-provider";
 import { Sidebar } from "@/components/layout/sidebar";
-import { PhoneMenu } from "@/components/profile/phone-menu";
+import { BottomTabs } from "@/components/layout/bottom-tabs";
 import { NotificationsProvider } from "@/components/notifications/notifications-provider";
 import type { Profile } from "@/types/database";
 
-/** Development-only: the desktop menu (and, on a phone, the Profile menu) — ?role=technician|manager|admin, ?aftersales=0. */
-export default async function SidebarPreview({ searchParams }: { searchParams: Promise<{ role?: string; aftersales?: string }> }) {
+/** Development-only: the desktop menu, and on a phone the bottom bar with Create and More — ?role=basic|technician|manager|admin, ?aftersales=0, ?attendance=0. */
+export default async function SidebarPreview({ searchParams }: { searchParams: Promise<{ role?: string; aftersales?: string; attendance?: string }> }) {
   const sp = await searchParams;
   const role = (["basic", "technician", "manager", "admin"].includes(sp.role ?? "") ? sp.role : "admin") as Profile["role"];
   const aftersales = sp.aftersales !== "0";
+  const attendance = sp.attendance !== "0";
   if (process.env.NODE_ENV !== "development") notFound();
   const now = new Date().toISOString();
   const profile = {
@@ -17,13 +18,16 @@ export default async function SidebarPreview({ searchParams }: { searchParams: P
     role, status: "active", approved_by: null, approved_at: null, created_at: now, updated_at: now,
   } as Profile;
   return (
-    <UnreadProvider initial={0}>
+    <UnreadProvider initial={4}>
       <NotificationsProvider userId="me" initial={2}>
         <div className="flex min-h-dvh">
-          <Sidebar profile={profile} avatarUrl={null} newRequests={1} aftersales={aftersales} attendance ticketCount={1} />
-          <main className="flex-1 p-4 md:p-8">
-            <PhoneMenu role={role} aftersales={aftersales} />
+          <Sidebar profile={profile} avatarUrl={null} newRequests={1} aftersales={aftersales} attendance={attendance} ticketCount={1} />
+          <main className="flex-1 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:p-8">
+            {Array.from({ length: 30 }, (_, i) => (
+              <p key={i} className="border-b py-3">Page content line {i + 1}</p>
+            ))}
           </main>
+          <BottomTabs role={role} newRequests={2} aftersales={aftersales} attendance={attendance} punchedIn ticketCount={3} />
         </div>
       </NotificationsProvider>
     </UnreadProvider>

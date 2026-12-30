@@ -90,6 +90,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       people={people}
       targets={targets}
       focus={sp.booking && UUID.test(sp.booking) ? sp.booking : null}
+      openBook={sp.book === "1"}
     />
   );
 }

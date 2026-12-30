@@ -51,7 +51,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
   const filtered = !!(sp.q || sp.category || sp.priority || sp.customer);
   return (
     <>
-      <PageHeader title="Tickets" description="Aftersales requests from customers." actions={<NewTicketButton lookups={lookups} />} />
+      <PageHeader title="Tickets" description="Aftersales requests from customers." actions={<NewTicketButton lookups={lookups} openOnLoad={sp.new === "1"} />} />
       <div className="grid gap-4">
         <TicketFilters view={view} categories={lookups.categories} counts={{ open: open.count ?? 0, mine: mine.count ?? 0, unassigned: unassigned.count ?? 0, overdue: overdue.error ? undefined : (overdue.count ?? 0) }} />
         <TicketList tickets={tickets} empty={filtered ? "No tickets match these filters." : EMPTY[view]} nowMs={nowMs()} />

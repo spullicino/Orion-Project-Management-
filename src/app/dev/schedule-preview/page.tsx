@@ -10,7 +10,7 @@ import { BookDemo } from "./book-demo";
 const maltaToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Malta" }).format(new Date());
 
 /** Development-only: the Aftersales Schedule with sample data (?view=day|week|month, ?page=book|details|ticket, ?who=all|me, ?aftersales=0 for someone without Aftersales). */
-export default async function SchedulePreview({ searchParams }: { searchParams: Promise<{ view?: string; page?: string; who?: string; aftersales?: string }> }) {
+export default async function SchedulePreview({ searchParams }: { searchParams: Promise<{ view?: string; page?: string; who?: string; aftersales?: string; book?: string }> }) {
   if (process.env.NODE_ENV !== "development") notFound();
   const sp = await searchParams;
   const today = maltaToday();
@@ -67,6 +67,7 @@ export default async function SchedulePreview({ searchParams }: { searchParams: 
           who={sp.who ?? "all"}
           meId="me"
           canWork={!off}
+          openBook={sp.book === "1"}
           aftersales={!off}
           bookings={off ? [] : bookings}
           leave={named}

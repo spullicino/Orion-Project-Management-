@@ -3,7 +3,6 @@ import { SignOutButton } from "@/components/pwa/sign-out-button";
 import { PageHeader } from "@/components/layout/page-header";
 import { NotificationSettings } from "@/components/notifications/notification-settings";
 import { AvatarUpload } from "@/components/profile/avatar-upload";
-import { PhoneMenu } from "@/components/profile/phone-menu";
 import { InstallCard } from "@/components/pwa/install-card";
 import { ProfileForm } from "@/components/profile/profile-form";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -21,10 +20,9 @@ export const metadata: Metadata = { title: "Profile" };
 export default async function ProfilePage() {
   const profile = await requireActiveProfile();
   const supabase = await createClient();
-  const [[avatarUrl], prefs, aftersales, attendance] = await Promise.all([
+  const [[avatarUrl], prefs, attendance] = await Promise.all([
     resolveAvatarUrls(supabase, [profile.avatar_url]),
     loadPrefs(),
-    getModuleLevel(profile, "aftersales"),
     getModuleLevel(profile, "attendance"),
   ]);
   // My employment details (Time & Attendance; database update 0044). Read only here.
@@ -103,7 +101,6 @@ export default async function ProfilePage() {
             </CardContent>
           </Card>
 
-          <PhoneMenu role={profile.role} aftersales={!!aftersales} />
           <SignOutButton />
           <p className="text-center text-xs text-muted-foreground">
             App version {(process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "dev").slice(0, 7)}

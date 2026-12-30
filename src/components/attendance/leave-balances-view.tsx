@@ -123,7 +123,7 @@ export function LeaveBalancesView({ year, years, rows }: { year: number; years: 
         </CardContent>
       </Card>
 
-      <div className="sticky bottom-20 flex flex-wrap items-center justify-end gap-3 rounded-xl border bg-card/95 p-3 shadow-sm backdrop-blur md:bottom-4">
+      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] flex flex-wrap items-center justify-end gap-3 rounded-xl border bg-card/95 p-3 shadow-sm backdrop-blur md:bottom-4">
         <span className="text-sm text-muted-foreground">{changes.length ? `${changes.length} ${changes.length === 1 ? "change" : "changes"} for ${year}` : "Type hours next to a name"}</span>
         <Button onClick={save} disabled={busy || !changes.length || reason.trim().length < 3}>
           {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Save aria-hidden />} Save all

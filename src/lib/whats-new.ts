@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-31-phone-bar",
+    date: "2026-12-31",
+    title: "📱 New bottom bar on phones",
+    body: "Five tabs: Today, Projects, + Create, Aftersales (or Schedule) and More. + Create starts a task, ticket, daily update, material request or visit. More has My Tasks, Schedule, Material requests, Daily Update, Chats and everything else. Profile is now just your account and settings.",
+    help: "/help#getting-started",
+  },
+  {
     id: "2026-12-30-names",
     date: "2026-12-30",
     title: "🏷️ Same names everywhere",

@@ -20,9 +20,10 @@ const closingEmail = {
   text: 'Dear {name},\n\nYour ticket {ticket} "{subject}" has been resolved and closed.\n\nWe hope we have helped you to your satisfaction. If anything is still not right, just reply to this email and we will look at it again.',
 };
 
-export default async function AftersalesPreview({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+export default async function AftersalesPreview({ searchParams }: { searchParams: Promise<{ page?: string; new?: string }> }) {
   if (process.env.NODE_ENV !== "development") notFound();
-  const page = (await searchParams).page ?? "list";
+  const sp = await searchParams;
+  const page = sp.page ?? "list";
   const now = nowMs();
   const ago = (h: number) => new Date(now - h * 3600_000).toISOString();
   const lookups: AsLookups = {
@@ -136,7 +137,7 @@ export default async function AftersalesPreview({ searchParams }: { searchParams
   return (
     <>
       <AftersalesTabs />
-      <PageHeader title="Tickets" description="Aftersales requests from customers." actions={<NewTicketButton lookups={lookups} />} />
+      <PageHeader title="Tickets" description="Aftersales requests from customers." actions={<NewTicketButton lookups={lookups} openOnLoad={sp.new === "1"} />} />
       <div className="grid gap-4">
         <TicketFilters view="open" categories={lookups.categories} counts={{ open: 3, mine: 1, unassigned: 1 }} />
         <TicketList tickets={tickets} empty="" nowMs={now} />

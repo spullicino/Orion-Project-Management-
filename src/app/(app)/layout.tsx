@@ -82,13 +82,13 @@ export default async function AppLayout({
             <OfflineBanner />
             <main
               id="main"
-              className="mx-auto w-full min-w-0 max-w-6xl flex-1 overflow-x-clip px-4 pb-28 pt-5 md:px-8 md:pb-10 md:pt-8"
+              className="mx-auto w-full min-w-0 max-w-6xl flex-1 overflow-x-clip px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-5 md:px-8 md:pb-10 md:pt-8"
             >
               <OutboxPanel compact />
               {children}
             </main>
           </div>
-          <BottomTabs isManager={isManager} newRequests={newRequests} aftersales={!!aftersales} attendance={!!attendance} punchedIn={punchedIn} ticketCount={ticketCount} />
+          <BottomTabs role={profile.role} newRequests={newRequests} aftersales={!!aftersales} attendance={!!attendance} punchedIn={punchedIn} ticketCount={ticketCount} />
           <InstallPrompt />
           <OfflineWarmup />
           <ActivityPing />

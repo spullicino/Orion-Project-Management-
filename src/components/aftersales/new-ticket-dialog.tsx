@@ -2,7 +2,7 @@
 
 import { Loader2, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { createTicket } from "@/app/(app)/aftersales/actions";
 import { Button } from "@/components/ui/button";
@@ -16,8 +16,15 @@ import type { TicketPriority } from "@/types/database";
 import { CustomerPicker } from "./customer-picker";
 
 /** Staff open a ticket themselves (e.g. after a phone call). Emails to support@ will open them automatically (stage 2). */
-export function NewTicketButton({ lookups, presetCustomer }: { lookups: AsLookups; presetCustomer?: { id: string; name: string } }) {
-  const [open, setOpen] = useState(false);
+export function NewTicketButton({ lookups, presetCustomer, openOnLoad = false }: { lookups: AsLookups; presetCustomer?: { id: string; name: string }; /** Opened from a link (+ Create → Ticket: /aftersales?new=1). */ openOnLoad?: boolean }) {
+  const [open, setOpen] = useState(openOnLoad);
+  // Drop ?new=1 from the address so going back or refreshing doesn't open it again.
+  useEffect(() => {
+    if (!openOnLoad) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("new");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+  }, [openOnLoad]);
   return (
     <>
       <Button onClick={() => setOpen(true)}>

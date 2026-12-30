@@ -1,68 +1,164 @@
 "use client";
 
+import { ChevronRight, Menu, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
+import { UnreadBadge, useUnread } from "@/components/chat/unread-provider";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { UnreadBadge } from "@/components/chat/unread-provider";
-import { isActive, phoneNav } from "./nav-items";
+import type { AppRole } from "@/types/database";
+import { createActions, isActive, moreNav, phoneTabs, type Access, type NavItem } from "./nav-items";
 
+/**
+ * Phone bottom bar (hidden on computers): Today · Projects · + Create · Aftersales (or Schedule) · More.
+ * Opaque, 64 px tall plus the phone's safe area; pages leave room for it (see the app layout).
+ */
 export function BottomTabs({
-  isManager = false,
+  role,
   newRequests = 0,
   aftersales = false,
   attendance = false,
   punchedIn = false,
   ticketCount = 0,
 }: {
-  isManager?: boolean;
+  role: AppRole;
+  /** New material requests (managers): shown on Team overview in More. */
   newRequests?: number;
-  /** Can use Aftersales: adds a 6th tab. */
   aftersales?: boolean;
-  /** Can use Time & Attendance: adds it as the last tab. */
   attendance?: boolean;
-  /** Green dot on Attendance while I'm punched in. */
+  /** Green dot on Time & Attendance (in More) while I'm punched in. */
   punchedIn?: boolean;
   /** Open tickets assigned to me + open ones nobody has. */
   ticketCount?: number;
 }) {
   const pathname = usePathname();
-  const items = phoneNav(isManager, aftersales, attendance);
+  const access: Access = { role, aftersales, attendance };
+  const tabs = phoneTabs(access);
+  const more = moreNav(access);
+  const [sheet, setSheet] = useState<"create" | "more" | null>(null);
+  const { unread } = useUnread();
+  const showsOverview = more.some((i) => i.href === "/overview");
+  // More is "open" when you're on one of its pages (not on a tab's).
+  const tabHrefs = tabs.flatMap((t) => (t.href ? [t.href] : []));
+  const onMorePage = !tabHrefs.some((h) => isActive(pathname, h)) && more.some((i) => isActive(pathname, i.href));
+
+  const tabClass = (active: boolean) =>
+    cn(
+      "flex h-16 w-full flex-col items-center justify-center gap-1 px-0.5 text-xs font-medium leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+      active ? "text-primary" : "text-muted-foreground",
+    );
+
   return (
-    <nav
-      aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80 pb-safe md:hidden"
+    <>
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-safe md:hidden">
+        <ul className="grid" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+          {tabs.map((t) => {
+            if (t.key === "create")
+              return (
+                <li key={t.key}>
+                  <button type="button" onClick={() => setSheet("create")} className={tabClass(false)} aria-haspopup="dialog">
+                    <span className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                      <Plus className="size-5" aria-hidden />
+                    </span>
+                    <span>{t.label}</span>
+                  </button>
+                </li>
+              );
+            if (t.key === "more")
+              return (
+                <li key={t.key}>
+                  <button type="button" onClick={() => setSheet("more")} className={tabClass(onMorePage)} aria-haspopup="dialog">
+                    <span className="relative flex h-8 items-center">
+                      <Menu className={cn("size-6", onMorePage && "stroke-[2.4]")} aria-hidden />
+                      {(unread > 0 || (showsOverview && newRequests > 0)) && (
+                        <span className="absolute -right-1 top-0.5 size-2.5 rounded-full bg-destructive ring-2 ring-card" role="img" aria-label="Something new in More" />
+                      )}
+                    </span>
+                    <span>{t.label}</span>
+                  </button>
+                </li>
+              );
+            const active = isActive(pathname, t.href!);
+            const Icon = t.icon!;
+            return (
+              <li key={t.key}>
+                <Link href={t.href!} aria-current={active ? "page" : undefined} className={tabClass(active)}>
+                  <span className="relative flex h-8 items-center">
+                    <Icon className={cn("size-6", active && "stroke-[2.4]")} aria-hidden />
+                    {t.key === "aftersales" && <CountBadge count={ticketCount} label="tickets for you" className="absolute -right-3 top-0" />}
+                  </span>
+                  <span>{t.label}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      <Sheet open={sheet === "create"} onOpenChange={(o) => setSheet(o ? "create" : null)}>
+        <SheetContent title="Create" description="Start something new" className="h-auto max-h-[85dvh] md:hidden">
+          <div className="overflow-y-auto overscroll-contain px-4 pb-4 pt-2">
+            <h2 className="px-1 pb-2 text-lg font-semibold">Create</h2>
+            <ul className="grid gap-2">
+              {createActions(access).map(({ key, label, description, href, icon: Icon }) => (
+                <li key={key}>
+                  <Link href={href} onClick={() => setSheet(null)} className="flex min-h-14 items-center gap-3 rounded-xl border bg-card px-4 py-3 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                      <Icon className="size-5" aria-hidden />
+                    </span>
+                    <span className="grid flex-1">
+                      <span className="font-medium">{label}</span>
+                      <span className="text-sm text-muted-foreground">{description}</span>
+                    </span>
+                    <ChevronRight className="size-5 text-muted-foreground" aria-hidden />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={sheet === "more"} onOpenChange={(o) => setSheet(o ? "more" : null)}>
+        <SheetContent title="More" description="Everything else in the app" className="h-auto max-h-[85dvh] md:hidden">
+          <div className="overflow-y-auto overscroll-contain px-4 pb-4 pt-2">
+            <h2 className="px-1 pb-2 text-lg font-semibold">More</h2>
+            <ul className="grid gap-1">
+              {more.map((item) => (
+                <li key={item.href}>
+                  <MoreLink item={item} active={isActive(pathname, item.href)} onGo={() => setSheet(null)} newRequests={newRequests} punchedIn={punchedIn} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </SheetContent>
+      </Sheet>
+    </>
+  );
+}
+
+function MoreLink({ item, active, onGo, newRequests, punchedIn }: { item: NavItem; active: boolean; onGo: () => void; newRequests: number; punchedIn: boolean }) {
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      onClick={onGo}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active ? "bg-primary/10 text-primary" : "hover:bg-accent",
+      )}
     >
-      <ul className={cn("grid", items.length > 5 ? "grid-cols-6" : items.length === 5 ? "grid-cols-5" : "grid-cols-4")}>
-        {items.map(({ href, label, icon: Icon }) => {
-          const active = isActive(pathname, href);
-          return (
-            <li key={href}>
-              <Link
-                href={href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex min-h-16 flex-col items-center justify-center gap-1 px-0.5 text-[11px] font-medium leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                  // Six tabs on the narrowest phones (e.g. iPhone SE): slightly smaller labels so they don't touch.
-                  items.length > 5 && "max-[359px]:text-[10px] max-[359px]:tracking-tight",
-                  active ? "text-primary" : "text-muted-foreground",
-                )}
-              >
-                <span className="relative">
-                  <Icon className={cn("size-6", active && "stroke-[2.4]")} aria-hidden />
-                  {href === "/chats" && <UnreadBadge className="absolute -right-3 -top-1.5" />}
-                  {href === "/overview" && <CountBadge count={newRequests} label="new material requests" className="absolute -right-3 -top-1.5" />}
-                  {href === "/attendance" && punchedIn && (
-                    <span className="absolute -right-1 -top-0.5 size-2.5 rounded-full bg-success ring-2 ring-card" role="img" aria-label="punched in" />
-                  )}
-                  {href === "/aftersales" && <CountBadge count={ticketCount} label="tickets for you" className="absolute -right-3 -top-1.5" />}
-                </span>
-                <span className="text-center">{label}</span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+      <Icon className={cn("size-5 shrink-0", active ? "text-primary" : "text-muted-foreground")} aria-hidden />
+      <span className="grid flex-1">
+        <span className="font-medium">{item.label}</span>
+        {item.description && <span className="text-sm text-muted-foreground">{item.description}</span>}
+      </span>
+      {item.href === "/chats" && <UnreadBadge />}
+      {item.href === "/overview" && <CountBadge count={newRequests} label="new material requests" />}
+      {item.href === "/attendance" && punchedIn && <span className="size-2.5 rounded-full bg-success" role="img" aria-label="punched in" />}
+    </Link>
   );
 }
 

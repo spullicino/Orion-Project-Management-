@@ -63,10 +63,11 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Find your way around",
         steps: [
-          "**On a phone:** use the bar at the bottom — Home, Projects, Daily Update and Chats. Managers and admins have **Overview** (Team overview) in place of Daily Update. If you use Aftersales or Time & Attendance, they have their own tabs too.",
-          "**Profile** is your **picture at the top right** on a phone.",
+          "**On a phone:** use the bar at the bottom — **Today**, **Projects**, **+ Create**, **Aftersales** (or **Schedule** if you don't use Aftersales) and **More**.",
+          "**+ Create** starts a task, ticket, daily update, material request or visit — only the ones you can do are listed.",
+          "**More** has everything else: My Tasks, Schedule, Material requests, Daily Update, Chats, Personal, Help and Profile (and Team overview, Time & Attendance, Products, Customers and Admin if you have them).",
+          "**Profile** (your account, notifications, appearance and sign out) is in **More**, or tap your **picture at the top right**.",
           "**On a computer:** use the menu on the left.",
-          "My Tasks, Personal and Help are in the left menu on a computer, or under **Profile** (your picture at the top right) on a phone.",
           "The 🔔 bell at the top shows your notifications.",
           "The **📅** at the top (next to the bell) opens the **Schedule**: who is off on which day — and, if you use Aftersales, the booked visits and maintenance due.",
           "To see the latest, tap **⟳ Refresh** at the top (or in the left menu on a computer), or **pull the page down** from the top on a phone.",
@@ -84,7 +85,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "See who is off, and who is where",
         steps: [
-          "Tap **📅** at the top of the screen (on a computer, **Schedule** in the left menu; on a phone it's also under **Profile**).",
+          "Tap **📅** at the top of the screen (on a computer, **Schedule** in the left menu; on a phone it's also in the bottom bar or under **More**).",
           "Everyone sees **who is off** (🌴): the whole day, the morning, the afternoon or some hours. Only approved leave shows — never the type of leave or the note.",
           "If you use **Aftersales**, the **booked visits** and **maintenance due** (🔧) show too. See **Aftersales → Schedule: book visits** in Help to book one.",
           "Switch between **Day**, **Week** and **Month**, and use ‹ **Today** › to move. In **Month**, tap a day to open it.",
@@ -126,7 +127,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "See today's updates and material requests at a glance",
         minRole: "manager",
         steps: [
-          "Open **Home** — the two cards at the top show **Daily updates today** and **Material requests** for your projects. On a phone you can also tap **Overview** in the bottom bar.",
+          "Open **Home** — the two cards at the top show **Daily updates today** and **Material requests** for your projects. On a phone you can also open **More → Team overview**.",
           "**Daily updates today** shows how many people have posted, who hasn't yet, and the latest updates. Tap an update to read it in full, or **See all daily updates** for photos, other days and PDF reports.",
           "**Material requests** shows new (not yet ordered), open and late requests, most urgent first. Tap one to open it and mark it ordered or delivered.",
           "A red number on **Overview** means there are new material requests waiting.",
@@ -387,7 +388,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: "My Tasks",
     icon: "ListChecks",
     summary: "Everything assigned to you across all projects, in one list.",
-    where: "My Tasks (left menu, or Profile on a phone)",
+    where: "My Tasks (left menu, or More on a phone)",
     guides: [
       {
         title: "Give a colleague a general task (not linked to a project)",
@@ -530,7 +531,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "There's **one customer list** for projects and Aftersales. When you create a project, pick its **Customer**, or choose **+ New customer…** to add one.",
           "Aftersales users manage customers in **Aftersales → Customers & sites**: their projects, contacts, sites and tickets on one page. Managers can add the **logo** there — it appears on client links and Gantt exports.",
-          "Managers who don't use Aftersales see the customers of projects under **Project customers** (left menu, or Profile on a phone) — names and logos only.",
+          "Managers who don't use Aftersales see the customers of projects under **Project customers** (left menu, or More on a phone) — names and logos only.",
         ],
       },
     ],
@@ -743,7 +744,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "Keep the product list",
         minRole: "manager",
         steps: [
-          "Open **Products** in the menu (on phones: **Profile → Products**).",
+          "Open **Products** in the menu (on phones: **More → Products**).",
           "Tap **Add product**: name, unit, and optionally a category (e.g. Electrical) and product code.",
           "Tap **Export to Excel** to download the whole list as a spreadsheet (columns Name, Unit, Category, Code).",
           "To add many products at once, add new rows at the bottom of that spreadsheet, save it, then tap **Import from Excel → Choose Excel or CSV file** and pick it. You can also copy the cells in Excel and paste them in.",
@@ -829,7 +830,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: "Personal notes & to-dos",
     icon: "NotebookTabs",
     summary: "Your own private list and notes. Nobody else can see them — not even administrators.",
-    where: "Personal (left menu, Home, or Profile on a phone)",
+    where: "Personal (left menu, Home, or More on a phone)",
     guides: [
       {
         title: "Add a personal to-do",
@@ -863,7 +864,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Turn on phone notifications",
         steps: [
-          "Open **Profile** (on a phone: your picture at the top right).",
+          "Open **Profile** (on a phone: **More → Profile**, or your picture at the top right).",
           "Under **Notifications** tap **Turn on notifications** and allow them when your phone asks.",
           "Tap **Send a test** to check it works.",
         ],
@@ -956,7 +957,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Update your details",
         steps: [
-          "Open **Profile** (on a phone: your picture at the top right).",
+          "Open **Profile** (on a phone: **More → Profile**, or your picture at the top right).",
           "Change your name or phone number and tap **Save changes**.",
           "Tap your picture to upload a new photo.",
         ],
@@ -1232,7 +1233,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Who can use Aftersales",
         steps: [
-          "Aftersales is a separate module. You only see it if an administrator gave you access — then it's in the bottom bar on phones (after **Projects**) and in the menu on computers.",
+          "Aftersales is a separate module. You only see it if an administrator gave you access — then it's in the bottom bar on phones (after **+ Create**) and in the menu on computers.",
           "The red number on it counts open tickets **assigned to you**, plus open tickets **nobody has taken** yet.",
           "Your open tickets also show as **My tickets** at the top of **My Tasks** (and on Home) — overdue ones first.",
           "**Agents** handle tickets, customers and sites. **Managers** can also delete, and change the categories. Administrators are always managers.",

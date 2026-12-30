@@ -3,7 +3,7 @@
 import { CalendarPlus, ChevronLeft, ChevronRight, Palmtree, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { addDays, type MaintKind } from "@/lib/maintenance";
@@ -46,6 +46,7 @@ export function ScheduleView({
   people,
   targets,
   focus,
+  openBook = false,
 }: {
   view: View;
   date: string;
@@ -63,11 +64,20 @@ export function ScheduleView({
   people: AsPerson[];
   targets: BookTarget[];
   focus: string | null;
+  /** Opened from a link (+ Create → Visit: /schedule?book=1): start on "Book a visit". */
+  openBook?: boolean;
 }) {
   const router = useRouter();
   const [openId, setOpen] = useState<string | null>(focus);
   const open = bookings.find((b) => b.id === openId) ?? null;
-  const [book, setBook] = useState<{ target?: BookTarget; date: string } | null>(null);
+  const [book, setBook] = useState<{ target?: BookTarget; date: string } | null>(openBook && canWork ? { date: today } : null);
+  // Drop ?book=1 from the address so going back or refreshing doesn't open it again.
+  useEffect(() => {
+    if (!openBook) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("book");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+  }, [openBook]);
   const person = who === "me" ? meId : who === "all" ? null : who;
   const href = (p: { view?: View; date?: string; who?: string }) => {
     const q = new URLSearchParams({ view: p.view ?? view, date: p.date ?? date, who: p.who ?? who });
