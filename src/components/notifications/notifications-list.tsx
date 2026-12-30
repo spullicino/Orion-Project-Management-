@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { loadNotifications, markNotificationsRead, reportUnreadMismatch, type Notification } from "@/app/(app)/notifications/actions";
 import { Button } from "@/components/ui/button";
 import { listTime } from "@/lib/chat";
-import { fileLabel, projectLabel, wholeMessageShown } from "@/lib/notification-read";
+import { fileLabel, isUnread, notificationLook, projectLabel, showMarkAllRead, wholeMessageShown } from "@/lib/notification-read";
 import { cn } from "@/lib/utils";
 import { useNotifications } from "./notifications-provider";
 
@@ -35,10 +35,9 @@ export function NotificationsList({ initial }: { initial: Notification[] }) {
   const [pending, start] = useTransition();
   const { refresh, count, atLeast } = useNotifications();
   const router = useRouter();
-  const unread = items.filter((n) => !n.read_at).length;
   // The badge never shows fewer than the unread items on this screen. If it had fewer, say so in the
   // server logs ("[badges] … page shows N unread, badge had M") so the gap can be traced.
-  const onScreen = initial.filter((n) => !n.read_at).length;
+  const onScreen = initial.filter(isUnread).length;
   const badgeAtOpen = useRef(count);
   useEffect(() => {
     if (onScreen > badgeAtOpen.current) {
@@ -69,7 +68,7 @@ export function NotificationsList({ initial }: { initial: Notification[] }) {
 
   return (
     <div className="grid content-start gap-3">
-      {unread > 0 && (
+      {showMarkAllRead(items, count) && (
         <Button
           variant="outline"
           className="justify-self-start"
@@ -132,12 +131,13 @@ function NotificationRow({ n, onOpen, onRead }: { n: Notification; onOpen: () =>
     ro.observe(el);
     return () => ro.disconnect();
   }, [n.body]);
-  const canTick = !n.read_at && wholeMessageShown(n, clamped);
+  const look = notificationLook(n);
+  const canTick = look.unread && wholeMessageShown(n, clamped);
 
   return (
-    <li className={cn("flex items-stretch", !n.read_at && "bg-primary/5")}>
+    <li className={cn("flex items-stretch", look.row)} data-unread={look.unread ? "true" : "false"}>
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 gap-3 p-4 text-left hover:bg-accent/50">
-        <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-full", n.type === "task.overdue" ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary")}>
+        <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-full", look.icon)}>
           <Icon className="size-5" aria-hidden />
         </span>
         <span className="min-w-0 flex-1">
@@ -147,7 +147,10 @@ function NotificationRow({ n, onOpen, onRead }: { n: Notification; onOpen: () =>
               <span className="truncate">{project}</span>
             </span>
           )}
-          <span className={cn("block", !n.read_at ? "font-semibold" : "font-medium")}>{n.title}</span>
+          <span className={cn("block", look.title)}>
+            {look.unread && <span className="sr-only">Unread: </span>}
+            {n.title}
+          </span>
           {n.body && (
             <span ref={bodyRef} className="line-clamp-2 break-words text-sm text-muted-foreground">
               {n.body}
@@ -163,7 +166,7 @@ function NotificationRow({ n, onOpen, onRead }: { n: Notification; onOpen: () =>
             )}
           </span>
         </span>
-        {!n.read_at && !canTick && <span className="mt-2 size-2.5 shrink-0 rounded-full bg-primary" aria-label="Unread — open it to read the rest" />}
+        {look.unread && !canTick && <span className="mt-2 size-2.5 shrink-0 rounded-full bg-primary" role="img" aria-label="Unread — open it to read the rest" />}
       </button>
       {canTick && (
         <button

@@ -17,6 +17,12 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-31-notifications-read-look",
+    date: "2026-12-31",
+    title: "🔔 Read and unread notifications look different",
+    body: "On the Notifications page, unread ones are bold with a blue bar and dot; ones you've read are plain grey. “Mark all as read” only shows when something is unread, and the red count in the menu is the same number.",
+  },
+  {
     id: "2026-12-31-menu-counts-fresh",
     date: "2026-12-31",
     title: "🔴 Menu counts stay up to date on computers",

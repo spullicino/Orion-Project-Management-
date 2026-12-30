@@ -36,3 +36,31 @@ export function pushBody(title: string, body: string | null, project: string | n
   if (!p) return body ?? "";
   return body ? `${p} · ${body}` : p;
 }
+
+/**
+ * Unread means one thing everywhere — read_at is empty: the menu badge, the
+ * row's look and "Mark all as read" all use this.
+ */
+export const isUnread = (n: { read_at: string | null }) => !n.read_at;
+
+/**
+ * How a row looks. Read rows used to differ from unread only by a slightly
+ * lighter weight (medium vs semibold), so a fully read list still looked bold.
+ * Now: unread = semibold, dark text, blue icon, light-blue background, a blue
+ * bar on the left and a dot; read = normal weight, grey text and icon, none of those.
+ */
+export function notificationLook(n: { read_at: string | null; type: string }) {
+  const unread = isUnread(n);
+  return {
+    unread,
+    row: unread ? "bg-primary/5 shadow-[inset_3px_0_0_var(--color-primary)]" : "",
+    title: unread ? "font-semibold text-foreground" : "font-normal text-muted-foreground",
+    icon: n.type === "task.overdue" && unread ? "bg-destructive/10 text-destructive" : unread ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
+  };
+}
+
+/**
+ * Show "Mark all as read" only when something is unread: on screen, or counted
+ * by the badge (all of your notifications, not just the ones loaded).
+ */
+export const showMarkAllRead = (items: { read_at: string | null }[], badgeCount: number) => items.some(isUnread) || badgeCount > 0;
