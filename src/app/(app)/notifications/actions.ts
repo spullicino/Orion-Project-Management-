@@ -7,7 +7,7 @@ import { pushConfigured, sendPendingPush } from "@/lib/notify/push";
 import { rateLimit } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { unreadNotificationCount } from "@/lib/data/badges";
+import { logBadge, signedInAs, unreadNotificationCount } from "@/lib/data/badges";
 import { prefsSchema } from "@/lib/validation/notifications";
 
 export type Notification = {
@@ -56,9 +56,32 @@ export async function loadNotificationCount(): Promise<Result<number>> {
   const me = await getCurrentProfile();
   if (!me) return fail("SIGNED_OUT");
   // Same count as the menu badge and the page's unread rows (see unreadNotificationCount).
-  const { count, error } = await unreadNotificationCount(await createClient());
-  if (error) return fail(error);
+  // Anything short of a proven number is a failure: the badge then keeps what it shows.
+  const supabase = await createClient();
+  const [session, { count, error }] = await Promise.all([signedInAs(supabase, me.id), unreadNotificationCount(supabase)]);
+  if (session) return logBadge("notifications", "notifications-refresh", me.id, session), fail(session);
+  if (error || count === null) return logBadge("notifications", "notifications-refresh", me.id, error ?? "came back empty"), fail(error ?? "EMPTY");
   return { ok: true, data: count };
+}
+
+const mismatchLogged = new Map<string, number>();
+const mismatchSchema = z.object({ shown: z.number().int().min(1).max(1000), badge: z.number().int().min(0).max(100_000) });
+
+/**
+ * The Notifications page found more unread items on screen than the badge
+ * had: write it to the server logs (no data changes) so the gap can be traced.
+ */
+export async function reportUnreadMismatch(input: z.input<typeof mismatchSchema>): Promise<Result> {
+  const me = await getCurrentProfile();
+  if (!me) return fail("SIGNED_OUT");
+  const v = mismatchSchema.safeParse(input);
+  if (!v.success) return fail("Invalid");
+  // At most once a minute per person on each server (it's only a log line).
+  const last = mismatchLogged.get(me.id) ?? 0;
+  if (Date.now() - last < 60_000) return { ok: true };
+  mismatchLogged.set(me.id, Date.now());
+  logBadge("notifications", "notifications-refresh", me.id, `page shows ${v.data.shown} unread, badge had ${v.data.badge}`);
+  return { ok: true };
 }
 
 export async function markNotificationsRead(ids: string[] | "all"): Promise<Result> {

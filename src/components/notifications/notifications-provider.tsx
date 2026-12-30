@@ -6,16 +6,34 @@ import { useRouter } from "next/navigation";
 import { createContext, use, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { loadNotificationCount } from "@/app/(app)/notifications/actions";
+import { recallBadges, rememberBadges } from "@/lib/badges";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
-type Ctx = { count: number; refresh: () => void };
-const NotificationsContext = createContext<Ctx>({ count: 0, refresh: () => {} });
+type Ctx = { count: number; refresh: () => void; atLeast: (n: number) => void };
+const NotificationsContext = createContext<Ctx>({ count: 0, refresh: () => {}, atLeast: () => {} });
 export const useNotifications = () => use(NotificationsContext);
 
 /** Live unread-notification count, and a small pop-up when something new arrives. */
-export function NotificationsProvider({ userId, initial, children }: { userId: string; initial: number; children: React.ReactNode }) {
-  const [count, setCount] = useState(initial);
+export function NotificationsProvider({ userId, initial, children }: { userId: string; initial: number | null; children: React.ReactNode }) {
+  // `initial` is null when the server couldn't prove a number (we then show none until it can).
+  const [count, setCount] = useState(initial ?? 0);
+  // A new proven count from the server (the menu's Refresh re-renders the layout) replaces ours.
+  const [lastInitial, setLastInitial] = useState(initial);
+  if (initial !== lastInitial) {
+    setLastInitial(initial);
+    if (initial !== null) setCount(initial);
+  }
+  // Unknown after a reload: the last proven count in this tab. Proven counts are remembered.
+  useEffect(() => {
+    const m = recallBadges(userId).notifications;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage is only readable after mount
+    if (initial === null && typeof m === "number") setCount(m);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+  useEffect(() => rememberBadges(userId, { notifications: count }), [userId, count]);
+  /** The Notifications page has this many unread on screen: the badge never shows fewer. */
+  const atLeast = useCallback((n: number) => setCount((c) => Math.max(c, n)), []);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const router = useRouter();
 
@@ -23,7 +41,8 @@ export function NotificationsProvider({ userId, initial, children }: { userId: s
     clearTimeout(timer.current);
     timer.current = setTimeout(async () => {
       const res = await loadNotificationCount().catch(() => null);
-      if (res?.ok) setCount(res.data ?? 0);
+      // Only a proven number replaces what is shown (a failed or empty answer is not 0).
+      if (res?.ok && typeof res.data === "number") setCount(res.data);
     }, 500);
   }, []);
 
@@ -53,7 +72,7 @@ export function NotificationsProvider({ userId, initial, children }: { userId: s
     };
   }, [userId, refresh, router]);
 
-  return <NotificationsContext value={{ count, refresh }}>{children}</NotificationsContext>;
+  return <NotificationsContext value={{ count, refresh, atLeast }}>{children}</NotificationsContext>;
 }
 
 export function NotificationBell({ className, withLabel }: { className?: string; withLabel?: boolean }) {

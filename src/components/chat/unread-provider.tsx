@@ -3,6 +3,7 @@
 import { badgeText } from "@/components/layout/nav-items";
 import { createContext, use, useCallback, useEffect, useRef, useState } from "react";
 import { loadUnreadTotal } from "@/app/(app)/chats/actions";
+import { recallBadges, rememberBadges } from "@/lib/badges";
 import { createClient } from "@/lib/supabase/client";
 
 type Ctx = { unread: number; refresh: () => void };
@@ -10,15 +11,30 @@ const UnreadContext = createContext<Ctx>({ unread: 0, refresh: () => {} });
 export const useUnread = () => use(UnreadContext);
 
 /** Keeps the unread-messages badge up to date (live, via Supabase Realtime). */
-export function UnreadProvider({ initial, children }: { initial: number; children: React.ReactNode }) {
-  const [unread, setUnread] = useState(initial);
+export function UnreadProvider({ userId, initial, children }: { userId?: string; initial: number | null; children: React.ReactNode }) {
+  // `initial` is null when the server couldn't prove a number; a new proven one (Refresh) replaces ours.
+  const [unread, setUnread] = useState(initial ?? 0);
+  const [lastInitial, setLastInitial] = useState(initial);
+  if (initial !== lastInitial) {
+    setLastInitial(initial);
+    if (initial !== null) setUnread(initial);
+  }
+  // Unknown after a reload: the last proven count in this tab. Proven counts are remembered.
+  useEffect(() => {
+    const m = userId ? recallBadges(userId).unread : undefined;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage is only readable after mount
+    if (initial === null && typeof m === "number") setUnread(m);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+  useEffect(() => void (userId && rememberBadges(userId, { unread })), [userId, unread]);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const refresh = useCallback(() => {
     clearTimeout(timer.current);
     timer.current = setTimeout(async () => {
       const res = await loadUnreadTotal().catch(() => null);
-      if (res?.ok) setUnread(res.data ?? 0);
+      // Only a proven number replaces what is shown (a failed or empty answer is not 0).
+      if (res?.ok && typeof res.data === "number") setUnread(res.data);
     }, 800);
   }, []);
 

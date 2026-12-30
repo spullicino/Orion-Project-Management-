@@ -1,18 +1,35 @@
 "use server";
 
+import { z } from "zod";
 import type { Result } from "@/app/(app)/projects/actions";
 import { getCurrentProfile } from "@/lib/auth/session";
-import { loadBadgeCounts, type BadgeCounts } from "@/lib/data/badges";
+import { loadBadgeCounts, logBadge, type BadgeCounts } from "@/lib/data/badges";
 import { createClient } from "@/lib/supabase/server";
+
+const count = z.number().int().min(0).max(100_000);
+/** What the menu shows now — only used to log a count that drops to 0. */
+const shownSchema = z
+  .object({ unread: count, notifications: count, newRequests: count, ticketCount: count, punchedIn: z.boolean() })
+  .partial()
+  .optional();
 
 /**
  * The menu's badge counts again (the computer sidebar asks when it opens, when
- * you come back to the window and as you move between pages), so they don't
- * stay as they were when the app was first opened. Same queries and
- * permissions as the layout; takes no input.
+ * you come back to the window and as you move between pages). Same loader and
+ * permissions as the layout. A count that can't be proven comes back `null`
+ * and the menu keeps what it shows.
  */
-export async function refreshBadges(): Promise<Result<BadgeCounts>> {
+export async function refreshBadges(shown?: z.input<typeof shownSchema>): Promise<Result<BadgeCounts>> {
   const me = await getCurrentProfile();
   if (!me || me.status !== "active") return { ok: false, error: "SIGNED_OUT" };
-  return { ok: true, data: await loadBadgeCounts(await createClient(), me) };
+  const before = shownSchema.safeParse(shown);
+  const c = await loadBadgeCounts(await createClient(), me, "refresh");
+  // Evidence for the logs: the server says 0 where the menu was showing a number.
+  if (before.success && before.data) {
+    for (const k of ["unread", "notifications", "newRequests", "ticketCount"] as const) {
+      const was = before.data[k];
+      if (was && c[k] === 0) logBadge(k, "refresh", me.id, `dropped from ${was} to a proven 0`);
+    }
+  }
+  return { ok: true, data: c };
 }

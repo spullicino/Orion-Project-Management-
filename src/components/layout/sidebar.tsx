@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { refreshBadges } from "@/app/(app)/badge-actions";
+import { mergeBadges, recallBadges, rememberBadges } from "@/lib/badges";
 import { Logo } from "@/components/brand/logo";
 import { useUnread } from "@/components/chat/unread-provider";
 import { useNotifications } from "@/components/notifications/notifications-provider";
@@ -82,22 +83,23 @@ function NavLink({ item, active, badges, notifications, unread, collapsed }: { i
 export function Sidebar({
   profile,
   avatarUrl,
-  newRequests = 0,
+  newRequests = null,
   aftersales = false,
   attendance = false,
-  ticketCount = 0,
-  punchedIn = false,
+  ticketCount = null,
+  punchedIn = null,
   initialCollapsed = false,
 }: {
   profile: Profile;
   avatarUrl: string | null;
-  newRequests?: number;
+  /** Counts from the server; null = not known this time (the badge keeps what it shows). */
+  newRequests?: number | null;
   /** Can use the Aftersales module. */
   aftersales?: boolean;
   /** Can use Time & Attendance. */
   attendance?: boolean;
-  ticketCount?: number;
-  punchedIn?: boolean;
+  ticketCount?: number | null;
+  punchedIn?: boolean | null;
   /** From the cookie: the menu was collapsed last time on this device. */
   initialCollapsed?: boolean;
 }) {
@@ -111,24 +113,36 @@ export function Sidebar({
   // pages, so its counts went stale (and Notifications/Chats only moved on a live update). Ask again
   // on open, on every page change and on coming back to the window — at most every 10 seconds, and
   // only on computers (on phones this menu is hidden; the phone badges are left as they were).
-  const [live, setLive] = useState({ newRequests, ticketCount, punchedIn });
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- newer counts from the server replace ours
-  useEffect(() => setLive({ newRequests, ticketCount, punchedIn }), [newRequests, ticketCount, punchedIn]);
-  const last = useRef(0);
-  const seen = useRef({ notifications, unread });
+  // Only a proven number replaces a count; an unknown (failed or empty answer) keeps what is shown.
+  const [live, setLive] = useState<Badges>(() => mergeBadges<Badges>({ newRequests: 0, ticketCount: 0, punchedIn: false }, { newRequests, ticketCount, punchedIn }));
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- newer proven counts from the server (Refresh) replace ours
+  useEffect(() => setLive((shown) => mergeBadges(shown, { newRequests, ticketCount, punchedIn })), [newRequests, ticketCount, punchedIn]);
+  // Unknown from the server after a reload: the last proven counts in this tab; proven ones are saved.
   useEffect(() => {
-    seen.current = { notifications, unread };
-  }, [notifications, unread]);
+    const m = recallBadges(profile.id);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage is only readable after mount
+    setLive((shown) => mergeBadges(shown, { newRequests: newRequests ?? (m.newRequests as number | undefined), ticketCount: ticketCount ?? (m.ticketCount as number | undefined), punchedIn: punchedIn ?? (m.punchedIn as boolean | undefined) }));
+    // Only on mount: later props are merged by the effect above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.id]);
+  useEffect(() => rememberBadges(profile.id, live), [profile.id, live]);
+  const last = useRef(0);
+  const shownNow = useRef({ ...live, notifications, unread });
+  useEffect(() => {
+    shownNow.current = { ...live, notifications, unread };
+  }, [live, notifications, unread]);
   useEffect(() => {
     const check = async () => {
       if (!window.matchMedia("(min-width: 768px)").matches || Date.now() - last.current < 10_000) return;
       last.current = Date.now();
-      const res = await refreshBadges().catch(() => null);
+      const shown = shownNow.current;
+      const res = await refreshBadges(shown).catch(() => null);
       if (!res?.ok || !res.data) return;
       const c = res.data;
-      setLive({ newRequests: c.newRequests, ticketCount: c.ticketCount, punchedIn: c.punchedIn });
-      if (c.notifications !== seen.current.notifications) refreshNotifications();
-      if (c.unread !== seen.current.unread) refreshUnread();
+      setLive((now) => mergeBadges(now, { newRequests: c.newRequests, ticketCount: c.ticketCount, punchedIn: c.punchedIn }));
+      // Notifications and Chats live in their providers: they ask again and take only a proven number.
+      if (c.notifications !== null && c.notifications !== shown.notifications) refreshNotifications();
+      if (c.unread !== null && c.unread !== shown.unread) refreshUnread();
     };
     void check();
     const onFocus = () => void check();

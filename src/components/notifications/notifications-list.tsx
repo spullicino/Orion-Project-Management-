@@ -4,7 +4,7 @@ import { AtSign, Bell, BellRing, Check, SmilePlus, NotebookTabs, Package, Calend
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { loadNotifications, markNotificationsRead, type Notification } from "@/app/(app)/notifications/actions";
+import { loadNotifications, markNotificationsRead, reportUnreadMismatch, type Notification } from "@/app/(app)/notifications/actions";
 import { Button } from "@/components/ui/button";
 import { listTime } from "@/lib/chat";
 import { fileLabel, projectLabel, wholeMessageShown } from "@/lib/notification-read";
@@ -33,9 +33,19 @@ export function NotificationsList({ initial }: { initial: Notification[] }) {
   const [items, setItems] = useState(initial);
   const [hasMore, setHasMore] = useState(initial.length >= 40);
   const [pending, start] = useTransition();
-  const { refresh } = useNotifications();
+  const { refresh, count, atLeast } = useNotifications();
   const router = useRouter();
   const unread = items.filter((n) => !n.read_at).length;
+  // The badge never shows fewer than the unread items on this screen. If it had fewer, say so in the
+  // server logs ("[badges] … page shows N unread, badge had M") so the gap can be traced.
+  const onScreen = initial.filter((n) => !n.read_at).length;
+  const badgeAtOpen = useRef(count);
+  useEffect(() => {
+    if (onScreen > badgeAtOpen.current) {
+      atLeast(onScreen);
+      void reportUnreadMismatch({ shown: onScreen, badge: badgeAtOpen.current }).catch(() => {});
+    }
+  }, [onScreen, atLeast]);
 
   const open = async (n: Notification) => {
     if (!n.read_at) {

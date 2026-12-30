@@ -1,70 +1,127 @@
 import "server-only";
 import { hasRole } from "@/lib/auth/roles";
-import { myLastPunch } from "@/lib/data/attendance";
 import { getModuleLevel } from "@/lib/modules";
 import type { createClient } from "@/lib/supabase/server";
 import type { Profile } from "@/types/database";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
 
-/** The menu's badge counts (sidebar on computers; tabs and More on phones). */
-export type BadgeCounts = { unread: number; notifications: number; newRequests: number; ticketCount: number; punchedIn: boolean };
+/**
+ * The menu's badge counts (sidebar on computers; tabs and More on phones).
+ * `null` = not known this time (the query failed, came back empty, or the
+ * database didn't see the person as signed in). Only a number is proof: the
+ * menu keeps what it already shows rather than replace it with an unknown.
+ */
+export type BadgeCounts = { unread: number | null; notifications: number | null; newRequests: number | null; ticketCount: number | null; punchedIn: boolean | null };
+
+/** Where the counts were asked for (in the logs). */
+export type BadgeWhere = "layout" | "refresh" | "notifications-refresh";
 
 /** The badge shows "99+" above 99, so it never needs more rows than this. */
 const BADGE_ROWS = 100;
 
-/**
- * Unread notifications, counted the way the Notifications page sees them: the
- * rows themselves (same table, same "read own" permission, read_at empty).
- * The old count asked only for a total in a response header (a HEAD request);
- * when that header doesn't come back, the total is empty with no error and the
- * badge said "no unread notifications" while the page listed unread ones. The
- * rows are used whenever the header is missing or smaller.
- */
-export async function unreadNotificationCount(supabase: Db): Promise<{ count: number; error: string | null }> {
-  const { data, count, error } = await supabase.from("notifications").select("id", { count: "exact" }).is("read_at", null).order("created_at", { ascending: false }).limit(BADGE_ROWS);
-  if (error) return { count: 0, error: error.message };
-  return { count: Math.max(count ?? 0, data?.length ?? 0), error: null };
+type Failure = { message: string; code?: string; status?: number };
+const describe = (e: Failure) => [e.status && `status ${e.status}`, e.code && `code ${e.code}`, e.message || "(no message)"].filter(Boolean).join(", ");
+
+/** `[badges] notifications failed (refresh, user …): status 401, code PGRST301, JWT expired` */
+export function logBadge(what: string, where: BadgeWhere, userId: string, problem: string) {
+  console.error(`[badges] ${what} ${problem} (${where}, user ${userId})`);
 }
 
 /**
- * One place for every badge count, used by the app layout and by the
- * sidebar's own refresh. A count that can't be loaded shows no badge (as
- * before) but is now logged, so a broken source is visible in the server logs
- * instead of looking like "nothing new".
+ * Rows, not a bare total: a count-only (HEAD) request gets its total from a
+ * response header and, without it, says "nothing" with no error. The rows are
+ * what the pages show, so a badge counted from them agrees with the page.
+ * Up to 100 rows — enough for "99+".
  */
-export async function loadBadgeCounts(supabase: Db, profile: Pick<Profile, "id" | "role" | "status">): Promise<BadgeCounts> {
-  const failed = (what: string, error: { message: string } | null, count?: number | null) => {
-    if (error) console.error(`[badges] ${what} count failed for ${profile.id}: ${error.message}`);
-    // A total that comes back empty without an error is the HEAD-header problem above.
-    else if (count === null) console.error(`[badges] ${what} count came back empty for ${profile.id}`);
+async function countRows(q: PromiseLike<{ data: unknown[] | null; count: number | null; error: Failure | null; status?: number }>): Promise<{ count: number | null; problem: string | null }> {
+  const r = await q;
+  if (r.error) return { count: null, problem: `failed: ${describe({ ...r.error, status: r.status })}` };
+  if (!Array.isArray(r.data)) return { count: null, problem: `came back empty (status ${r.status ?? "?"})` };
+  return { count: Math.max(r.count ?? 0, r.data.length), problem: null };
+}
+
+/**
+ * Unread notifications, counted the way the Notifications page sees them:
+ * same table, same "read own" permission, read_at empty.
+ */
+export async function unreadNotificationCount(supabase: Db): Promise<{ count: number | null; error: string | null }> {
+  const r = await countRows(supabase.from("notifications").select("id", { count: "exact" }).is("read_at", null).order("created_at", { ascending: false }).limit(BADGE_ROWS));
+  return { count: r.count, error: r.problem };
+}
+
+/**
+ * Does the database see this person? Asked of the database itself (their own
+ * profile row, which only a signed-in person can read), not of the sign-in
+ * service: if a query goes out without the sign-in, every table answers like
+ * a visitor — no rows and no error — and every badge would read 0.
+ */
+export async function signedInAs(supabase: Db, userId: string): Promise<string | null> {
+  const { data, error, status } = await supabase.from("profiles").select("id").eq("id", userId).limit(1);
+  if (error) return `identity check failed: ${describe({ ...error, status })}`;
+  if (!Array.isArray(data)) return `identity check came back empty (status ${status ?? "?"})`;
+  return data.length ? null : "the database doesn't see you as signed in (answers as a visitor)";
+}
+
+/**
+ * One place for every badge count: the app layout, the sidebar's refresh and
+ * the notifications refresh. Nothing is guessed: a count that can't be proven
+ * is `null` and logged with where it ran and why.
+ */
+export async function loadBadgeCounts(supabase: Db, profile: Pick<Profile, "id" | "role" | "status">, where: BadgeWhere = "layout"): Promise<BadgeCounts> {
+  const unknown: BadgeCounts = { unread: null, notifications: null, newRequests: null, ticketCount: null, punchedIn: null };
+  const note = <T,>(what: string, r: { count: T | null; problem: string | null }) => {
+    if (r.problem) logBadge(what, where, profile.id, r.problem);
+    return r.count;
   };
-  const [unread, notifications, newRequests, ticketCount, punchedIn] = await Promise.all([
+  const [session, unread, notifications, newRequests, ticketCount, punchedIn] = await Promise.all([
+    signedInAs(supabase, profile.id),
     // Badges work once the related database updates have been run; until then they show nothing.
-    supabase.rpc("get_unread_total").then((r) => (failed("unread messages", r.error), r.error ? 0 : Number(r.data ?? 0))),
-    unreadNotificationCount(supabase).then((r) => (failed("notifications", r.error === null ? null : { message: r.error }), r.count)),
+    supabase.rpc("get_unread_total").then((r) =>
+      note("unread messages", r.error ? { count: null, problem: `failed: ${describe({ ...r.error, status: r.status })}` } : r.data == null ? { count: null, problem: "came back empty" } : { count: Number(r.data), problem: null }),
+    ),
+    unreadNotificationCount(supabase).then((r) => note("notifications", { count: r.count, problem: r.error })),
     // Managers' Overview badge: material requests nobody has ordered yet.
     hasRole(profile.role, "manager")
-      ? supabase
-          .from("material_requests")
-          .select("id", { count: "exact", head: true })
-          .eq("status", "requested")
-          .then((r) => (failed("new material requests", r.error, r.count), r.error ? 0 : (r.count ?? 0)))
+      ? countRows(supabase.from("material_requests").select("id", { count: "exact" }).eq("status", "requested").limit(BADGE_ROWS)).then((r) => note("new material requests", r))
       : Promise.resolve(0),
     // Aftersales badge: open tickets assigned to me, plus open ones nobody has taken.
-    // (getModuleLevel is cached per request, so this is the same check the layout makes.)
     getModuleLevel(profile, "aftersales").then((level) =>
       level
-        ? supabase
-            .from("as_tickets")
-            .select("id", { count: "exact", head: true })
-            .in("status", ["new", "assigned", "in_progress", "waiting"])
-            .or(`assigned_to.eq.${profile.id},assigned_to.is.null`)
-            .then((r) => (failed("tickets", r.error, r.count), r.error ? 0 : (r.count ?? 0)))
+        ? countRows(
+            supabase
+              .from("as_tickets")
+              .select("id", { count: "exact" })
+              .in("status", ["new", "assigned", "in_progress", "waiting"])
+              .or(`assigned_to.eq.${profile.id},assigned_to.is.null`)
+              .limit(BADGE_ROWS),
+          ).then((r) => note("tickets", r))
         : 0,
     ),
-    // Time & Attendance: a green dot while I'm punched in.
-    getModuleLevel(profile, "attendance").then((level) => (level ? myLastPunch(supabase, profile.id).then((p) => p?.kind === "in") : false)),
+    // Time & Attendance: a green dot while I'm punched in (my latest punch is an "in").
+    getModuleLevel(profile, "attendance").then((level) =>
+      level
+        ? supabase
+            .from("ta_punches")
+            .select("kind")
+            .eq("user_id", profile.id)
+            .order("at", { ascending: false })
+            .order("seq", { ascending: false })
+            .limit(1)
+            // A list, not a single row: "no punches" is [] and an empty answer is unknown.
+            .then((r) =>
+              note(
+                "punched in",
+                r.error ? { count: null, problem: `failed: ${describe({ ...r.error, status: r.status })}` } : Array.isArray(r.data) ? { count: r.data[0]?.kind === "in", problem: null } : { count: null, problem: "came back empty" },
+              ),
+            )
+        : false,
+    ),
   ]);
+  // Counts made without the database seeing the person prove nothing: all unknown.
+  if (session) {
+    logBadge("all counts", where, profile.id, session);
+    return unknown;
+  }
   return { unread, notifications, newRequests, ticketCount, punchedIn };
 }

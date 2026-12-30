@@ -10,6 +10,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { queuePush } from "@/lib/notify/queue";
 import { resolveAvatarUrls } from "@/lib/storage";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logBadge, signedInAs } from "@/lib/data/badges";
 import { createClient } from "@/lib/supabase/server";
 import { chatThumbPath, type ChannelSummary, type ChatMediaItem, type ChatMessage, type ChatPerson } from "@/types/chat";
 
@@ -38,11 +39,16 @@ export async function loadChannels(): Promise<Result<ChannelSummary[]>> {
 }
 
 export async function loadUnreadTotal(): Promise<Result<number>> {
-  if (!(await quietUser())) return fail("SIGNED_OUT");
+  const me = await quietUser();
+  if (!me) return fail("SIGNED_OUT");
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("get_unread_total");
+  // The database must see the person, or "0 unread" proves nothing (see signedInAs).
+  const [session, { data, error }] = await Promise.all([signedInAs(supabase, me.id), supabase.rpc("get_unread_total")]);
+  if (session) return logBadge("unread messages", "refresh", me.id, session), fail(session);
   if (error) return fail(error.message);
-  return { ok: true, data: Number(data ?? 0) };
+  // No number back is not a proven 0: the badge keeps what it shows.
+  if (data == null) return fail("EMPTY");
+  return { ok: true, data: Number(data) };
 }
 
 export async function loadOlder(channelId: string, before: string): Promise<Result<ChatMessage[]>> {

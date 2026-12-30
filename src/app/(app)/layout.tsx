@@ -37,13 +37,13 @@ export default async function AppLayout({
     getModuleLevel(profile, "aftersales"),
     getModuleLevel(profile, "attendance"),
     // Every badge (sidebar, phone tabs and More) from one loader — the sidebar refreshes the same counts later.
-    loadBadgeCounts(supabase, profile),
+    loadBadgeCounts(supabase, profile, "layout"),
   ]);
   const { unread, notifications: notifCount, newRequests, ticketCount, punchedIn } = badges;
 
   return (
     <OutboxProvider userId={profile.id}>
-      <UnreadProvider initial={unread}>
+      <UnreadProvider userId={profile.id} initial={unread}>
       <NotificationsProvider userId={profile.id} initial={notifCount}>
         <div className="flex min-h-dvh">
           <a
@@ -62,7 +62,7 @@ export default async function AppLayout({
               {children}
             </AppMain>
           </div>
-          <BottomTabs role={profile.role} newRequests={newRequests} aftersales={!!aftersales} attendance={!!attendance} punchedIn={punchedIn} ticketCount={ticketCount} />
+          <BottomTabs role={profile.role} newRequests={newRequests ?? 0} aftersales={!!aftersales} attendance={!!attendance} punchedIn={punchedIn ?? false} ticketCount={ticketCount ?? 0} />
           <InstallPrompt />
           <OfflineWarmup />
           <ActivityPing />
