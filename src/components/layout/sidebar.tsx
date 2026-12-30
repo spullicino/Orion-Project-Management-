@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { refreshBadges } from "@/app/(app)/badge-actions";
 import { Logo } from "@/components/brand/logo";
 import { useUnread } from "@/components/chat/unread-provider";
 import { useNotifications } from "@/components/notifications/notifications-provider";
@@ -48,6 +49,14 @@ export function ItemBadge({ href, badges, notifications, unread, collapsed }: { 
   return <CountBadge count={b.count} label={b.label} />;
 }
 
+/** Hover text that always says what the badge counts — "Notifications: 5 unread notifications" or "…: none". */
+export function badgeTitle(item: Pick<NavItem, "href" | "label">, badges: Badges, notifications: number, unread: number): string | undefined {
+  if (item.href === "/attendance") return `${item.label}: ${badges.punchedIn ? "you're punched in" : "not punched in"}`;
+  const b = badgeFor(item.href, badges, notifications, unread);
+  if (!b) return undefined;
+  return `${item.label}: ${b.count > 0 ? `${b.count} ${b.label}` : `no ${b.label}`}`;
+}
+
 function NavLink({ item, active, badges, notifications, unread, collapsed }: { item: NavItem; active: boolean; badges: Badges; notifications: number; unread: number; collapsed: boolean }) {
   const Icon = item.icon;
   const b = badgeFor(item.href, badges, notifications, unread);
@@ -56,7 +65,8 @@ function NavLink({ item, active, badges, notifications, unread, collapsed }: { i
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
-      title={collapsed ? item.label + count : undefined}
+      title={badgeTitle(item, badges, notifications, unread) ?? (collapsed ? item.label + count : undefined)}
+      data-count={b ? b.count : undefined}
       className={cn(
         "relative flex h-11 items-center gap-3 rounded-lg text-sm font-medium transition-colors",
         // Keyboard focus: a ring with a gap. Current page: tinted background, bold and a bar on the left.
@@ -100,12 +110,40 @@ export function Sidebar({
   initialCollapsed?: boolean;
 }) {
   const pathname = usePathname();
-  const { count: notifications } = useNotifications();
-  const { unread } = useUnread();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const groups = sidebarGroups({ role: profile.role, aftersales, attendance });
   const current = activeHref(pathname, groups.flatMap((g) => g.items.map((i) => i.href)));
-  const badges = { newRequests, ticketCount, punchedIn };
+  const { count: notifications, refresh: refreshNotifications } = useNotifications();
+  const { unread, refresh: refreshUnread } = useUnread();
+  // The layout is rendered once, when the app opens: Next doesn't re-render it as you move between
+  // pages, so its counts went stale (and Notifications/Chats only moved on a live update). Ask again
+  // on open, on every page change and on coming back to the window — at most every 10 seconds, and
+  // only on computers (on phones this menu is hidden; the phone badges are left as they were).
+  const [live, setLive] = useState({ newRequests, ticketCount, punchedIn });
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- newer counts from the server replace ours
+  useEffect(() => setLive({ newRequests, ticketCount, punchedIn }), [newRequests, ticketCount, punchedIn]);
+  const last = useRef(0);
+  const seen = useRef({ notifications, unread });
+  useEffect(() => {
+    seen.current = { notifications, unread };
+  }, [notifications, unread]);
+  useEffect(() => {
+    const check = async () => {
+      if (!window.matchMedia("(min-width: 768px)").matches || Date.now() - last.current < 10_000) return;
+      last.current = Date.now();
+      const res = await refreshBadges().catch(() => null);
+      if (!res?.ok || !res.data) return;
+      const c = res.data;
+      setLive({ newRequests: c.newRequests, ticketCount: c.ticketCount, punchedIn: c.punchedIn });
+      if (c.notifications !== seen.current.notifications) refreshNotifications();
+      if (c.unread !== seen.current.unread) refreshUnread();
+    };
+    void check();
+    const onFocus = () => void check();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [pathname, refreshNotifications, refreshUnread]);
+  const badges = live;
   // Basic users with nothing to create get no button (not a dead one).
   const creates = createActions({ role: profile.role, aftersales, attendance }, { pathname, desktop: true });
 

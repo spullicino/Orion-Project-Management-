@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-31-menu-counts-fresh",
+    date: "2026-12-31",
+    title: "🔴 Menu counts stay up to date on computers",
+    body: "The red counts in the computer menu — Notifications, Chats, Aftersales, Team overview — and the green punched-in dot now update as you move between pages and when you come back to the window, not only when the app was first opened. Hover over an item to see its count, or “no unread notifications”.",
+    help: "/help#getting-started",
+  },
+  {
     id: "2026-12-31-create-and-ctrl-k",
     date: "2026-12-31",
     title: "➕ Create on computers, and a smarter Ctrl K",

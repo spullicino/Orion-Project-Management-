@@ -14,6 +14,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/home", useRouter: () =>
 vi.mock("@/components/chat/unread-provider", () => ({ useUnread: () => ({ unread: 4, refresh: () => {} }), UnreadBadge: () => null }));
 vi.mock("@/components/notifications/notifications-provider", () => ({ useNotifications: () => ({ count: 2, refresh: () => {} }) }));
 vi.mock("@/components/pwa/refresh", () => ({ RefreshButton: () => null }));
+vi.mock("@/app/(app)/badge-actions", () => ({ refreshBadges: async () => ({ ok: false, error: "test" }) }));
 
 const profile = { id: "me", first_name: "Sam", last_name: "Vella", email: "x@example.com", role: "admin", status: "active" } as unknown as Profile;
 const sidebar = (collapsed: boolean) =>
