@@ -73,7 +73,7 @@ export const previewBoard: Board = {
     t("t3", "g2", "Partition walls", "l2", { start_date: d(-10), due_date: d(3), progress: 60, assignees: ["u3"], priority: "high", checklist_total: 4, checklist_done: 2, custom_values: { col1: "Meeting room 2" } }),
     t("t4", "g2", "Electrical first fix", "l3", { start_date: d(-5), due_date: d(-1), progress: 20, assignees: ["u3", "u2"], priority: "critical", comment_count: 2, attachment_count: 1 }),
     t("t5", "g2", "Data cabling", "l1", { start_date: d(3), due_date: d(14), assignees: ["u3"], blocked_by: ["t4"] }),
-    t("t6", "g3", "Painting & finishes", "l1", { start_date: d(15), due_date: d(35), priority: "low", blocked_by: ["t3"] }),
+    t("t6", "g3", "Painting & finishes — all floors, stairwells, common areas and the external facade touch-ups (spec rev C)", "l1", { start_date: d(15), due_date: d(35), priority: "low", blocked_by: ["t3"] }),
     t("t8", "g2", "Issue monthly invoice to client", "l1", { due_date: d(9), assignees: ["u2"], repeat_rule: "monthly", is_internal: true }),
     t("t7", "g2", "Weekly site safety check", "l1", { due_date: d(2), assignees: ["u3"], repeat_rule: "weekly", checklist_total: 5 }),
     // Variations (client changes)

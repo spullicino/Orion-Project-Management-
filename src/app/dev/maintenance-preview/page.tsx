@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { DevMain } from "@/dev/dev-main";
 import { AftersalesTabs } from "@/components/aftersales/aftersales-tabs";
 import { MaintHome } from "@/components/aftersales/maint-home";
 import { MaintPlanView } from "@/components/aftersales/maint-plan-view";
@@ -9,7 +10,7 @@ import type { AsLookups, MaintListItem } from "@/types/aftersales";
 const maltaToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Malta" }).format(new Date());
 
 /** Development-only: Maintenance screens with sample data (?page=list|plan|undated|new|home|report). */
-export default async function MaintenancePreview({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+export default async function MaintenancePreview({ searchParams }: { searchParams: Promise<{ page?: string; shell?: string }> }) {
   if (process.env.NODE_ENV !== "development") notFound();
   const page = (await searchParams).page ?? "list";
   const today = maltaToday();
@@ -45,7 +46,7 @@ export default async function MaintenancePreview({ searchParams }: { searchParam
     { ...base, id: "p6", kind: "visit", title: "CCTV yearly check", every_unit: "years", every_count: 1, next_due: null, due: null, customer: { id: "k1", name: "Harbour View Hotel" }, site: { id: "s1", name: "Main building" }, assigned_to: "me", assigned_name: "Sarah Pullicino" },
   ];
   return (
-    <main className="mx-auto max-w-5xl p-4 md:p-8">
+    <DevMain shell={(await searchParams).shell === "1"} className="mx-auto max-w-5xl p-4 md:p-8">
       <AftersalesTabs />
       {page === "home" ? (
         <MaintHome plans={plans} meId="me" today={today} manager />
@@ -94,6 +95,6 @@ export default async function MaintenancePreview({ searchParams }: { searchParam
       ) : (
         <MaintenanceView plans={plans} lookups={lookups} projects={[{ id: "pr1", name: "Harbour View Hotel – Fire Alarm Upgrade" }]} canManage meId="me" today={today} preset={page === "new" ? { title: "Maintenance – Harbour View Hotel – Fire Alarm Upgrade", projectId: "pr1", customer: { id: "k1", name: "Harbour View Hotel" }, siteId: "s1" } : null} />
       )}
-    </main>
+    </DevMain>
   );
 }

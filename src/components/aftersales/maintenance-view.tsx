@@ -138,7 +138,8 @@ export function MaintenanceView({
           </p>
         </div>
       ) : mode === "list" ? (
-        <div className="grid gap-6">
+        // Computers: plan cards in 2 columns, 3 on very wide screens.
+        <div className="@container grid gap-6">
           {DUE_GROUPS.map((g) => {
             const rows = active.filter((p) => dueGroup(p.next_due ? p.due : null, today, p.remind_days) === g.key);
             if (!rows.length && g.key !== "overdue" && g.key !== "month") return null;
@@ -150,7 +151,7 @@ export function MaintenanceView({
                 </h2>
                 {g.key === "undated" && rows.length > 0 && <p className="mb-2 text-sm text-muted-foreground">Waiting for the client to confirm a date. No reminders or jobs until a date is set.</p>}
                 {rows.length ? (
-                  <ul className="grid gap-2">
+                  <ul className="grid gap-2 @[56rem]:grid-cols-2 @[56rem]:gap-3 @[90rem]:grid-cols-3">
                     {rows.map((p) => (
                       <PlanRow key={p.id} p={p} today={today} canManage={canManage} />
                     ))}
@@ -167,7 +168,7 @@ export function MaintenanceView({
                 {showStopped ? "Hide" : "Show"} paused and ended plans ({stopped.length})
               </Button>
               {showStopped && (
-                <ul className="mt-2 grid gap-2 opacity-80">
+                <ul className="mt-2 grid gap-2 opacity-80 @[56rem]:grid-cols-2 @[56rem]:gap-3 @[90rem]:grid-cols-3">
                   {stopped.map((p) => (
                     <PlanRow key={p.id} p={p} today={today} />
                   ))}
@@ -191,7 +192,7 @@ function PlanRow({ p, today, canManage = false }: { p: MaintListItem; today: str
   const setDate = canManage && p.status === "active" && !p.next_due;
   return (
     <li className={cn(setDate && "relative")}>
-      <Link href={`/aftersales/maintenance/${p.id}`} className="block rounded-xl border bg-card p-3 hover:bg-accent/50">
+      <Link href={`/aftersales/maintenance/${p.id}`} className="block h-full rounded-xl border bg-card p-3 hover:bg-accent/50">
         <div className="flex flex-wrap items-center gap-1.5">
           <KindPill kind={p.kind} />
           {p.status === "active" ? (

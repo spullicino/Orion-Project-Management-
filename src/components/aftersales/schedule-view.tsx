@@ -201,9 +201,12 @@ export function ScheduleView({
       {view === "day" && dayBlock(date)}
 
       {view === "week" && (
-        <div className="grid gap-4">
+        // Phones: one day under the other. Computers: 2, 3 or 4 day columns (each at least ~350px, so the
+        // visit cards stay readable) — Mon–Thu then Fri–Sun on wide screens. A 7-day dispatch board is a later step.
+        <div className="@container">
+        <div className="grid gap-4 @[40rem]:grid-cols-2 @[40rem]:gap-3 @[64rem]:grid-cols-3 @[88rem]:grid-cols-4">
           {Array.from({ length: 7 }, (_, i) => addDays(viewRange("week", date).from, i)).map((d) => (
-            <section key={d} aria-label={fmt(d, { weekday: "long", day: "numeric", month: "long" })} className="grid gap-2">
+            <section key={d} aria-label={fmt(d, { weekday: "long", day: "numeric", month: "long" })} className={cn("grid min-w-0 content-start gap-2 @[40rem]:rounded-xl @[40rem]:border @[40rem]:bg-card @[40rem]:p-2.5", d === today && "@[40rem]:border-primary/50")}>
               <Link href={href({ view: "day", date: d })} className={cn("flex h-8 items-center gap-2 text-sm font-semibold", d === today ? "text-primary" : d < today ? "text-muted-foreground" : "")}>
                 {fmt(d, { weekday: "long", day: "numeric", month: "short" })}
                 {d === today && <span className="rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">Today</span>}
@@ -211,6 +214,7 @@ export function ScheduleView({
               {dayBlock(d, true)}
             </section>
           ))}
+        </div>
         </div>
       )}
 

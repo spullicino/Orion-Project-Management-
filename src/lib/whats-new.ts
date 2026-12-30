@@ -17,6 +17,12 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-31-wide-screens",
+    date: "2026-12-31",
+    title: "🖥️ More room on big screens",
+    body: "On a computer, project pages, Schedule, Material requests, Maintenance and Customers & sites now use the width of your screen. Board columns (Progress included) stay in view, every project tab fits, the week shows days side by side, and lists show in columns. Phones look the same.",
+  },
+  {
     id: "2026-12-31-sidebar-groups",
     date: "2026-12-31",
     title: "🗂️ Tidier menu on computers",

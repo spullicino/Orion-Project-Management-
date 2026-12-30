@@ -12,6 +12,7 @@ import { getModuleLevel } from "@/lib/modules";
 import { myLastPunch } from "@/lib/data/attendance";
 import { SearchDialog } from "@/components/layout/search";
 import { Sidebar } from "@/components/layout/sidebar";
+import { AppMain } from "@/components/layout/app-main";
 import { SIDEBAR_COOKIE } from "@/components/layout/nav-items";
 import { cookies } from "next/headers";
 import {
@@ -82,13 +83,10 @@ export default async function AppLayout({
             <MobileHeader profile={profile} avatarUrl={avatarUrl} />
             <TopBanner initial={banner} />
             <OfflineBanner />
-            <main
-              id="main"
-              className="mx-auto w-full min-w-0 max-w-6xl flex-1 overflow-x-clip px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-5 md:px-8 md:pb-10 md:pt-8"
-            >
+            <AppMain>
               <OutboxPanel compact />
               {children}
-            </main>
+            </AppMain>
           </div>
           <BottomTabs role={profile.role} newRequests={newRequests} aftersales={!!aftersales} attendance={!!attendance} punchedIn={punchedIn} ticketCount={ticketCount} />
           <InstallPrompt />

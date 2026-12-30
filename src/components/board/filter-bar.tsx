@@ -6,10 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { EMPTY_FILTERS, filtersActive } from "@/lib/board";
-import { fullName } from "@/lib/utils";
+import { cn, fullName } from "@/lib/utils";
 import { useBoard } from "./board-context";
 
-export function FilterBar({ hideStatus = false }: { hideStatus?: boolean }) {
+export function FilterBar({ hideStatus = false, sticky = false }: { hideStatus?: boolean; sticky?: boolean }) {
   const { board, filters, setFilters } = useBoard();
   const set = (patch: Partial<typeof filters>) =>
     setFilters({ ...filters, ...patch });
@@ -21,7 +21,8 @@ export function FilterBar({ hideStatus = false }: { hideStatus?: boolean }) {
     filters.due !== "all",
   ].filter(Boolean).length;
   return (
-    <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center">
+    // sticky (Board, computers): stays at the top while you scroll a long board.
+    <div className={cn("mb-4 grid gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center", sticky && "md:sticky md:top-0 md:z-20 md:-mx-1 md:bg-background/95 md:px-1 md:py-2 md:backdrop-blur")}>
       <div className="flex gap-2 sm:col-span-2 lg:w-64">
         <div className="relative flex-1">
           <Search

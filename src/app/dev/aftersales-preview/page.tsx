@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { AftersalesTabs } from "@/components/aftersales/aftersales-tabs";
-import { CustomerDetail } from "@/components/aftersales/customers-view";
+import { CustomerDetail, CustomersView } from "@/components/aftersales/customers-view";
+import { DevMain } from "@/dev/dev-main";
 import { NewTicketButton } from "@/components/aftersales/new-ticket-dialog";
 import { TicketFilters, TicketList } from "@/components/aftersales/ticket-list";
 import { TicketView } from "@/components/aftersales/ticket-view";
@@ -20,7 +21,7 @@ const closingEmail = {
   text: 'Dear {name},\n\nYour ticket {ticket} "{subject}" has been resolved and closed.\n\nWe hope we have helped you to your satisfaction. If anything is still not right, just reply to this email and we will look at it again.',
 };
 
-export default async function AftersalesPreview({ searchParams }: { searchParams: Promise<{ page?: string; new?: string }> }) {
+export default async function AftersalesPreview({ searchParams }: { searchParams: Promise<{ page?: string; new?: string; shell?: string }> }) {
   if (process.env.NODE_ENV !== "development") notFound();
   const sp = await searchParams;
   const page = sp.page ?? "list";
@@ -75,6 +76,12 @@ export default async function AftersalesPreview({ searchParams }: { searchParams
   };
 
   if (page === "ticket") return <TicketView ticket={{ ...ticket, site_id: "s3" }} lookups={lookups} meId="me" isManager today="2026-11-27" mailbox="support@oriongroup.com.mt" closingEmail={closingEmail} nowMs={now} siteProject={{ id: "pr1", name: "Solair Apartments", code: "OG5376" }} />;
+  if (page === "customers")
+    return (
+      <DevMain shell={sp.shell === "1"} className="mx-auto max-w-6xl p-4 md:p-8">
+        <CustomersView lookups={lookups} projectCounts={{ [lookups.customers[0].id]: 2 }} openCounts={{ [lookups.customers[0].id]: 3 }} today="2026-11-27" />
+      </DevMain>
+    );
   if (page === "customer")
     return <CustomerDetail customer={lookups.customers[0]} lookups={lookups} tickets={tickets.slice(0, 3)} projects={[{ id: "pr1", name: "Solair Apartments", code: "OG5376", client_id: "cl1", status: "completed" }, { id: "pr2", name: "Solair Phase 2", code: "OG5512", client_id: "cl1", status: "active" }]} isManager canSell today="2026-11-27" nowMs={now} />;
   if (page === "mine")

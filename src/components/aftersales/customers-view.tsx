@@ -354,6 +354,8 @@ function PortalCard({ customer, contacts }: { customer: AsCustomer; contacts: As
 // Customers list
 // ---------------------------------------------------------------------------
 
+const CUSTOMER_COLS = "@[56rem]:grid @[56rem]:grid-cols-[1.25rem_minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,2fr)_7rem] @[56rem]:gap-4";
+
 export function CustomersView({ lookups, projectCounts = {}, openCounts, today }: { lookups: AsLookups; projectCounts?: Record<string, number>; openCounts: Record<string, number>; today: string }) {
   const router = useRouter();
   const [q, setQ] = useState("");
@@ -378,33 +380,42 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, today }
         </Button>
       </div>
       {shown.length ? (
+        // Phones: name with one line of details. Computers with room: columns (Customer · Projects & sites · Contacts · Open tickets).
+        <div className="@container">
         <ul className="grid divide-y overflow-hidden rounded-xl border bg-card">
+          <li aria-hidden className={cn(CUSTOMER_COLS, "hidden bg-muted/60 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground @[56rem]:grid")}>
+            <span />
+            <span>Customer</span>
+            <span>Projects &amp; sites</span>
+            <span>Contacts</span>
+            <span className="text-right">Open tickets</span>
+          </li>
           {shown.map((c) => {
             const sites = lookups.sites.filter((s) => s.customer_id === c.id);
             const contacts = lookups.contacts.filter((k) => k.customer_id === c.id);
             const underWarranty = sites.filter((s) => s.warranty_end && s.warranty_end >= today).length;
+            const projects = projectCounts[c.id] ? `${projectCounts[c.id]} ${projectCounts[c.id] === 1 ? "project" : "projects"}` : null;
+            const siteText = `${sites.length} ${sites.length === 1 ? "site" : "sites"}${underWarranty ? ` (${underWarranty} under warranty)` : ""}`;
+            const contactText = contacts.length ? contacts.map((k) => k.name || k.email).join(", ") : null;
             return (
               <li key={c.id}>
-                <Link href={`/aftersales/customers/${c.id}`} className="flex min-w-0 items-center gap-3 p-3 hover:bg-accent/50 md:px-4">
+                <Link href={`/aftersales/customers/${c.id}`} className={cn("flex min-w-0 items-center gap-3 p-3 hover:bg-accent/50 md:px-4", CUSTOMER_COLS)}>
                   {c.kind === "company" ? <Building2 className="size-5 shrink-0 text-muted-foreground" aria-hidden /> : <UserRound className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{c.name}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {[
-                        projectCounts[c.id] ? `${projectCounts[c.id]} ${projectCounts[c.id] === 1 ? "project" : "projects"}` : null,
-                        `${sites.length} ${sites.length === 1 ? "site" : "sites"}${underWarranty ? ` (${underWarranty} under warranty)` : ""}`,
-                        contacts.length ? contacts.map((k) => k.name || k.email).join(", ") : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
+                    <span className="block truncate text-xs text-muted-foreground @[56rem]:hidden">{[projects, siteText, contactText].filter(Boolean).join(" · ")}</span>
                   </span>
-                  {openCounts[c.id] ? <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{openCounts[c.id]} open</span> : null}
+                  <span className="hidden min-w-0 truncate text-sm text-muted-foreground @[56rem]:block">{[projects, siteText].filter(Boolean).join(" · ")}</span>
+                  <span className="hidden min-w-0 truncate text-sm text-muted-foreground @[56rem]:block" title={contactText ?? undefined}>{contactText ?? "—"}</span>
+                  <span className="shrink-0 @[56rem]:text-right">
+                    {openCounts[c.id] ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{openCounts[c.id]} open</span> : null}
+                  </span>
                 </Link>
               </li>
             );
           })}
         </ul>
+        </div>
       ) : (
         <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{q ? `No customer matches “${q}”.` : "No customers yet. They're added from tickets, or tap New customer."}</p>
       )}

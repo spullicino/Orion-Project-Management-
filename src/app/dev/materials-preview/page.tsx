@@ -4,6 +4,7 @@ import { notFound, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { OutboxProvider } from "@/components/diary/outbox-provider";
 import { MaterialsView } from "@/components/materials/materials-view";
+import { DevMain } from "@/dev/dev-main";
 import { addDays, todayISO } from "@/lib/board";
 import type {
   MaterialListItem,
@@ -211,7 +212,7 @@ function Preview() {
   const split = params.get("split") === "1";
   return (
     <OutboxProvider userId="preview">
-      <main className="mx-auto max-w-3xl px-4 py-6 md:px-8">
+      <DevMain shell={params.get("shell") === "1"} className="mx-auto max-w-3xl px-4 py-6 md:px-8">
         <h1 className="mb-4 text-2xl font-bold">Materials</h1>
         <MaterialsView
           meId="u2"
@@ -308,7 +309,7 @@ function Preview() {
             ],
           })}
         />
-      </main>
+      </DevMain>
     </OutboxProvider>
   );
 }

@@ -38,6 +38,8 @@ import {
 type Project = { id: string; name: string };
 
 const GROUP_KEY = "orion-materials-group-by-project";
+/** Phones: one card under the other. Computers: 2 columns, 3 on very wide screens (by the room the list has). */
+const WIDE_CARDS = "grid gap-2 @[56rem]:grid-cols-2 @[56rem]:gap-3 @[90rem]:grid-cols-3";
 /** Deliveries from our stores nobody has picked yet. */
 const toPick = (r: MaterialListItem) =>
   (r.deliveries ?? []).filter(
@@ -163,7 +165,7 @@ export function MaterialsView({
     <button
       type="button"
       onClick={() => openRequest(r.id)}
-      className="grid w-full gap-1.5 rounded-xl border bg-card p-4 text-left hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="grid h-full w-full content-start gap-1.5 rounded-xl border bg-card p-4 text-left hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="flex flex-wrap items-center gap-2">
         <span className="font-semibold">#{r.number}</span>
@@ -252,7 +254,7 @@ export function MaterialsView({
   );
 
   return (
-    <div className="grid gap-4">
+    <div className="@container grid gap-4">
       <div className="flex flex-wrap items-center gap-2">
         {projectId && (
           <div
@@ -419,7 +421,7 @@ export function MaterialsView({
                       </button>
                     </h2>
                     {!closed && (
-                      <ul className="grid gap-2">
+                      <ul className={WIDE_CARDS}>
                         {g.items.map((r) => (
                           <li key={r.id}>{card(r, false)}</li>
                         ))}
@@ -430,7 +432,7 @@ export function MaterialsView({
               })}
             </div>
           ) : (
-            <ul className="grid gap-2">
+            <ul className={WIDE_CARDS}>
               {shown.map((r) => (
                 <li key={r.id}>{card(r, !projectId)}</li>
               ))}

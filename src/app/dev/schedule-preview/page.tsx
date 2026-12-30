@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { DevMain } from "@/dev/dev-main";
 import { AftersalesTabs } from "@/components/aftersales/aftersales-tabs";
 import { BookingsSection } from "@/components/aftersales/bookings-section";
 import { ScheduleView, type MaintDue } from "@/components/aftersales/schedule-view";
@@ -10,7 +11,7 @@ import { BookDemo } from "./book-demo";
 const maltaToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Malta" }).format(new Date());
 
 /** Development-only: the Aftersales Schedule with sample data (?view=day|week|month, ?page=book|details|ticket, ?who=all|me, ?aftersales=0 for someone without Aftersales). */
-export default async function SchedulePreview({ searchParams }: { searchParams: Promise<{ view?: string; page?: string; who?: string; aftersales?: string; book?: string }> }) {
+export default async function SchedulePreview({ searchParams }: { searchParams: Promise<{ view?: string; page?: string; who?: string; aftersales?: string; book?: string; shell?: string }> }) {
   if (process.env.NODE_ENV !== "development") notFound();
   const sp = await searchParams;
   const today = maltaToday();
@@ -55,7 +56,7 @@ export default async function SchedulePreview({ searchParams }: { searchParams: 
   const named = leave.map((l) => ({ ...l, name: people.find((p) => p.id === l.user_id)!.name }));
   const view: View = sp.view === "day" || sp.view === "month" ? sp.view : "week";
   return (
-    <main className="mx-auto max-w-5xl p-4 md:p-8">
+    <DevMain shell={sp.shell === "1"} className="mx-auto max-w-5xl p-4 md:p-8">
       {!off && <AftersalesTabs />}
       {sp.page === "ticket" ? (
         <BookingsSection target={targets[0]} bookings={bookings.slice(0, 1)} people={people} canWork today={today} />
@@ -79,6 +80,6 @@ export default async function SchedulePreview({ searchParams }: { searchParams: 
         />
       )}
       {sp.page === "book" && <BookDemo target={targets[0]} people={people} today={today} />}
-    </main>
+    </DevMain>
   );
 }

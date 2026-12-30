@@ -25,30 +25,58 @@ import { Input } from "@/components/ui/input";
 import { RiskIcon } from "@/components/health-badge";
 import { DUE_STYLES, dueState, filterTasks, filtersActive, shortDate } from "@/lib/board";
 import { cn } from "@/lib/utils";
-import type { BoardTask, BuiltinColumn, CustomColumn, Group } from "@/types/board";
+import type { BoardTask, CustomColumn, Group } from "@/types/board";
 import { useBoard } from "./board-context";
 import { AvatarStack, DateCell, DependencyCell, OwnerPicker, PriorityPicker, ProgressCell, StatusPicker, RepeatMark, InternalMark } from "./cells";
 import { FilterBar } from "./filter-bar";
+import { BUILTIN_META, boardColumns } from "./columns";
 
 // ---------------------------------------------------------------------------
 // Column layout (desktop table)
 // ---------------------------------------------------------------------------
 
-const BUILTIN_META: Record<BuiltinColumn, { label: string; width: string }> = {
-  status: { label: "Status", width: "140px" },
-  owners: { label: "Owners", width: "110px" },
-  priority: { label: "Priority", width: "120px" },
-  start_date: { label: "Start", width: "100px" },
-  due_date: { label: "Due", width: "100px" },
-  progress: { label: "Progress", width: "140px" },
-  dependencies: { label: "Waiting for", width: "120px" },
-};
-
 function useColumns() {
   const { board } = useBoard();
-  const builtins = (Object.keys(BUILTIN_META) as BuiltinColumn[]).filter((c) => !board.project.hidden_columns.includes(c));
-  const template = ["minmax(260px,1fr)", ...builtins.map((c) => BUILTIN_META[c].width), ...board.columns.map(() => "150px")].join(" ");
-  return { builtins, custom: board.columns, template };
+  const { builtins, template, minWidth } = boardColumns(board.project.hidden_columns, board.columns.length);
+  return { builtins, custom: board.columns, template, minWidth };
+}
+
+/** Fades at the edges while a group's table scrolls sideways (only when extra columns don't fit). */
+function useSideScroll() {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    if (!el) return;
+    const update = () => setEdges({ left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 });
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro.disconnect();
+    };
+  }, [el]);
+  return { ref: setEl, edges };
+}
+
+/** Desktop table of one group: scrolls sideways (Task column pinned) only if the extra columns don't fit. */
+function GroupTable({ children }: { children: React.ReactNode }) {
+  const { ref, edges } = useSideScroll();
+  return (
+    <div className="relative hidden md:block">
+      <div ref={ref} className="overflow-x-auto rounded-xl border">
+        {children}
+      </div>
+      {edges.right && (
+        <div aria-hidden className="pointer-events-none absolute inset-y-px right-px w-10 rounded-r-xl bg-gradient-to-l from-foreground/10 to-transparent" />
+      )}
+      {edges.right && (
+        <p className="mt-1 text-right text-xs text-muted-foreground">More columns → scroll sideways</p>
+      )}
+    </div>
+  );
 }
 
 function CustomValueCell({ task, column }: { task: BoardTask; column: CustomColumn }) {
@@ -541,14 +569,14 @@ export function BoardView() {
     }
     void moveTask(taskId, target.groupId, before);
   };
-  const { builtins, custom, template } = useColumns();
+  const { builtins, custom, template, minWidth } = useColumns();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const visible = useMemo(() => filterTasks(tasks, filters, perms.meId), [tasks, filters, perms.meId]);
   const filtering = filtersActive(filters);
 
   return (
     <>
-      <FilterBar />
+      <FilterBar sticky />
       {board.groups.length === 0 && (
         <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
           This project has no groups yet.{perms.canManage ? " Add one to start adding tasks." : ""}
@@ -573,8 +601,8 @@ export function BoardView() {
               {!isCollapsed && (
                 <>
                   {/* Desktop / tablet: table */}
-                  <div className="hidden overflow-x-auto rounded-xl border md:block">
-                    <div role="table" aria-label={`${g.name} tasks`} className="min-w-max">
+                  <GroupTable>
+                    <div role="table" aria-label={`${g.name} tasks`} style={{ minWidth }}>
                       <div role="row" className="grid border-b bg-muted/60 text-xs font-semibold uppercase tracking-wide text-muted-foreground" style={{ gridTemplateColumns: template }}>
                         <div role="columnheader" className="sticky left-0 bg-muted/60 px-4 py-2.5" style={{ boxShadow: `inset 4px 0 0 ${g.color}` }}>
                           Task
@@ -599,7 +627,7 @@ export function BoardView() {
                         <AddTaskRow group={g} />
                       </GroupEndDrop>
                     )}
-                  </div>
+                  </GroupTable>
                   {/* Phones: cards */}
                   <div className="md:hidden">
                     <ul className="grid gap-2">
