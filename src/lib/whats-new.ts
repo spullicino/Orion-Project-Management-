@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-31-sidebar-groups",
+    date: "2026-12-31",
+    title: "🗂️ Tidier menu on computers",
+    body: "The left menu is now in groups — Today, Work, Operations, People & clients, Review and Admin — so My Tasks, Schedule and Material requests are near the top. Red numbers show what's waiting. Refresh (⟳) sits next to Search, and ⇤ shrinks the menu to icons.",
+    help: "/help#getting-started",
+  },
+  {
     id: "2026-12-31-phone-bar",
     date: "2026-12-31",
     title: "📱 New bottom bar on phones",

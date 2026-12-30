@@ -1,8 +1,15 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { CUSTOMERS_AND_SITES, PROJECT_CUSTOMERS, createActions, moreNav, phoneTabs, secondaryNav, sidebarNav, type Access } from "@/components/layout/nav-items";
+import { describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CUSTOMERS_AND_SITES, PROJECT_CUSTOMERS, activeHref, badgeText, createActions, moreNav, phoneTabs, sidebarGroups, type Access } from "@/components/layout/nav-items";
+import { CountBadge } from "@/components/layout/bottom-tabs";
 import type { AppRole } from "@/types/database";
+
+// CountBadge lives with the bottom bar; its chat and navigation hooks aren't needed here.
+vi.mock("@/components/chat/unread-provider", () => ({ UnreadBadge: () => null, useUnread: () => ({ unread: 0, refresh: () => {} }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/home" }));
 
 const ROLES: AppRole[] = ["basic", "technician", "manager", "admin"];
 const hrefs = (items: { href: string }[]) => items.map((i) => i.href);
@@ -56,8 +63,7 @@ describe("More", () => {
     expect(moreNav(ADMIN).map((i) => i.label)).toEqual(["My Tasks", "Schedule", "Material requests", "Daily Update", "Team overview", "Chats", "Time & Attendance", CUSTOMERS_AND_SITES, "Personal", "Products", "Help", "Profile", "Admin"]);
     for (const role of ROLES)
       for (const aftersales of [false, true]) {
-        const manager = role === "manager" || role === "admin";
-        const sidebar = new Map([...sidebarNav(manager, aftersales, true), ...secondaryNav(role, aftersales)].map((i) => [i.href, i.label]));
+        const sidebar = new Map(sidebarGroups({ role, aftersales, attendance: true }).flatMap((g) => g.items).map((i) => [i.href, i.label]));
         for (const item of moreNav({ role, aftersales, attendance: true })) expect(item.label, `${role} ${item.href}`).toBe(sidebar.get(item.href));
       }
   });
@@ -80,12 +86,118 @@ describe("Profile is account and settings only", () => {
 
 describe("menu names match page titles", () => {
   it("sidebar and More", () => {
+    expect(/title: "([^"]+)"/.exec(src("src/app/(app)/aftersales/maintenance/page.tsx"))?.[1]).toBe("Maintenance · Aftersales");
     const title = (route: string) => /metadata: Metadata = \{ title: "([^"]+)" \}/.exec(src(path.join("src/app/(app)", route, "page.tsx")))?.[1];
-    const items = [...sidebarNav(true, true, true), ...secondaryNav("admin")].filter((i) => !["/clients", "/attendance", "/admin/activity", "/admin/audit"].includes(i.href));
+    const items = sidebarGroups(ADMIN).flatMap((g) => g.items).filter((i) => !["/clients", "/attendance", "/aftersales", "/aftersales/maintenance", "/admin/activity", "/admin/audit"].includes(i.href));
     for (const i of items) expect(title(i.href.slice(1)), i.href).toBe(i.label);
     expect(title("clients")).toBe(PROJECT_CUSTOMERS);
     expect(title("projects/[projectId]/materials")).toBe("Material requests");
     expect(title("projects/[projectId]/diary")).toBe("Daily updates");
     expect(title("attendance/overview")).toBe("Attendance overview");
+  });
+});
+
+// The flat sidebar before Prompt 2 (what each person could open), kept here to prove nothing went missing.
+function previousSidebar(role: AppRole, aftersales: boolean, attendance: boolean): string[] {
+  const manager = role === "manager" || role === "admin";
+  const admin = role === "admin";
+  return [
+    "/home", ...(manager ? ["/overview"] : []), "/projects", ...(aftersales ? ["/aftersales"] : []), ...(attendance ? ["/attendance"] : []),
+    "/daily-update", "/chats", "/profile", "/notifications",
+    "/my-tasks", "/schedule", "/materials", "/personal", ...(manager ? ["/products", "/clients"] : []),
+    ...(admin ? ["/admin", "/admin/activity", "/admin/audit"] : []), "/help",
+  ];
+}
+
+describe("desktop sidebar groups", () => {
+  const groups = (a: Access) => sidebarGroups(a).map((g) => `${g.label}: ${g.items.map((i) => i.label).join(", ")}`);
+  it("technician, manager and admin, with and without the modules", () => {
+    expect(groups(TECH)).toEqual([
+      "Today: Home, Notifications, My Tasks, Daily Update",
+      "Work: Projects, Schedule, Chats",
+      "Operations: Material requests",
+      "People & clients: Personal",
+      "Account: Help, Profile",
+    ]);
+    expect(groups({ role: "technician", aftersales: true, attendance: true })).toEqual([
+      "Today: Home, Notifications, My Tasks, Daily Update",
+      "Work: Projects, Aftersales, Schedule, Chats",
+      "Operations: Time & Attendance, Material requests, Maintenance",
+      "People & clients: Personal",
+      "Account: Help, Profile",
+    ]);
+    expect(groups(MANAGER)).toEqual([
+      "Today: Home, Notifications, My Tasks, Daily Update",
+      "Work: Projects, Schedule, Chats",
+      "Operations: Time & Attendance, Material requests, Products",
+      `People & clients: ${PROJECT_CUSTOMERS}, Personal`,
+      "Review: Team overview",
+      "Account: Help, Profile",
+    ]);
+    expect(groups(ADMIN)).toEqual([
+      "Today: Home, Notifications, My Tasks, Daily Update",
+      "Work: Projects, Aftersales, Schedule, Chats",
+      "Operations: Time & Attendance, Material requests, Maintenance, Products",
+      `People & clients: ${CUSTOMERS_AND_SITES}, Personal`,
+      "Review: Team overview",
+      "Admin: Admin, Activity, Audit log, Help, Profile",
+    ]);
+  });
+  it("group order is fixed; empty groups are left out", () => {
+    const order = ["today", "work", "operations", "people", "review", "admin"];
+    for (const role of ROLES)
+      for (const aftersales of [false, true])
+        for (const attendance of [false, true]) {
+          const keys = sidebarGroups({ role, aftersales, attendance }).map((g) => g.key);
+          expect(keys).toEqual(order.filter((k) => keys.includes(k as never)));
+          expect(sidebarGroups({ role, aftersales, attendance }).every((g) => g.items.length > 0)).toBe(true);
+        }
+  });
+  it("every place from the old sidebar is still there, for every role and module mix", () => {
+    for (const role of ROLES)
+      for (const aftersales of [false, true])
+        for (const attendance of [false, true]) {
+          const now = sidebarGroups({ role, aftersales, attendance }).flatMap((g) => g.items.map((i) => i.href));
+          expect(now, `${role} aftersales=${aftersales} attendance=${attendance}`).toEqual(expect.arrayContaining(previousSidebar(role, aftersales, attendance)));
+          // New: Maintenance, only with Aftersales. Nothing else was added.
+          expect(now.filter((h) => !previousSidebar(role, aftersales, attendance).includes(h))).toEqual(aftersales ? ["/aftersales/maintenance"] : []);
+          expect(new Set(now).size).toBe(now.length);
+        }
+  });
+  it("My Tasks, Schedule and Material requests are in the first three groups, near the top", () => {
+    for (const a of [TECH, TECH_AS, MANAGER, ADMIN]) {
+      const flat = sidebarGroups(a).slice(0, 3).flatMap((g) => g.items.map((i) => i.href));
+      expect(flat).toEqual(expect.arrayContaining(["/my-tasks", "/schedule", "/materials"]));
+    }
+  });
+  it("one item lit at a time (Maintenance, not Aftersales too)", () => {
+    const hrefs = sidebarGroups(ADMIN).flatMap((g) => g.items.map((i) => i.href));
+    expect(activeHref("/aftersales/maintenance/123", hrefs)).toBe("/aftersales/maintenance");
+    expect(activeHref("/aftersales/tickets/9", hrefs)).toBe("/aftersales");
+    expect(activeHref("/admin/audit", hrefs)).toBe("/admin/audit");
+    expect(activeHref("/projects/abc/board", hrefs)).toBe("/projects");
+  });
+  it("Refresh is an action next to Search, not a place in the menu", () => {
+    for (const role of ROLES) for (const g of sidebarGroups({ role, aftersales: true, attendance: true })) for (const i of g.items) expect(i.label).not.toMatch(/refresh/i);
+    const sidebar = src("src/components/layout/sidebar.tsx");
+    const nav = sidebar.indexOf("<nav");
+    expect(sidebar.indexOf("<RefreshButton")).toBeGreaterThan(-1);
+    expect(sidebar.indexOf("<RefreshButton")).toBeLessThan(nav);
+    expect(sidebar.slice(nav)).not.toContain("RefreshButton");
+    expect(sidebar.slice(nav, sidebar.indexOf("</nav>"))).not.toContain("NotificationBell");
+  });
+});
+
+describe("badges", () => {
+  it("0 hides, 9 shows, 100 and up is 99+", () => {
+    expect([0, -3, Number.NaN, 1, 9, 99, 100, 120, 5000].map(badgeText)).toEqual([null, null, null, "1", "9", "99", "99+", "99+", "99+"]);
+  });
+  it("the badge never grows past 99+ and doesn't shrink in a tight row", () => {
+    const html = (n: number) => renderToStaticMarkup(createElement(CountBadge, { count: n, label: "things" }));
+    expect(html(0)).toBe("");
+    expect(html(9)).toContain(">9</span>");
+    expect(html(250)).toContain(">99+</span>");
+    expect(html(250)).toContain('aria-label="250 things"');
+    expect(html(9)).toContain("shrink-0");
   });
 });

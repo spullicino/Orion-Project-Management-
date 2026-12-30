@@ -12,6 +12,8 @@ import { getModuleLevel } from "@/lib/modules";
 import { myLastPunch } from "@/lib/data/attendance";
 import { SearchDialog } from "@/components/layout/search";
 import { Sidebar } from "@/components/layout/sidebar";
+import { SIDEBAR_COOKIE } from "@/components/layout/nav-items";
+import { cookies } from "next/headers";
 import {
   OutboxPanel,
   OutboxProvider,
@@ -75,7 +77,7 @@ export default async function AppLayout({
           >
             Skip to content
           </a>
-          <Sidebar profile={profile} avatarUrl={avatarUrl} newRequests={newRequests} aftersales={!!aftersales} attendance={!!attendance} ticketCount={ticketCount} />
+          <Sidebar profile={profile} avatarUrl={avatarUrl} newRequests={newRequests} aftersales={!!aftersales} attendance={!!attendance} ticketCount={ticketCount} punchedIn={punchedIn} initialCollapsed={(await cookies()).get(SIDEBAR_COOKIE)?.value === "collapsed"} />
           <div className="flex min-w-0 flex-1 flex-col">
             <MobileHeader profile={profile} avatarUrl={avatarUrl} />
             <TopBanner initial={banner} />

@@ -8,7 +8,7 @@ import { UnreadBadge, useUnread } from "@/components/chat/unread-provider";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import type { AppRole } from "@/types/database";
-import { createActions, isActive, moreNav, phoneTabs, type Access, type NavItem } from "./nav-items";
+import { createActions, isActive, moreNav, phoneTabs, type Access, type NavItem, badgeText } from "./nav-items";
 
 /**
  * Phone bottom bar (hidden on computers): Today · Projects · + Create · Aftersales (or Schedule) · More.
@@ -164,10 +164,11 @@ function MoreLink({ item, active, onGo, newRequests, punchedIn }: { item: NavIte
 
 /** Red number bubble, like the chat badge. */
 export function CountBadge({ count, label, className = "" }: { count: number; label: string; className?: string }) {
-  if (!count) return null;
+  const text = badgeText(count);
+  if (!text) return null;
   return (
-    <span className={`inline-flex min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold leading-5 text-white ${className}`} aria-label={`${count} ${label}`}>
-      {count > 99 ? "99+" : count}
+    <span className={`inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold leading-5 text-white ${className}`} aria-label={`${count} ${label}`}>
+      {text}
     </span>
   );
 }

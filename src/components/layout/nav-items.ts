@@ -1,4 +1,4 @@
-import { Activity, Boxes, CalendarDays, CalendarPlus, Clock, Headset, History, LayoutDashboard, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, House, ListChecks, MessagesSquare, ShieldCheck, SquareCheckBig, Ticket, UserRound, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Boxes, CalendarDays, CalendarPlus, Clock, Headset, History, LayoutDashboard, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, House, ListChecks, MessagesSquare, ShieldCheck, SquareCheckBig, Ticket, UserRound, Wrench, type LucideIcon } from "lucide-react";
 import { hasRole } from "@/lib/auth/roles";
 import type { AppRole } from "@/types/database";
 
@@ -6,6 +6,9 @@ import type { AppRole } from "@/types/database";
 export const CUSTOMERS_AND_SITES = "Customers & sites";
 /** /clients for managers without Aftersales: names and logos of project customers only. */
 export const PROJECT_CUSTOMERS = "Project customers";
+
+/** What a person can open: their role, and the Aftersales / Time & Attendance modules. */
+export type Access = { role: AppRole; aftersales?: boolean; attendance?: boolean };
 
 export type NavItem = {
   href: string;
@@ -19,7 +22,7 @@ export type NavItem = {
   phoneMenu?: boolean;
 };
 
-/** Main places in the desktop sidebar. */
+/** Main places (sidebar groups on computers, tabs and More on phones). */
 export const PRIMARY_NAV: NavItem[] = [
   { href: "/home", label: "Home", icon: House },
   { href: "/projects", label: "Projects", icon: FolderKanban },
@@ -31,22 +34,7 @@ export const PRIMARY_NAV: NavItem[] = [
 /** Managers and admins: today's daily updates and material requests of the team. */
 export const OVERVIEW_ITEM: NavItem = { href: "/overview", label: "Team overview", icon: LayoutDashboard, minRole: "manager" };
 
-/** People with the Aftersales module get it right after Projects. */
-const withAftersales = (items: NavItem[], aftersales: boolean) =>
-  aftersales ? items.flatMap((i) => (i.href === "/projects" ? [i, AFTERSALES_ITEM] : [i])) : items;
-/** Time & Attendance in the desktop sidebar after Projects/Aftersales. */
-const withAttendance = (items: NavItem[], attendance: boolean) => {
-  if (!attendance) return items;
-  const at = Math.max(items.findIndex((i) => i.href === "/aftersales"), items.findIndex((i) => i.href === "/projects")) + 1;
-  return [...items.slice(0, at), ATTENDANCE_ITEM, ...items.slice(at)];
-};
-
-/** Desktop sidebar: Overview goes right after Home for managers and admins. */
-export function sidebarNav(isManager: boolean, aftersales = false, attendance = false): NavItem[] {
-  return withAttendance(withAftersales(isManager ? [PRIMARY_NAV[0], OVERVIEW_ITEM, ...PRIMARY_NAV.slice(1)] : PRIMARY_NAV, aftersales), attendance);
-}
-
-/** Extra items in the desktop sidebar (on phones they're in More). */
+/** Other places (sidebar groups on computers; on phones they're in More). */
 export const SECONDARY_NAV: NavItem[] = [
   { href: "/my-tasks", label: "My Tasks", icon: ListChecks },
   { href: "/schedule", label: "Schedule", icon: CalendarDays, description: "Visits and who is off" },
@@ -62,7 +50,7 @@ export const SECONDARY_NAV: NavItem[] = [
 ];
 
 /**
- * The secondary items this person sees (sidebar on computers). /clients goes
+ * The secondary items this person can open. /clients goes
  * to the one customer list for Aftersales users, so it's named after it there;
  * for other managers it's the read-only list of project customers.
  */
@@ -75,11 +63,63 @@ export function secondaryNav(role: AppRole, aftersales = false): NavItem[] {
 /** Modules — only for people an administrator gave access to (Admin → Modules). */
 export const AFTERSALES_ITEM: NavItem = { href: "/aftersales", label: "Aftersales", icon: Headset, description: "Support tickets" };
 export const ATTENDANCE_ITEM: NavItem = { href: "/attendance", label: "Time & Attendance", icon: Clock };
+/** Aftersales → Maintenance (the page only needs the Aftersales module). */
+export const MAINTENANCE_ITEM: NavItem = { href: "/aftersales/maintenance", label: "Maintenance", icon: Wrench };
+/** Your notifications (on phones: the 🔔 in the top bar). */
+export const NOTIFICATIONS_ITEM: NavItem = { href: "/notifications", label: "Notifications", icon: Bell };
+
+// ------------------------------------------------------------------ Computers
+
+/** Sidebar collapsed or open, remembered on this device (a cookie, so pages open the same way without a flash). */
+export const SIDEBAR_COOKIE = "orion-sidebar";
+
+export type SidebarGroup = { key: "today" | "work" | "operations" | "people" | "review" | "admin"; label: string; items: NavItem[] };
+
+/** Which places go in which sidebar group, in order. Anything the person can't open is left out. */
+const SIDEBAR_LAYOUT: { key: SidebarGroup["key"]; label: string; hrefs: string[] }[] = [
+  { key: "today", label: "Today", hrefs: ["/home", "/notifications", "/my-tasks", "/daily-update"] },
+  { key: "work", label: "Work", hrefs: ["/projects", "/aftersales", "/schedule", "/chats"] },
+  { key: "operations", label: "Operations", hrefs: ["/attendance", "/materials", "/aftersales/maintenance", "/products"] },
+  { key: "people", label: "People & clients", hrefs: ["/clients", "/personal"] },
+  { key: "review", label: "Review", hrefs: ["/overview"] },
+  { key: "admin", label: "Admin", hrefs: ["/admin", "/admin/activity", "/admin/audit", "/help", "/profile"] },
+];
+
+/**
+ * Desktop sidebar, in labelled groups. Built from the same items (names and
+ * permissions) as the phone More menu. The last group is called "Account"
+ * for people who aren't administrators (it only has Help and Profile then).
+ */
+export function sidebarGroups(a: Access): SidebarGroup[] {
+  const pool: NavItem[] = [
+    ...PRIMARY_NAV,
+    NOTIFICATIONS_ITEM,
+    ...(hasRole(a.role, "manager") ? [OVERVIEW_ITEM] : []),
+    ...(a.aftersales ? [AFTERSALES_ITEM, MAINTENANCE_ITEM] : []),
+    ...(a.attendance ? [ATTENDANCE_ITEM] : []),
+    ...secondaryNav(a.role, a.aftersales),
+  ];
+  const byHref = new Map(pool.map((i) => [i.href, i]));
+  return SIDEBAR_LAYOUT.map((g) => {
+    const items = g.hrefs.map((h) => byHref.get(h)).filter((i): i is NavItem => !!i);
+    const label = g.key === "admin" && !items.some((i) => i.href.startsWith("/admin")) ? "Account" : g.label;
+    return { key: g.key, label, items };
+  }).filter((g) => g.items.length > 0);
+}
+
+/** The one item to highlight: the longest match, so Maintenance (not Aftersales too) is lit on its own pages. */
+export function activeHref(pathname: string, hrefs: string[]): string | undefined {
+  return hrefs.filter((h) => isActive(pathname, h)).sort((x, y) => y.length - x.length)[0];
+}
+
+/** A badge's text: nothing for 0 (or less), then the number, then 99+. */
+export function badgeText(count: number): string | null {
+  if (!Number.isFinite(count) || count <= 0) return null;
+  return count > 99 ? "99+" : String(Math.floor(count));
+}
 
 // ------------------------------------------------------------------ Phones
 
-/** What a person can open, for the phone navigation. */
-export type Access = { role: AppRole; aftersales?: boolean; attendance?: boolean };
 
 /** A bottom-bar tab: a link, or a button that opens the Create or More sheet. */
 export type PhoneTab = { key: "today" | "projects" | "create" | "aftersales" | "schedule" | "more"; label: string; icon?: LucideIcon; href?: string };

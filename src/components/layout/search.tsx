@@ -35,7 +35,7 @@ export function SearchButton({ withLabel = false }: { withLabel?: boolean }) {
     >
       <Search className="size-4" aria-hidden />
       <span className="flex-1 text-left">Search</span>
-      <kbd className="rounded border px-1.5 text-xs">Ctrl K</kbd>
+      <kbd className="whitespace-nowrap rounded border px-1.5 text-xs">Ctrl K</kbd>
     </button>
   ) : (
     <button type="button" onClick={openSearch} aria-label="Search" className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground">

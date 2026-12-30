@@ -2,35 +2,67 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { useState } from "react";
 import { Logo } from "@/components/brand/logo";
-import { UnreadBadge } from "@/components/chat/unread-provider";
-import { NotificationBell } from "@/components/notifications/notifications-provider";
+import { useUnread } from "@/components/chat/unread-provider";
+import { useNotifications } from "@/components/notifications/notifications-provider";
 import { UserAvatar } from "@/components/ui/avatar";
-import { hasRole, ROLE_LABEL } from "@/lib/auth/roles";
+import { ROLE_LABEL } from "@/lib/auth/roles";
 import { cn, fullName } from "@/lib/utils";
 import type { Profile } from "@/types/database";
-import { isActive, secondaryNav, sidebarNav, type NavItem } from "./nav-items";
+import { activeHref, badgeText, SIDEBAR_COOKIE, sidebarGroups, type NavItem } from "./nav-items";
 import { CountBadge } from "./bottom-tabs";
 import { RefreshButton } from "@/components/pwa/refresh";
 import { SearchButton } from "./search";
 
-function NavLink({ item, pathname, newRequests, ticketCount }: { item: NavItem; pathname: string; newRequests?: number; ticketCount?: number }) {
-  const active = isActive(pathname, item.href);
+type Badges = { newRequests: number; ticketCount: number; punchedIn: boolean };
+
+/** What an item's badge counts, from data the app already loads (0: no badge). */
+function badgeFor(href: string, badges: Badges, notifications: number, unread: number): { count: number; label: string } | null {
+  if (href === "/notifications") return { count: notifications, label: "unread notifications" };
+  if (href === "/chats") return { count: unread, label: "unread messages" };
+  if (href === "/overview") return { count: badges.newRequests, label: "new material requests" };
+  if (href === "/aftersales") return { count: badges.ticketCount, label: "tickets for you" };
+  return null;
+}
+
+/** A count badge beside the name; when collapsed, a dot on the icon's corner (the count is in its label). */
+function ItemBadge({ href, badges, notifications, unread, collapsed }: { href: string; badges: Badges; notifications: number; unread: number; collapsed: boolean }) {
+  const dot = "absolute -right-1 -top-0.5 size-2.5 rounded-full ring-2 ring-card";
+  if (href === "/attendance")
+    return badges.punchedIn ? <span role="img" aria-label="punched in" title="You're punched in" className={cn("size-2.5 shrink-0 rounded-full bg-emerald-500", collapsed && dot)} /> : null;
+  const b = badgeFor(href, badges, notifications, unread);
+  if (!b || !badgeText(b.count)) return null;
+  if (collapsed) return <span role="img" aria-label={`${b.count} ${b.label}`} className={cn(dot, "bg-destructive")} />;
+  return <CountBadge count={b.count} label={b.label} />;
+}
+
+function NavLink({ item, active, badges, notifications, unread, collapsed }: { item: NavItem; active: boolean; badges: Badges; notifications: number; unread: number; collapsed: boolean }) {
   const Icon = item.icon;
+  const b = badgeFor(item.href, badges, notifications, unread);
+  const count = b && badgeText(b.count) ? ` (${badgeText(b.count)})` : "";
   return (
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
+      title={collapsed ? item.label + count : undefined}
       className={cn(
-        "flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+        "relative flex h-11 items-center gap-3 rounded-lg text-sm font-medium transition-colors",
+        // Keyboard focus: a ring with a gap. Current page: tinted background, bold and a bar on the left.
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
+        collapsed ? "justify-center px-0" : "px-3",
+        active
+          ? "bg-primary/10 font-semibold text-primary before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-full before:bg-primary"
+          : "text-muted-foreground hover:bg-accent hover:text-foreground",
       )}
     >
-      <Icon className="size-5" aria-hidden />
-      <span className="flex-1">{item.label}</span>
-      {item.href === "/chats" && <UnreadBadge />}
-      {item.href === "/overview" && <CountBadge count={newRequests ?? 0} label="new material requests" />}
-      {item.href === "/aftersales" && <CountBadge count={ticketCount ?? 0} label="tickets for you" />}
+      <span className="relative flex shrink-0">
+        <Icon className="size-5" aria-hidden />
+        {collapsed && <ItemBadge href={item.href} badges={badges} notifications={notifications} unread={unread} collapsed />}
+      </span>
+      <span className={collapsed ? "sr-only" : "min-w-0 flex-1 truncate"}>{item.label}</span>
+      {!collapsed && <ItemBadge href={item.href} badges={badges} notifications={notifications} unread={unread} collapsed={false} />}
     </Link>
   );
 }
@@ -42,6 +74,8 @@ export function Sidebar({
   aftersales = false,
   attendance = false,
   ticketCount = 0,
+  punchedIn = false,
+  initialCollapsed = false,
 }: {
   profile: Profile;
   avatarUrl: string | null;
@@ -51,38 +85,82 @@ export function Sidebar({
   /** Can use Time & Attendance. */
   attendance?: boolean;
   ticketCount?: number;
+  punchedIn?: boolean;
+  /** From the cookie: the menu was collapsed last time on this device. */
+  initialCollapsed?: boolean;
 }) {
   const pathname = usePathname();
-  const secondary = secondaryNav(profile.role, aftersales);
+  const { count: notifications } = useNotifications();
+  const { unread } = useUnread();
+  const [collapsed, setCollapsed] = useState(initialCollapsed);
+  const groups = sidebarGroups({ role: profile.role, aftersales, attendance });
+  const current = activeHref(pathname, groups.flatMap((g) => g.items.map((i) => i.href)));
+  const badges = { newRequests, ticketCount, punchedIn };
+
+  function toggle() {
+    const next = !collapsed;
+    setCollapsed(next);
+    document.cookie = `${SIDEBAR_COOKIE}=${next ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
+  }
+
   return (
-    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r bg-card md:flex">
-      <div className="shrink-0 px-5 py-5">
-        <Link href="/home" className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <Logo />
-        </Link>
-        <div className="mt-4">
-          <SearchButton withLabel />
+    <aside className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col border-r bg-card md:flex", collapsed ? "w-[4.5rem]" : "w-64")}>
+      <div className={cn("shrink-0 py-4", collapsed ? "px-2" : "px-5")}>
+        <div className={cn("flex gap-1", collapsed ? "flex-col items-center" : "items-center justify-between")}>
+          <Link href="/home" aria-label="Orion Projects home" className="flex rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Logo showText={!collapsed} />
+          </Link>
+          <button
+            type="button"
+            onClick={toggle}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+            title={collapsed ? "Expand menu" : "Collapse menu"}
+            className={cn(
+              "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            )}
+          >
+            {collapsed ? <PanelLeftOpen className="size-5" aria-hidden /> : <PanelLeftClose className="size-5" aria-hidden />}
+          </button>
+        </div>
+        {/* Actions, not places: Search and Refresh. */}
+        <div className={cn("mt-3 flex gap-1", collapsed ? "flex-col items-center" : "items-center")}>
+          <div className={collapsed ? "" : "min-w-0 flex-1"}>
+            <SearchButton withLabel={!collapsed} />
+          </div>
+          <RefreshButton className="shrink-0 hover:bg-accent" />
         </div>
       </div>
       {/* Scrolls on its own when the window is shorter than the menu (logo and name stay put). */}
-      <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 pb-2 [&>*]:shrink-0">
-        {sidebarNav(hasRole(profile.role, "manager"), aftersales, attendance).map((item) => (
-          <NavLink key={item.href} item={item} pathname={pathname} newRequests={newRequests} ticketCount={ticketCount} />
-        ))}
-        <NotificationBell withLabel />
-        <RefreshButton withLabel />
-        {secondary.length > 0 && <div className="my-3 h-px bg-border" />}
-        {secondary.map((item) => (
-          <NavLink key={item.href} item={item} pathname={pathname} />
+      <nav aria-label="Main" className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-2 [&>*]:shrink-0", collapsed ? "px-2" : "px-3")}>
+        {groups.map((g, n) => (
+          <div key={g.key} role="group" aria-labelledby={`nav-group-${g.key}`} className={cn("flex flex-col gap-0.5", n > 0 && "mt-3")}>
+            <p id={`nav-group-${g.key}`} className={collapsed ? "sr-only" : "px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80"}>
+              {g.label}
+            </p>
+            {collapsed && n > 0 && <div className="mx-2 mb-2 h-px bg-border" aria-hidden />}
+            {g.items.map((item) => (
+              <NavLink key={item.href} item={item} active={item.href === current} badges={badges} notifications={notifications} unread={unread} collapsed={collapsed} />
+            ))}
+          </div>
         ))}
       </nav>
-      <Link href="/profile" className="m-3 flex shrink-0 items-center gap-3 rounded-lg p-2 hover:bg-accent">
-        <UserAvatar person={profile} src={avatarUrl} />
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-medium">{fullName(profile)}</span>
-          <span className="block text-xs text-muted-foreground">{ROLE_LABEL[profile.role]}</span>
-        </span>
-      </Link>
+      <div className={cn("shrink-0 border-t", collapsed ? "p-2" : "p-3")}>
+        <Link
+          href="/profile"
+          title={collapsed ? `${fullName(profile)} · ${ROLE_LABEL[profile.role]}` : undefined}
+          aria-label={collapsed ? `${fullName(profile)}, ${ROLE_LABEL[profile.role]} — Profile` : undefined}
+          className={cn("flex items-center gap-3 rounded-lg p-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", collapsed && "justify-center")}
+        >
+          <UserAvatar person={profile} src={avatarUrl} />
+          {!collapsed && (
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium">{fullName(profile)}</span>
+              <span className="block text-xs text-muted-foreground">{ROLE_LABEL[profile.role]}</span>
+            </span>
+          )}
+        </Link>
+      </div>
     </aside>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { badgeText } from "@/components/layout/nav-items";
 import { createContext, use, useCallback, useEffect, useRef, useState } from "react";
 import { loadUnreadTotal } from "@/app/(app)/chats/actions";
 import { createClient } from "@/lib/supabase/client";
@@ -49,10 +50,11 @@ export function UnreadProvider({ initial, children }: { initial: number; childre
 
 export function UnreadBadge({ className = "" }: { className?: string }) {
   const { unread } = useUnread();
-  if (!unread) return null;
+  const text = badgeText(unread);
+  if (!text) return null;
   return (
-    <span className={`inline-flex min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold leading-5 text-white ${className}`} aria-label={`${unread} unread messages`}>
-      {unread > 99 ? "99+" : unread}
+    <span className={`inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold leading-5 text-white ${className}`} aria-label={`${unread} unread messages`}>
+      {text}
     </span>
   );
 }
