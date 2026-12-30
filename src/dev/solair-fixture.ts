@@ -64,8 +64,8 @@ export const solairInput = {
   milestones,
   labels: [
     { id: "l1", name: "Not started", color: "#94a3b8", is_done: false },
-    { id: "l2", name: "Working on it", color: "#f59e0b", is_done: false },
-    { id: "l3", name: "Stuck", color: "#ef4444", is_done: false },
+    { id: "l2", name: "Working on it", color: "#3b82f6", is_done: false },
+    { id: "l3", name: "Stuck", color: "#f59e0b", is_done: false },
     { id: "l4", name: "Done", color: "#22c55e", is_done: true },
   ],
   projectStart: "2026-07-22",

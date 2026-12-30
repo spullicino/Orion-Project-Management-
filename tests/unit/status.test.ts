@@ -39,7 +39,7 @@ import { renderToStaticMarkup as html2 } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { StatusBadge } from "@/components/ui/status-badge";
 import * as S from "@/lib/status";
-import { PRIORITY_META, kanbanGroupTag, filterTasks } from "@/lib/board";
+import { PRIORITY_META, autoGroupFor, kanbanGroupTag, filterTasks, statusStage } from "@/lib/board";
 
 const kinds = (table: Record<string, S.StatusStyle>) => Object.fromEntries(Object.entries(table).map(([k, v]) => [k, v.kind]));
 const RED: S.ToneKind[] = ["danger", "alert"];
@@ -119,5 +119,26 @@ describe("status filters still work", () => {
     expect(S.OPEN_TICKET_STATUSES).toEqual(["new", "assigned", "in_progress", "waiting"]);
     expect(S.OPEN_MATERIAL_STATUSES).toEqual(["requested", "ordered", "partly_delivered"]);
     expect(typeof filterTasks).toBe("function");
+  });
+});
+
+describe("Prompt 4B: default task status colours", () => {
+  const sql = readFileSync("supabase/migrations/20270122000072_task_status_colours.sql", "utf8");
+  it("new projects get Working on it blue and Stuck amber — the same hexes the app uses", () => {
+    expect(sql).toContain(`('Working on it', '${S.TONE_HEX.info}', 1, false)`);
+    expect(sql).toContain(`('Stuck', '${S.TONE_HEX.warning}', 2, false)`);
+    expect(S.GENERAL_STATUSES.find((g) => g.value === "working")?.color).toBe(S.TONE_HEX.info); // general tasks already match
+  });
+  it("only exact old name + colour pairs are recoloured", () => {
+    expect(sql).toContain("('Working on it', '#f59e0b', '#3b82f6'), ('Stuck', '#ef4444', '#f59e0b')");
+    expect(sql).toContain("where l.name = m.name and l.color = m.old_color");
+  });
+  it("Kanban grouping and auto-move go by name / done flag, not colour", () => {
+    const groups = [{ id: "todo", name: "To do", position: 0 }, { id: "prog", name: "In progress", position: 1 }, { id: "done", name: "Done", position: 2 }];
+    for (const color of ["#f59e0b", "#3b82f6"]) {
+      const working = { name: "Working on it", is_done: false, color };
+      expect(autoGroupFor(working, groups)?.id).toBe("prog");
+    }
+    for (const color of ["#ef4444", "#f59e0b"]) expect(statusStage({ name: "Stuck", is_done: false, color } as never)).toBeNull();
   });
 });

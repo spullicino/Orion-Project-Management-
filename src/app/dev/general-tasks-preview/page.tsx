@@ -19,7 +19,7 @@ export default function GeneralTasksPreview() {
     g("g3", "Send revised quote to Central Bank", { created_by: "me", creator_name: "Mark Borg", assignees: [{ id: "j", first_name: "Joe", last_name: "Vella", email: null }], status: "waiting", client: { id: "c2", name: "Central Bank" } }),
   ];
   const project: MyTask[] = [
-    { id: "t1", title: "Partition walls level 3", project_id: "p", group_id: "g", status_id: null, priority: "high", start_date: null, due_date: "2026-11-25", progress: 40, completed_at: null, project: { name: "OG5376 - Solair Apartments", color: "#2563eb" }, status: { name: "Working on it", color: "#f59e0b", is_done: false }, group: { name: "Fit-out" } },
+    { id: "t1", title: "Partition walls level 3", project_id: "p", group_id: "g", status_id: null, priority: "high", start_date: null, due_date: "2026-11-25", progress: 40, completed_at: null, project: { name: "OG5376 - Solair Apartments", color: "#2563eb" }, status: { name: "Working on it", color: "#3b82f6", is_done: false }, group: { name: "Fit-out" } },
   ];
   return (
     <main className="mx-auto max-w-3xl px-4 py-6">

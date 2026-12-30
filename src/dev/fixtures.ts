@@ -6,8 +6,8 @@ const P = "20000000-0000-4000-8000-000000000001";
 const d = (n: number) => addDays(todayISO(), n);
 const labels = [
   { id: "l1", project_id: P, name: "Not started", color: "#94a3b8", position: 0, is_done: false },
-  { id: "l2", project_id: P, name: "Working on it", color: "#f59e0b", position: 1, is_done: false },
-  { id: "l3", project_id: P, name: "Stuck", color: "#ef4444", position: 2, is_done: false },
+  { id: "l2", project_id: P, name: "Working on it", color: "#3b82f6", position: 1, is_done: false },
+  { id: "l3", project_id: P, name: "Stuck", color: "#f59e0b", position: 2, is_done: false },
   { id: "l4", project_id: P, name: "Done", color: "#22c55e", position: 3, is_done: true },
 ];
 const groups = [

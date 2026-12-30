@@ -4,7 +4,7 @@
 --
 -- Use this ONLY for a brand-new, empty Supabase project. For an existing
 -- installation, run just the new files from supabase/migrations instead.
--- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql, 20270110000060_comment_nudges.sql, 20270111000061_comment_reactions.sql, 20270112000062_maint_date_to_confirm.sql, 20270113000063_remote_visits.sql, 20270114000064_notification_files.sql, 20270115000065_daily_update_files.sql, 20270116000066_aftersales_schedule.sql, 20270117000067_team_schedule_leave.sql, 20270118000068_ticket_visit_clock.sql, 20270119000069_combine_clients_customers.sql, 20270120000070_one_customer_list.sql, 20270121000071_search.sql
+-- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql, 20270110000060_comment_nudges.sql, 20270111000061_comment_reactions.sql, 20270112000062_maint_date_to_confirm.sql, 20270113000063_remote_visits.sql, 20270114000064_notification_files.sql, 20270115000065_daily_update_files.sql, 20270116000066_aftersales_schedule.sql, 20270117000067_team_schedule_leave.sql, 20270118000068_ticket_visit_clock.sql, 20270119000069_combine_clients_customers.sql, 20270120000070_one_customer_list.sql, 20270121000071_search.sql, 20270122000072_task_status_colours.sql
 -- =====================================================================
 
 -- >>>>>>>>>>>>>>>>>>>> 20261119000001_foundation.sql
@@ -14427,3 +14427,98 @@ end;
 $$;
 revoke all on function public.search_all(text, integer) from public, anon;
 grant execute on function public.search_all(text, integer) to authenticated;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270122000072_task_status_colours.sql
+-- =====================================================================
+-- Orion Projects — 0072 Default task status colours (approved by Shawn)
+--
+-- The same colours mean the same thing everywhere (lib/status.ts):
+--   "Working on it"  #f59e0b (orange/amber) → #3b82f6 (blue: under way)
+--   "Stuck"          #ef4444 (red)          → #f59e0b (amber: needs attention)
+--
+-- Only rows that still have BOTH the default name AND the default colour
+-- (exact text match, as 0002 created them) are changed. A project that
+-- renamed the status or picked another colour keeps it. Names, order,
+-- "done" flags, Kanban columns, the auto-move rules (0054, by name) and
+-- tasks are not touched.
+--
+-- Every changed row is recorded in app.status_label_recolour_0072, so it
+-- can be undone exactly. ROLLBACK (run in the SQL Editor):
+--
+--   -- 1. Put back the colours this update changed (unless someone has
+--   --    picked a different colour since).
+--   update public.status_labels l set color = b.old_color
+--     from app.status_label_recolour_0072 b
+--    where l.id = b.label_id and l.color = b.new_color;
+--   -- 2. New projects: the old defaults again.
+--   create or replace function app.default_task_statuses()
+--   returns table (name text, color text, "position" integer, is_done boolean)
+--   language sql immutable set search_path = '' as $f$
+--     values ('Not started', '#94a3b8', 0, false), ('Working on it', '#f59e0b', 1, false),
+--            ('Stuck', '#ef4444', 2, false), ('Done', '#22c55e', 3, true)
+--   $f$;
+--
+-- (The same rollback is in supabase/rollbacks/20270122000072_task_status_colours.sql.)
+-- =====================================================================
+
+-- The four statuses a new project starts with — one place, used by the trigger below.
+create or replace function app.default_task_statuses()
+returns table (name text, color text, "position" integer, is_done boolean)
+language sql immutable set search_path = '' as $$
+  values ('Not started', '#94a3b8', 0, false), ('Working on it', '#3b82f6', 1, false),
+         ('Stuck', '#f59e0b', 2, false), ('Done', '#22c55e', 3, true)
+$$;
+
+-- New project → creator becomes member, default status labels (as in 0002, colours from above).
+create or replace function app.handle_new_project()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is not null then
+    insert into public.project_members (project_id, user_id, added_by)
+    values (new.id, auth.uid(), auth.uid()) on conflict do nothing;
+  end if;
+  insert into public.status_labels (project_id, name, color, position, is_done)
+  select new.id, d.name, d.color, d.position, d.is_done from app.default_task_statuses() d;
+  return new;
+end;
+$$;
+
+-- What this update changed (for an exact undo). Nobody reads it through the app.
+create table if not exists app.status_label_recolour_0072 (
+  label_id   uuid primary key,
+  old_color  text not null,
+  new_color  text not null,
+  changed_at timestamptz not null default now()
+);
+alter table app.status_label_recolour_0072 enable row level security;
+revoke all on app.status_label_recolour_0072 from public, anon, authenticated;
+
+-- Recolour rows still on the old defaults (exact name + exact colour). Returns how many changed.
+create or replace function app.recolour_default_task_statuses()
+returns integer
+language plpgsql
+set search_path = ''
+as $$
+declare n integer;
+begin
+  with changed as (
+    update public.status_labels l
+       set color = m.new_color
+      from (values ('Working on it', '#f59e0b', '#3b82f6'), ('Stuck', '#ef4444', '#f59e0b')) as m(name, old_color, new_color)
+     where l.name = m.name and l.color = m.old_color
+    returning l.id, m.old_color, m.new_color
+  )
+  insert into app.status_label_recolour_0072 (label_id, old_color, new_color)
+  select id, old_color, new_color from changed
+  on conflict (label_id) do nothing;
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+revoke all on function app.recolour_default_task_statuses() from public, anon, authenticated;
+
+select app.recolour_default_task_statuses();
