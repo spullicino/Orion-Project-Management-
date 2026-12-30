@@ -21,7 +21,7 @@ const sidebar = (collapsed: boolean) =>
   renderToStaticMarkup(createElement(Sidebar, { profile, avatarUrl: null, newRequests: 3, aftersales: true, attendance: true, ticketCount: 120, punchedIn: true, initialCollapsed: collapsed }));
 
 describe("sidebar badges (computer)", () => {
-  it("expanded: Notifications, Chats, Aftersales, Team overview counts and the punched-in dot", () => {
+  it("expanded: Notifications, Chats, Aftersales, Material requests counts and the punched-in dot", () => {
     const h = sidebar(false);
     expect(h).toContain('aria-label="2 unread notifications"');
     expect(h).toContain('aria-label="4 unread messages"');
@@ -32,7 +32,7 @@ describe("sidebar badges (computer)", () => {
   });
   it("collapsed: a small count on each icon (not just a dot), the full number in its label", () => {
     const h = sidebar(true);
-    for (const [href, text] of [["/notifications", "2"], ["/chats", "4"], ["/aftersales", "9+"], ["/overview", "3"]]) expect(h).toMatch(new RegExp(`data-badge="${href}"[^>]*>${text.replace("+", "\\+")}<`));
+    for (const [href, text] of [["/notifications", "2"], ["/chats", "4"], ["/aftersales", "9+"], ["/materials", "3"]]) expect(h).toMatch(new RegExp(`data-badge="${href}"[^>]*>${text.replace("+", "\\+")}<`));
     expect(h).toContain('aria-label="120 tickets for you"');
     expect(h).toContain('aria-label="punched in"');
     expect(miniCount(7)).toBe("7");

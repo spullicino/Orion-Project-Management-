@@ -25,7 +25,7 @@ export type Badges = { newRequests: number; ticketCount: number; punchedIn: bool
 function badgeFor(href: string, badges: Badges, notifications: number, unread: number): { count: number; label: string } | null {
   if (href === "/notifications") return { count: notifications, label: "unread notifications" };
   if (href === "/chats") return { count: unread, label: "unread messages" };
-  if (href === "/overview") return { count: badges.newRequests, label: "new material requests" };
+  if (href === "/materials") return { count: badges.newRequests, label: "new material requests" };
   if (href === "/aftersales") return { count: badges.ticketCount, label: "tickets for you" };
   return null;
 }

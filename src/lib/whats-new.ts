@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-31-today",
+    date: "2026-12-31",
+    title: "☀️ Home is now Today",
+    body: "Today shows your day in order: punch, your next job (with Navigate and Call), today's visits and tasks, what's assigned but not booked, and your daily update. Managers open on Crew (dispatch, who's in, blockers) and administrators on Company (decisions, risks, today's operation) — Team overview is part of it now. Only things that need someone are listed, and every number opens the filtered list. Project colours on Notifications are now small upright tags, so they can't be mistaken for unread dots.",
+    help: "/help#home",
+  },
+  {
     id: "2026-12-31-final-polish",
     date: "2026-12-31",
     title: "🧹 Small fixes before the next round",

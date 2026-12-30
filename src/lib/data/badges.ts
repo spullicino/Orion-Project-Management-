@@ -81,7 +81,7 @@ export async function loadBadgeCounts(supabase: Db, profile: Pick<Profile, "id" 
       note("unread messages", r.error ? { count: null, problem: `failed: ${describe({ ...r.error, status: r.status })}` } : r.data == null ? { count: null, problem: "came back empty" } : { count: Number(r.data), problem: null }),
     ),
     unreadNotificationCount(supabase).then((r) => note("notifications", { count: r.count, problem: r.error })),
-    // Managers' Overview badge: material requests nobody has ordered yet.
+    // Managers' Material requests badge: requests nobody has ordered yet.
     hasRole(profile.role, "manager")
       ? countRows(supabase.from("material_requests").select("id", { count: "exact" }).eq("status", "requested").limit(BADGE_ROWS)).then((r) => note("new material requests", r))
       : Promise.resolve(0),

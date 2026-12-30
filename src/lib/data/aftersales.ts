@@ -2,6 +2,7 @@ import "server-only";
 import { OPEN_STATUSES, parseTicketRef, type TicketView } from "@/lib/aftersales";
 import type { createClient } from "@/lib/supabase/server";
 import { fullName } from "@/lib/utils";
+import { isDueSoon } from "@/lib/today";
 import type { AsLookups, ProjectOption, TicketDetail, TicketRow } from "@/types/aftersales";
 import type { TicketPriority } from "@/types/database";
 
@@ -38,6 +39,10 @@ export async function loadTickets(supabase: Db, me: string, f: TicketFilters, lo
   if (f.view === "mine") q = q.eq("assigned_to", me).in("status", OPEN_STATUSES);
   if (f.view === "unassigned") q = q.is("assigned_to", null).in("status", OPEN_STATUSES);
   if (f.view === "waiting") q = q.eq("status", "waiting");
+  // Someone has it and no visit is booked (Today's "Assigned, not scheduled").
+  if (f.view === "unscheduled") q = q.in("status", ["new", "assigned", "in_progress"]).not("assigned_to", "is", null).is("visit_at", null);
+  // A response or fix due within the next few hours (narrowed below with the same rule as Today).
+  if (f.view === "due_soon") q = q.in("status", ["new", "assigned", "in_progress"]).is("paused_since", null);
   if (f.view === "done") q = q.in("status", ["resolved", "closed"]);
   if (f.view === "overdue") {
     const now = new Date().toISOString();
@@ -65,8 +70,10 @@ export async function loadTickets(supabase: Db, me: string, f: TicketFilters, lo
       q = q.or(ors.join(","));
     }
   }
-  const { data, error } = await q;
+  const { data: rows, error } = await q;
   if (error) return null;
+  const nowMs = Date.now();
+  const data = f.view === "due_soon" ? (rows ?? []).filter((t) => isDueSoon(t, nowMs)) : rows;
   const name = <T extends { id: string; name: string }>(list: T[], id: string | null) => (id ? (list.find((x) => x.id === id)?.name ?? null) : null);
   return (data ?? []).map((t) => ({
     id: t.id,

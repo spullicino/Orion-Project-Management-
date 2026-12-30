@@ -1,4 +1,4 @@
-import { Activity, Bell, Boxes, CalendarDays, CalendarPlus, Clock, Headset, History, LayoutDashboard, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, FolderPlus, House, ListChecks, MessagesSquare, ShieldCheck, SquareCheckBig, Ticket, UserRound, Wrench, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Boxes, CalendarDays, CalendarPlus, Clock, Headset, History, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, FolderPlus, House, ListChecks, MessagesSquare, ShieldCheck, SquareCheckBig, Ticket, UserRound, Wrench, type LucideIcon } from "lucide-react";
 import { hasRole } from "@/lib/auth/roles";
 import type { AppRole } from "@/types/database";
 
@@ -24,7 +24,7 @@ export type NavItem = {
 
 /** Main places (sidebar groups on computers, tabs and More on phones). */
 export const PRIMARY_NAV: NavItem[] = [
-  { href: "/home", label: "Home", icon: House },
+  { href: "/home", label: "Today", icon: House },
   { href: "/projects", label: "Projects", icon: FolderKanban },
   { href: "/daily-update", label: "Daily Update", icon: ClipboardPenLine },
   { href: "/chats", label: "Chats", icon: MessagesSquare },
@@ -34,7 +34,6 @@ export const PRIMARY_NAV: NavItem[] = [
 export const PROFILE_ITEM = PRIMARY_NAV.find((i) => i.href === "/profile")!;
 
 /** Managers and admins: today's daily updates and material requests of the team. */
-export const OVERVIEW_ITEM: NavItem = { href: "/overview", label: "Team overview", icon: LayoutDashboard, minRole: "manager" };
 
 /** Other places (sidebar groups on computers; on phones they're in More). */
 export const SECONDARY_NAV: NavItem[] = [
@@ -75,7 +74,7 @@ export const NOTIFICATIONS_ITEM: NavItem = { href: "/notifications", label: "Not
 /** Sidebar collapsed or open, remembered on this device (a cookie, so pages open the same way without a flash). */
 export const SIDEBAR_COOKIE = "orion-sidebar";
 
-export type SidebarGroup = { key: "today" | "work" | "operations" | "people" | "review" | "admin"; label: string; items: NavItem[] };
+export type SidebarGroup = { key: "today" | "work" | "operations" | "people" | "admin"; label: string; items: NavItem[] };
 
 /** Which places go in which sidebar group, in order. Anything the person can't open is left out. */
 const SIDEBAR_LAYOUT: { key: SidebarGroup["key"]; label: string; hrefs: string[] }[] = [
@@ -83,7 +82,6 @@ const SIDEBAR_LAYOUT: { key: SidebarGroup["key"]; label: string; hrefs: string[]
   { key: "work", label: "Work", hrefs: ["/projects", "/aftersales", "/schedule", "/chats"] },
   { key: "operations", label: "Operations", hrefs: ["/attendance", "/materials", "/aftersales/maintenance", "/products"] },
   { key: "people", label: "People & clients", hrefs: ["/clients", "/personal"] },
-  { key: "review", label: "Review", hrefs: ["/overview"] },
   // Profile isn't listed: it's the card with your name at the bottom of the menu.
   { key: "admin", label: "Admin", hrefs: ["/admin", "/admin/activity", "/admin/audit", "/help"] },
 ];
@@ -97,7 +95,6 @@ export function sidebarGroups(a: Access): SidebarGroup[] {
   const pool: NavItem[] = [
     ...PRIMARY_NAV,
     NOTIFICATIONS_ITEM,
-    ...(hasRole(a.role, "manager") ? [OVERVIEW_ITEM] : []),
     ...(a.aftersales ? [AFTERSALES_ITEM, MAINTENANCE_ITEM] : []),
     ...(a.attendance ? [ATTENDANCE_ITEM] : []),
     ...secondaryNav(a.role, a.aftersales),
@@ -127,7 +124,7 @@ export function badgeText(count: number): string | null {
 /** A bottom-bar tab: a link, or a button that opens the Create or More sheet. */
 export type PhoneTab = { key: "today" | "projects" | "create" | "aftersales" | "schedule" | "more"; label: string; icon?: LucideIcon; href?: string };
 
-/** Today opens Home for now (a role-aware Today screen comes later). */
+/** Today: the one home screen (/home), the same name as in the computer menu. */
 export const TODAY_TAB: NavItem = { href: "/home", label: "Today", icon: House };
 
 /**
@@ -153,8 +150,8 @@ export function phoneTabs(a: Access): PhoneTab[] {
  * same names as the sidebar. Activity (top-bar icon) and the audit log (from Admin) aren't listed.
  */
 export function moreNav(a: Access): NavItem[] {
-  const byHref = new Map([...PRIMARY_NAV, OVERVIEW_ITEM, ATTENDANCE_ITEM, ...secondaryNav(a.role, a.aftersales)].map((i) => [i.href, i]));
-  const order = ["/my-tasks", "/schedule", "/materials", "/daily-update", "/overview", "/chats", "/attendance", "/clients", "/personal", "/products", "/help", "/profile", "/admin"];
+  const byHref = new Map([...PRIMARY_NAV, ATTENDANCE_ITEM, ...secondaryNav(a.role, a.aftersales)].map((i) => [i.href, i]));
+  const order = ["/my-tasks", "/schedule", "/materials", "/daily-update", "/chats", "/attendance", "/clients", "/personal", "/products", "/help", "/profile", "/admin"];
   return order
     .map((h) => byHref.get(h))
     .filter((i): i is NavItem => !!i && (!i.minRole || hasRole(a.role, i.minRole)) && (i.href !== "/attendance" || !!a.attendance));

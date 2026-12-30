@@ -70,7 +70,7 @@ export default async function WhosInPage() {
       <PageHeader title="Who's in" description={`${inNow.length} of ${people.length} punched in right now.`} />
       <div className="grid gap-6 lg:grid-cols-2">
         <section>
-          <h2 className="mb-2 text-base font-semibold">In now ({inNow.length})</h2>
+          <h2 id="in-now" className="mb-2 scroll-mt-20 text-base font-semibold">In now ({inNow.length})</h2>
           <Card>
             <CardContent className="p-0">
               {inNow.length ? (
@@ -97,7 +97,7 @@ export default async function WhosInPage() {
         <div className="grid content-start gap-6">
           {forgot.length > 0 && (
             <section>
-              <h2 className="mb-2 text-base font-semibold text-destructive">Probably forgot to punch out ({forgot.length})</h2>
+              <h2 id="forgot" className="mb-2 scroll-mt-20 text-base font-semibold text-destructive">Probably forgot to punch out ({forgot.length})</h2>
               <Card>
                 <CardContent className="p-0">
                   <ul className="divide-y">
@@ -153,7 +153,7 @@ export default async function WhosInPage() {
             </Card>
           </section>
           <section>
-            <h2 className="mb-2 text-base font-semibold">Not punched in today ({notToday.length})</h2>
+            <h2 id="not-in" className="mb-2 scroll-mt-20 text-base font-semibold">Not punched in today ({notToday.length})</h2>
             <Card>
               <CardContent className="p-0">
                 {notToday.length ? (

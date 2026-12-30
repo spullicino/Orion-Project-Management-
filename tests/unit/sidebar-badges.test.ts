@@ -114,7 +114,7 @@ describe("computer sidebar badges, real providers and loader (5C)", () => {
   it("collapsed: a number bubble on each icon and the punched-in dot", async () => {
     const { db } = fakeDb(counts, { unread: 4, punch: "in" });
     const h = await layoutSidebar(true, db);
-    for (const [href, n] of [["/notifications", "5"], ["/chats", "4"], ["/aftersales", "3"], ["/overview", "2"]]) expect(h).toMatch(new RegExp(`data-badge="${href}"[^>]*>${n}<`));
+    for (const [href, n] of [["/notifications", "5"], ["/chats", "4"], ["/aftersales", "3"], ["/materials", "2"]]) expect(h).toMatch(new RegExp(`data-badge="${href}"[^>]*>${n}<`));
     expect(h).toContain('aria-label="punched in"');
   });
   it("a failing source shows no badge, is logged, and doesn't take the others down", async () => {

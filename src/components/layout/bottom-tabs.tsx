@@ -23,7 +23,7 @@ export function BottomTabs({
   ticketCount = 0,
 }: {
   role: AppRole;
-  /** New material requests (managers): shown on Team overview in More. */
+  /** New material requests (managers): shown on Material requests in More. */
   newRequests?: number;
   aftersales?: boolean;
   attendance?: boolean;
@@ -38,7 +38,7 @@ export function BottomTabs({
   const more = moreNav(access);
   const [sheet, setSheet] = useState<"create" | "more" | null>(null);
   const { unread } = useUnread();
-  const showsOverview = more.some((i) => i.href === "/overview");
+  const showsMaterials = more.some((i) => i.href === "/materials");
   // More is "open" when you're on one of its pages (not on a tab's).
   const tabHrefs = tabs.flatMap((t) => (t.href ? [t.href] : []));
   const onMorePage = !tabHrefs.some((h) => isActive(pathname, h)) && more.some((i) => isActive(pathname, i.href));
@@ -71,7 +71,7 @@ export function BottomTabs({
                   <button type="button" onClick={() => setSheet("more")} className={tabClass(onMorePage)} aria-haspopup="dialog">
                     <span className="relative flex h-8 items-center">
                       <Menu className={cn("size-6", onMorePage && "stroke-[2.4]")} aria-hidden />
-                      {(unread > 0 || (showsOverview && newRequests > 0)) && (
+                      {(unread > 0 || (showsMaterials && newRequests > 0)) && (
                         <span className="absolute -right-1 top-0.5 size-2.5 rounded-full bg-destructive ring-2 ring-card" role="img" aria-label="Something new in More" />
                       )}
                     </span>
@@ -156,7 +156,7 @@ function MoreLink({ item, active, onGo, newRequests, punchedIn }: { item: NavIte
         {item.description && <span className="text-sm text-muted-foreground">{item.description}</span>}
       </span>
       {item.href === "/chats" && <UnreadBadge />}
-      {item.href === "/overview" && <CountBadge count={newRequests} label="new material requests" />}
+      {item.href === "/materials" && <CountBadge count={newRequests} label="new material requests" />}
       {item.href === "/attendance" && punchedIn && <span className="size-2.5 rounded-full bg-success" role="img" aria-label="punched in" />}
     </Link>
   );

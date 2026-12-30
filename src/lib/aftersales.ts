@@ -18,11 +18,13 @@ export function warrantyState(warrantyEnd: string | null | undefined, today: str
 }
 
 /** The lists on the Tickets page. */
-export type TicketView = "open" | "mine" | "unassigned" | "waiting" | "overdue" | "done" | "all";
+export type TicketView = "open" | "mine" | "unassigned" | "unscheduled" | "due_soon" | "waiting" | "overdue" | "done" | "all";
 export const TICKET_VIEWS: { value: TicketView; label: string }[] = [
   { value: "open", label: "Open" },
   { value: "mine", label: "Mine" },
   { value: "unassigned", label: "Unassigned" },
+  { value: "unscheduled", label: "Not scheduled" },
+  { value: "due_soon", label: "Due soon" },
   { value: "waiting", label: "Waiting for customer" },
   { value: "overdue", label: "Overdue" },
   { value: "done", label: "Resolved & closed" },

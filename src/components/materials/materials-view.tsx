@@ -42,6 +42,10 @@ const GROUP_KEY = "orion-materials-group-by-project";
 /** Phones: one card under the other. Computers: 2 columns, 3 on very wide screens (by the room the list has). */
 const WIDE_CARDS = "grid gap-2 @[56rem]:grid-cols-2 @[56rem]:gap-3 @[90rem]:grid-cols-3";
 /** Deliveries from our stores nobody has picked yet. */
+const SHOWS = ["open", "new", "late", "mine", "all", "pick"] as const;
+export type MaterialsShow = (typeof SHOWS)[number];
+export const pickShow = (v: string | null | undefined): MaterialsShow => SHOWS.find((s) => s === v) ?? "open";
+
 const toPick = (r: MaterialListItem) =>
   (r.deliveries ?? []).filter(
     (d) => d.source === "stores" && d.status === "waiting",
@@ -81,7 +85,8 @@ export function MaterialsView({
   const openId = params.get("request");
   const [list, setList] = useState(initial);
   const [tab, setTab] = useState<"requests" | "delivered">("requests");
-  const [filter, setFilter] = useState<"open" | "all" | "mine" | "pick">("open");
+  // Today's numbers open the list already filtered (?show=new / late / mine …).
+  const [filter, setFilter] = useState<MaterialsShow>(() => pickShow(params.get("show")));
   const [projectFilter, setProjectFilter] = useState("");
   const [form, setForm] = useState<{
     start: MaterialFormStart;
@@ -135,7 +140,11 @@ export function MaterialsView({
               ? OPEN_STATUSES.includes(r.status)
               : filter === "pick"
                 ? OPEN_STATUSES.includes(r.status) && toPick(r).length > 0
-                : r.requested_by?.id === meId)) &&
+                : filter === "new"
+                  ? r.status === "requested"
+                  : filter === "late"
+                    ? OPEN_STATUSES.includes(r.status) && r.late
+                    : r.requested_by?.id === meId)) &&
           (!projectFilter || r.project.id === projectFilter),
       ),
     [list, filter, projectFilter, meId],
@@ -305,6 +314,8 @@ export function MaterialsView({
                 aria-label="Show"
               >
                 <option value="open">Open requests</option>
+                <option value="new">New – nobody has acted yet</option>
+                <option value="late">Late</option>
                 <option value="mine">My requests</option>
                 <option value="all">All requests</option>
                 {manageable.length > 0 && (

@@ -143,7 +143,8 @@ function NotificationRow({ n, onOpen, onRead }: { n: Notification; onOpen: () =>
         <span className="min-w-0 flex-1">
           {project && (
             <span className="mb-0.5 flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <span className="size-2 shrink-0 rounded-full" style={{ background: n.project?.color }} aria-hidden />
+              {/* The project's colour as a small upright tag — round dots mean unread. */}
+              <span className="h-3 w-1 shrink-0 rounded-sm" style={{ background: n.project?.color }} data-marker="project" aria-hidden />
               <span className="truncate">{project}</span>
             </span>
           )}

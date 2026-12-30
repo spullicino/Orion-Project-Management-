@@ -42,6 +42,10 @@ const nextConfig: NextConfig = {
     },
   },
   poweredByHeader: false,
+  // Team overview became Today's Crew / Company view (each opens on the view for their role).
+  async redirects() {
+    return [{ source: "/overview", destination: "/home", permanent: false }];
+  },
   async headers() {
     return [
       {

@@ -40,6 +40,7 @@ export function PunchPanel({
   noticeSeen,
   projects = [],
   compact = false,
+  strip = false,
 }: {
   userId: string;
   last: Pick<Punch, "kind" | "at"> | null;
@@ -47,6 +48,8 @@ export function PunchPanel({
   noticeSeen: boolean;
   projects?: Project[];
   compact?: boolean;
+  /** One slim row (Today's Crew and Company views): status and a one-tap button. */
+  strip?: boolean;
 }) {
   const router = useRouter();
   const [state, setState] = useState<{ kind: "in" | "out"; at: string } | null>(last ? { kind: last.kind, at: last.at } : null);
@@ -156,6 +159,60 @@ export function PunchPanel({
   };
 
   const since = state && isIn ? hm((now - Date.parse(state.at)) / 60000) : null;
+  const notice = (
+    <Dialog open={askNotice} onOpenChange={setAskNotice}>
+      <DialogContent title="Before your first punch" description="How Time & Attendance uses your location">
+        <ul className="grid list-disc gap-2 pl-5 text-sm">
+          <li>When you tap <b>Punch in</b> or <b>Punch out</b>, the app records the time and where your phone is at that moment.</li>
+          <li>It is <b>never</b> taken in the background or between punches.</li>
+          <li>It&apos;s used to check you punched at a work location. Only you, your Time &amp; Attendance managers and administrators can see it.</li>
+          <li>If you don&apos;t allow location, your punch is still saved, marked “no location”.</li>
+        </ul>
+        <Button
+          className="h-11"
+          onClick={async () => {
+            setSeen(true);
+            setAskNotice(false);
+            const res = await acknowledgeAttendanceNotice();
+            if (!res.ok) toast.error(res.error);
+          }}
+        >
+          <ShieldCheck aria-hidden /> I understand
+        </Button>
+      </DialogContent>
+    </Dialog>
+  );
+
+  if (strip)
+    return (
+      <div className="flex flex-wrap items-center gap-3" data-punch="strip">
+        <span className={cn("size-3 shrink-0 rounded-full", isIn ? "bg-success" : "bg-muted-foreground/40")} aria-hidden />
+        <p className="min-w-0 flex-1 text-sm">
+          {isIn ? (
+            <>
+              <span className="font-semibold">Punched in</span> since {maltaTime(state!.at)} · {since}
+            </>
+          ) : state ? (
+            <>
+              <span className="font-semibold">Punched out</span> at {maltaTime(state.at)}
+            </>
+          ) : (
+            <span className="font-semibold">Not punched in yet</span>
+          )}
+          {queued > 0 && <span className="block text-xs text-amber-800 dark:text-amber-300">{queued} waiting for signal on this phone</span>}
+        </p>
+        <Button
+          type="button"
+          onClick={go}
+          disabled={!!busy}
+          className={cn("h-11 px-5 font-semibold", isIn ? "bg-destructive text-white hover:bg-destructive/90" : "bg-success text-white hover:bg-success/90")}
+        >
+          {busy ? <Loader2 className="size-5 animate-spin" aria-hidden /> : isIn ? <LogOut className="size-5" aria-hidden /> : <LogIn className="size-5" aria-hidden />}
+          {busy === "locating" ? "Locating…" : busy === "saving" ? "Saving…" : isIn ? "Punch out" : "Punch in"}
+        </Button>
+        {notice}
+      </div>
+    );
 
   return (
     <div className={cn("grid gap-3", compact ? "" : "gap-4")}>
@@ -210,27 +267,7 @@ export function PunchPanel({
         </p>
       )}
 
-      <Dialog open={askNotice} onOpenChange={setAskNotice}>
-        <DialogContent title="Before your first punch" description="How Time & Attendance uses your location">
-          <ul className="grid list-disc gap-2 pl-5 text-sm">
-            <li>When you tap <b>Punch in</b> or <b>Punch out</b>, the app records the time and where your phone is at that moment.</li>
-            <li>It is <b>never</b> taken in the background or between punches.</li>
-            <li>It&apos;s used to check you punched at a work location. Only you, your Time &amp; Attendance managers and administrators can see it.</li>
-            <li>If you don&apos;t allow location, your punch is still saved, marked “no location”.</li>
-          </ul>
-          <Button
-            className="h-11"
-            onClick={async () => {
-              setSeen(true);
-              setAskNotice(false);
-              const res = await acknowledgeAttendanceNotice();
-              if (!res.ok) toast.error(res.error);
-            }}
-          >
-            <ShieldCheck aria-hidden /> I understand
-          </Button>
-        </DialogContent>
-      </Dialog>
+      {notice}
     </div>
   );
 }

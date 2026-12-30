@@ -59,8 +59,8 @@ describe("+ Create", () => {
 describe("More", () => {
   it("daily work first; same names as the sidebar; permission-filtered", () => {
     expect(moreNav(TECH).map((i) => i.label)).toEqual(["My Tasks", "Schedule", "Material requests", "Daily Update", "Chats", "Personal", "Help", "Profile"]);
-    expect(moreNav(MANAGER).map((i) => i.label)).toEqual(["My Tasks", "Schedule", "Material requests", "Daily Update", "Team overview", "Chats", "Time & Attendance", PROJECT_CUSTOMERS, "Personal", "Products", "Help", "Profile"]);
-    expect(moreNav(ADMIN).map((i) => i.label)).toEqual(["My Tasks", "Schedule", "Material requests", "Daily Update", "Team overview", "Chats", "Time & Attendance", CUSTOMERS_AND_SITES, "Personal", "Products", "Help", "Profile", "Admin"]);
+    expect(moreNav(MANAGER).map((i) => i.label)).toEqual(["My Tasks", "Schedule", "Material requests", "Daily Update", "Chats", "Time & Attendance", PROJECT_CUSTOMERS, "Personal", "Products", "Help", "Profile"]);
+    expect(moreNav(ADMIN).map((i) => i.label)).toEqual(["My Tasks", "Schedule", "Material requests", "Daily Update", "Chats", "Time & Attendance", CUSTOMERS_AND_SITES, "Personal", "Products", "Help", "Profile", "Admin"]);
     for (const role of ROLES)
       for (const aftersales of [false, true]) {
         const sidebar = new Map(sidebarGroups({ role, aftersales, attendance: true }).flatMap((g) => g.items).map((i) => [i.href, i.label]));
@@ -103,7 +103,8 @@ function previousSidebar(role: AppRole, aftersales: boolean, attendance: boolean
   const manager = role === "manager" || role === "admin";
   const admin = role === "admin";
   return [
-    "/home", ...(manager ? ["/overview"] : []), "/projects", ...(aftersales ? ["/aftersales"] : []), ...(attendance ? ["/attendance"] : []),
+    // Team overview (/overview) is now Today's Crew / Company view (Prompt 6); the address redirects there.
+    "/home", "/projects", ...(aftersales ? ["/aftersales"] : []), ...(attendance ? ["/attendance"] : []),
     // Profile: now only the name card at the bottom of the menu (Prompt 5B), checked below.
     "/daily-update", "/chats", "/notifications",
     "/my-tasks", "/schedule", "/materials", "/personal", ...(manager ? ["/products", "/clients"] : []),
@@ -115,33 +116,31 @@ describe("desktop sidebar groups", () => {
   const groups = (a: Access) => sidebarGroups(a).map((g) => `${g.label}: ${g.items.map((i) => i.label).join(", ")}`);
   it("technician, manager and admin, with and without the modules", () => {
     expect(groups(TECH)).toEqual([
-      "Today: Home, Notifications, My Tasks, Daily Update",
+      "Today: Today, Notifications, My Tasks, Daily Update",
       "Work: Projects, Schedule, Chats",
       "Operations: Material requests",
       "People & clients: Personal",
       "Support: Help",
     ]);
     expect(groups({ role: "technician", aftersales: true, attendance: true })).toEqual([
-      "Today: Home, Notifications, My Tasks, Daily Update",
+      "Today: Today, Notifications, My Tasks, Daily Update",
       "Work: Projects, Aftersales, Schedule, Chats",
       "Operations: Time & Attendance, Material requests, Maintenance",
       "People & clients: Personal",
       "Support: Help",
     ]);
     expect(groups(MANAGER)).toEqual([
-      "Today: Home, Notifications, My Tasks, Daily Update",
+      "Today: Today, Notifications, My Tasks, Daily Update",
       "Work: Projects, Schedule, Chats",
       "Operations: Time & Attendance, Material requests, Products",
       `People & clients: ${PROJECT_CUSTOMERS}, Personal`,
-      "Review: Team overview",
       "Support: Help",
     ]);
     expect(groups(ADMIN)).toEqual([
-      "Today: Home, Notifications, My Tasks, Daily Update",
+      "Today: Today, Notifications, My Tasks, Daily Update",
       "Work: Projects, Aftersales, Schedule, Chats",
       "Operations: Time & Attendance, Material requests, Maintenance, Products",
       `People & clients: ${CUSTOMERS_AND_SITES}, Personal`,
-      "Review: Team overview",
       "Admin: Admin, Activity, Audit log, Help",
     ]);
   });
@@ -150,7 +149,7 @@ describe("desktop sidebar groups", () => {
     expect(src("src/components/layout/sidebar.tsx")).toContain('href="/profile"');
   });
   it("group order is fixed; empty groups are left out", () => {
-    const order = ["today", "work", "operations", "people", "review", "admin"];
+    const order = ["today", "work", "operations", "people", "admin"];
     for (const role of ROLES)
       for (const aftersales of [false, true])
         for (const attendance of [false, true]) {

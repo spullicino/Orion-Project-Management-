@@ -15,6 +15,8 @@ const EMPTY: Record<TicketView, string> = {
   open: "No open tickets. 🎉",
   mine: "Nothing assigned to you right now.",
   unassigned: "Every open ticket has someone on it.",
+  unscheduled: "Every ticket someone has is booked in. 👍",
+  due_soon: "Nothing due in the next few hours.",
   waiting: "No tickets are waiting for a customer.",
   overdue: "Nothing overdue. 👍",
   done: "No resolved or closed tickets yet.",
