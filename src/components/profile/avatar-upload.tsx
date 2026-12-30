@@ -14,7 +14,13 @@ import type { Profile } from "@/types/database";
 export function AvatarUpload({ profile, avatarUrl }: { profile: Profile; avatarUrl: string | null }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState<string | null>(avatarUrl);
+  // The same photo link as the header (avatarUrl, signed fresh with every page), unless you
+  // just uploaded or removed one here. It used to be copied once into state, so it never took
+  // a fresh link and an expired one left a blank circle.
+  const [local, setLocal] = useState<{ url: string | null; from: string | null } | null>(null);
+  const preview = local && local.from === avatarUrl ? local.url : avatarUrl;
+  const setPreview = (url: string | null) => setLocal({ url, from: avatarUrl });
+  const hasPhoto = !!preview || (!local && !!profile.avatar_url);
   const router = useRouter();
 
   async function onFile(file: File | undefined) {
@@ -60,7 +66,7 @@ export function AvatarUpload({ profile, avatarUrl }: { profile: Profile; avatarU
 
   return (
     <div className="flex flex-wrap items-center gap-4">
-      <UserAvatar person={profile} src={preview} size={80} />
+      <UserAvatar person={profile} src={preview} size={80} eager />
       <div className="flex flex-wrap gap-2">
         <input
           ref={input}
@@ -72,9 +78,9 @@ export function AvatarUpload({ profile, avatarUrl }: { profile: Profile; avatarU
         />
         <Button type="button" variant="outline" onClick={() => input.current?.click()} disabled={busy}>
           {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Camera aria-hidden />}
-          {preview ? "Change photo" : "Add photo"}
+          {hasPhoto ? "Change photo" : "Add photo"}
         </Button>
-        {preview && (
+        {hasPhoto && (
           <Button type="button" variant="ghost" onClick={remove} disabled={busy}>
             <Trash2 aria-hidden />
             Remove

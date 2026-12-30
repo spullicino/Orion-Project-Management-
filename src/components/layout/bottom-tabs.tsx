@@ -98,7 +98,7 @@ export function BottomTabs({
 
       <Sheet open={sheet === "create"} onOpenChange={(o) => setSheet(o ? "create" : null)}>
         <SheetContent title="Create" description="Start something new" className="h-auto max-h-[85dvh] md:hidden">
-          <div className="overflow-y-auto overscroll-contain px-4 pb-4 pt-2">
+          <div className="overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-2">
             <h2 className="px-1 pb-2 text-lg font-semibold">Create</h2>
             <ul className="grid gap-2">
               {createActions(access, { pathname }).map(({ key, label, description, href, icon: Icon }) => (
@@ -122,7 +122,7 @@ export function BottomTabs({
 
       <Sheet open={sheet === "more"} onOpenChange={(o) => setSheet(o ? "more" : null)}>
         <SheetContent title="More" description="Everything else in the app" className="h-auto max-h-[85dvh] md:hidden">
-          <div className="overflow-y-auto overscroll-contain px-4 pb-4 pt-2">
+          <div className="overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-2">
             <h2 className="px-1 pb-2 text-lg font-semibold">More</h2>
             <ul className="grid gap-1">
               {more.map((item) => (

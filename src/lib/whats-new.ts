@@ -17,6 +17,12 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-31-final-polish",
+    date: "2026-12-31",
+    title: "🧹 Small fixes before the next round",
+    body: "Time & Attendance tabs now all fit on a computer (Settings was cut off). Your photo on the Profile page is the same as the one at the top — and if a photo can't load you see your initials, never a blank circle. The Create and More sheets keep their last row clear of the iPhone home bar, and search no longer says “Nothing found” before it has looked.",
+  },
+  {
     id: "2026-12-31-notifications-read-look",
     date: "2026-12-31",
     title: "🔔 Read and unread notifications look different",

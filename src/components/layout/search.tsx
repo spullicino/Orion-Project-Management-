@@ -61,6 +61,8 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [busy, setBusy] = useState(false);
+  // The text the shown results are for: "Nothing found" only once that search has answered.
+  const [doneFor, setDoneFor] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
   const [recent, setRecent] = useState<SearchHit[]>([]);
   const [assigned, setAssigned] = useState<SearchHit[]>([]);
@@ -161,6 +163,7 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
       setMissing(!!error && /search_all/.test(error.message));
       const found = error ? [] : ((data ?? []) as SearchHit[]);
       setHits([...found, ...projectCodeHits(byCode, text, found)]);
+      setDoneFor(text);
       setActive(0);
     }, 200);
     return () => clearTimeout(timer);
@@ -299,7 +302,7 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
                 )}
               </section>
             ))}
-            {text && !busy && !tooShort && !flat.length && <p className="p-3 text-sm text-muted-foreground">Nothing found for “{text}”.</p>}
+            {text && !busy && !tooShort && doneFor === text && !flat.length && <p className="p-3 text-sm text-muted-foreground">Nothing found for “{text}”.</p>}
           </div>
           <p className="hidden shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t px-4 py-2.5 text-xs leading-5 text-muted-foreground md:flex">
             <span><kbd className="rounded border px-1">↑</kbd> <kbd className="rounded border px-1">↓</kbd> move</span>

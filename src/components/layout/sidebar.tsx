@@ -50,7 +50,7 @@ export function ItemBadge({ href, badges, notifications, unread, collapsed }: { 
   return <CountBadge count={b.count} label={b.label} />;
 }
 
-function NavLink({ item, active, badges, notifications, unread, collapsed }: { item: NavItem; active: boolean; badges: Badges; notifications: number; unread: number; collapsed: boolean }) {
+function NavLink({ item, active, badges, notifications, unread, collapsed, source }: { item: NavItem; active: boolean; badges: Badges; notifications: number; unread: number; collapsed: boolean; source?: string }) {
   const Icon = item.icon;
   const b = badgeFor(item.href, badges, notifications, unread);
   const count = b && badgeText(b.count) ? ` (${badgeText(b.count)})` : "";
@@ -60,6 +60,7 @@ function NavLink({ item, active, badges, notifications, unread, collapsed }: { i
       aria-current={active ? "page" : undefined}
       title={collapsed ? item.label + count : undefined}
       data-count={b ? b.count : undefined}
+      data-badge-source={item.href === "/notifications" ? source : undefined}
       className={cn(
         "relative flex h-11 items-center gap-3 rounded-lg text-sm font-medium transition-colors",
         // Keyboard focus: a ring with a gap. Current page: tinted background, bold and a bar on the left.
@@ -107,7 +108,7 @@ export function Sidebar({
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const groups = sidebarGroups({ role: profile.role, aftersales, attendance });
   const current = activeHref(pathname, groups.flatMap((g) => g.items.map((i) => i.href)));
-  const { count: notifications, refresh: refreshNotifications } = useNotifications();
+  const { count: notifications, source: notificationsSource, refresh: refreshNotifications } = useNotifications();
   const { unread, refresh: refreshUnread } = useUnread();
   // The layout is rendered once, when the app opens: Next doesn't re-render it as you move between
   // pages, so its counts went stale (and Notifications/Chats only moved on a live update). Ask again
@@ -201,7 +202,7 @@ export function Sidebar({
             </p>
             {collapsed && n > 0 && <div className="mx-2 mb-2 h-px bg-border" aria-hidden />}
             {g.items.map((item) => (
-              <NavLink key={item.href} item={item} active={item.href === current} badges={badges} notifications={notifications} unread={unread} collapsed={collapsed} />
+              <NavLink key={item.href} item={item} active={item.href === current} badges={badges} notifications={notifications} unread={unread} collapsed={collapsed} source={notificationsSource} />
             ))}
           </div>
         ))}

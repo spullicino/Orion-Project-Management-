@@ -1,10 +1,8 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { cn } from "@/lib/utils";
+import { SectionTabs, type SectionTab } from "@/components/ui/section-tabs";
 
-const TABS = [
+const TABS: (SectionTab & { match: (p: string) => boolean })[] = [
   { href: "/attendance", label: "Punch", match: (p: string) => p === "/attendance" },
   { href: "/attendance/leave", label: "Leave", match: (p: string) => p === "/attendance/leave" },
   { href: "/attendance/leave/calendar", label: "Leave calendar", match: (p: string) => p.startsWith("/attendance/leave/calendar") },
@@ -21,30 +19,19 @@ const TABS = [
 /** Managers' tabs in Time & Attendance. */
 const EMPLOYEE_TABS = ["/attendance", "/attendance/leave", "/attendance/leave/calendar"];
 
-export function AttendanceTabs({ manager = true, hr = false, employee = false }: { manager?: boolean; hr?: boolean; employee?: boolean }) {
-  const pathname = usePathname();
+/** Which tabs this person gets (pure, so it can be tested). */
+export function attendanceTabs({ manager = true, hr = false, employee = false }: { manager?: boolean; hr?: boolean; employee?: boolean }) {
   // Employees: punch and leave. Work locations: managers. Settings: administrators and HR.
-  const tabs = employee
+  return employee
     ? TABS.filter((t) => EMPLOYEE_TABS.includes(t.href))
     : TABS.filter((t) => (t.href !== "/attendance/locations" || manager) && (t.href !== "/attendance/settings" || hr));
-  return (
-    <nav aria-label="Time & Attendance" className="-mx-4 mb-5 flex gap-1 overflow-x-auto border-b px-4 md:mx-0 md:px-0">
-      {tabs.map((t) => {
-        const active = t.match(pathname);
-        return (
-          <Link
-            key={t.href}
-            href={t.href}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "flex h-11 shrink-0 items-center border-b-2 px-3 text-sm font-medium",
-              active ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {t.label}
-          </Link>
-        );
-      })}
-    </nav>
-  );
+}
+
+/**
+ * Time & Attendance tabs — the shared section tabs (like a project's and Aftersales'):
+ * on computers they wrap onto a second row rather than run off the edge (Settings was
+ * clipped at 1920px with a scrollbar); on phones they scroll, with the › and fade.
+ */
+export function AttendanceTabs(access: { manager?: boolean; hr?: boolean; employee?: boolean }) {
+  return <SectionTabs tabs={attendanceTabs(access)} label="Time & Attendance" />;
 }
