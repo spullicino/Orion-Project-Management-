@@ -9,7 +9,7 @@ import { UserAvatar } from "@/components/ui/avatar";
 import { hasRole, ROLE_LABEL } from "@/lib/auth/roles";
 import { cn, fullName } from "@/lib/utils";
 import type { Profile } from "@/types/database";
-import { SECONDARY_NAV, isActive, sidebarNav, type NavItem } from "./nav-items";
+import { isActive, secondaryNav, sidebarNav, type NavItem } from "./nav-items";
 import { CountBadge } from "./bottom-tabs";
 import { RefreshButton } from "@/components/pwa/refresh";
 import { SearchButton } from "./search";
@@ -53,7 +53,7 @@ export function Sidebar({
   ticketCount?: number;
 }) {
   const pathname = usePathname();
-  const secondary = SECONDARY_NAV.filter((i) => !i.minRole || hasRole(profile.role, i.minRole));
+  const secondary = secondaryNav(profile.role, aftersales);
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r bg-card md:flex">
       <div className="shrink-0 px-5 py-5">

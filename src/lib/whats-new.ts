@@ -17,6 +17,12 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-30-names",
+    date: "2026-12-30",
+    title: "🏷️ Same names everywhere",
+    body: "A few places now have one name across the app: Material requests, Daily updates (the project tab that was Diary), Team overview and Attendance overview, and Role (not level). On phones, the menu in Profile uses the same names as the menu on a computer. Nothing has moved.",
+  },
+  {
     id: "2026-12-29-search",
     date: "2026-12-29",
     title: "🔍 Search everything",

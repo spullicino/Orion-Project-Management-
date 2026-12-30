@@ -46,7 +46,7 @@ const photoPaths = (projectId: string | null, authorId: string, updateId: string
 export async function createDailyUpdate(input: unknown): Promise<Result<{ id: string; project_id: string | null }>> {
   const me = await posterOrNull();
   if (!me) return fail(SIGNED_OUT);
-  if (!hasRole(me.role, "technician")) return fail("Your level can't post daily updates.");
+  if (!hasRole(me.role, "technician")) return fail("Your role can't post daily updates.");
   const parsed = dailyUpdateSchema.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Please check the form");
   const v = parsed.data;

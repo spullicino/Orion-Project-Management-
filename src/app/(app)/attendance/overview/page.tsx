@@ -12,7 +12,7 @@ import { requireModule } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Time & Attendance overview" };
+export const metadata: Metadata = { title: "Attendance overview" };
 const nowMs = () => Date.now();
 
 function Tile({ label, value, href, tone }: { label: string; value: string | number; href: string; tone?: "warn" | "bad" }) {
@@ -60,7 +60,7 @@ export default async function AttendanceOverviewPage() {
 
   return (
     <>
-      <PageHeader title="Overview" description="Today at a glance, what's waiting for you, and this month's hours per project." />
+      <PageHeader title="Attendance overview" description="Today at a glance, what's waiting for you, and this month's hours per project." />
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <Tile label="In now" value={inNow} href="/attendance/team" />
         <Tile label="On leave today" value={onLeave.length} href="/attendance/leave/calendar" />

@@ -47,7 +47,7 @@ function UserRow({ user, avatarUrl, isMe }: { user: Profile; avatarUrl: string |
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:w-[340px]">
         <RoleSelect
-          label={`Level for ${fullName(user)}`}
+          label={`Role for ${fullName(user)}`}
           value={user.role}
           disabled={pending || isMe || deactivated}
           onChange={(role) => run(() => changeRole({ userId: user.id, role }))}

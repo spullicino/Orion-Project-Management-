@@ -14,7 +14,7 @@ export const bannerSchema = z
     endsAt: z.iso.datetime({ offset: true }).nullable(),
     audience: z.discriminatedUnion("type", [
       z.object({ type: z.literal("everyone") }),
-      z.object({ type: z.literal("levels"), roles: z.array(z.enum(["admin", "manager", "technician", "basic"])).min(1, "Choose at least one level") }),
+      z.object({ type: z.literal("levels"), roles: z.array(z.enum(["admin", "manager", "technician", "basic"])).min(1, "Choose at least one role") }),
       z.object({ type: z.literal("projects"), projectIds: z.array(z.string().uuid()).min(1, "Choose at least one project") }),
       z.object({ type: z.literal("people"), userIds: z.array(z.string().uuid()).min(1, "Choose at least one person").max(500) }),
     ]),

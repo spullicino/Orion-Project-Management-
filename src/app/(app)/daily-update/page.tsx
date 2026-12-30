@@ -24,7 +24,7 @@ export default async function DailyUpdatePage({ searchParams }: { searchParams: 
   const teamLink = isManager && (
     <Button asChild variant="outline">
       <Link href="/daily-update/team">
-        <Users aria-hidden /> Team overview & reports
+        <Users aria-hidden /> Team daily updates & reports
       </Link>
     </Button>
   );
@@ -35,7 +35,7 @@ export default async function DailyUpdatePage({ searchParams }: { searchParams: 
         <PageHeader title="Daily Update" />
         <Card>
           <CardContent className="py-10 text-center text-muted-foreground">
-            Your level can view daily updates (open a project and go to its Diary tab) but can&apos;t post them.
+            Your role can view daily updates (open a project and go to its Daily updates tab) but can&apos;t post them.
           </CardContent>
         </Card>
       </>

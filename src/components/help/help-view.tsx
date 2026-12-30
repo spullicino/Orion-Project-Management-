@@ -178,7 +178,7 @@ export function HelpView({ topics, role }: { topics: HelpTopic[]; role: AppRole 
             })}
           </div>
           <p className="text-sm text-muted-foreground">
-            You&apos;re seeing the guides for your level (<strong>{ROLE_LABEL[role]}</strong>). Still stuck? Ask your manager or an administrator.
+            You&apos;re seeing the guides for your role (<strong>{ROLE_LABEL[role]}</strong>). Still stuck? Ask your manager or an administrator.
           </p>
         </>
       )}

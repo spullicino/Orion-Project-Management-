@@ -29,7 +29,7 @@ function PendingRow({ user, avatarUrl }: { user: Profile; avatarUrl: string | nu
         <EditNameButton user={user} />
       </div>
       <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2 sm:w-auto">
-        <RoleSelect label={`Level for ${fullName(user)}`} value={role} onChange={setRole} disabled={pending} />
+        <RoleSelect label={`Role for ${fullName(user)}`} value={role} onChange={setRole} disabled={pending} />
         <Button onClick={() => run(() => approveUser({ userId: user.id, role }))} disabled={pending}>
           <Check aria-hidden />
           Approve

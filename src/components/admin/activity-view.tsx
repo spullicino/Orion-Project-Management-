@@ -93,7 +93,7 @@ export function ActivityView({ people, now }: { people: ActivityPerson[]; now: n
           </NativeSelect>
         </div>
         <div className="min-w-0 flex-1 basis-32 sm:flex-none sm:basis-44">
-          <NativeSelect value={role} onChange={(e) => setRole(e.target.value as "" | AppRole)} aria-label="Level">
+          <NativeSelect value={role} onChange={(e) => setRole(e.target.value as "" | AppRole)} aria-label="Role">
             <option value="">All levels</option>
             {(["admin", "manager", "technician", "basic"] as AppRole[]).map((r) => (
               <option key={r} value={r}>

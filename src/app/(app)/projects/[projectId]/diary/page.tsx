@@ -10,7 +10,7 @@ import { getDailyFeed } from "@/lib/data/diary";
 import { getBoard } from "@/lib/data/projects";
 import { formatDate } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Diary" };
+export const metadata: Metadata = { title: "Daily updates" };
 
 export default async function DiaryPage({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<{ date?: string }> }) {
   const { projectId } = await params;

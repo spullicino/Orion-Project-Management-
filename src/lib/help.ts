@@ -63,7 +63,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Find your way around",
         steps: [
-          "**On a phone:** use the bar at the bottom — Home, Projects, Daily Update and Chats. Managers and admins have **Overview** in place of Daily Update. If you use Aftersales or Time & Attendance, they have their own tabs too.",
+          "**On a phone:** use the bar at the bottom — Home, Projects, Daily Update and Chats. Managers and admins have **Overview** (Team overview) in place of Daily Update. If you use Aftersales or Time & Attendance, they have their own tabs too.",
           "**Profile** is your **picture at the top right** on a phone.",
           "**On a computer:** use the menu on the left.",
           "My Tasks, Personal and Help are in the left menu on a computer, or under **Profile** (your picture at the top right) on a phone.",
@@ -130,7 +130,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "**Daily updates today** shows how many people have posted, who hasn't yet, and the latest updates. Tap an update to read it in full, or **See all daily updates** for photos, other days and PDF reports.",
           "**Material requests** shows new (not yet ordered), open and late requests, most urgent first. Tap one to open it and mark it ordered or delivered.",
           "A red number on **Overview** means there are new material requests waiting.",
-          "To post your own update or request materials, use the buttons at the top of **Overview** (or the shortcuts on Home).",
+          "To post your own update or request materials, use the buttons at the top of **Team overview** (or the shortcuts on Home).",
         ],
       },
     ],
@@ -148,7 +148,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Tap **Projects**.",
           "Type in **Find a project** (name, code or client), or use the **Active / All incl. archived** filters.",
           "Choose how they're shown with the buttons next to the search: **Cards** (big tiles) or **List** (one line per project — more fit on the screen). Your choice is remembered on this phone or computer.",
-          "Tap the project. The tabs along the top (Dashboard, Board, Kanban, Gantt, Calendar, Diary, Photos, Chat) show different views of the same project.",
+          "Tap the project. The tabs along the top (Dashboard, Board, Kanban, Gantt, Calendar, Daily updates, Photos, Chat) show different views of the same project.",
           "To jump to another project, tap the **⇅** button next to the project's name and pick one — you stay on the same tab (e.g. Gantt).",
         ],
         tip: "You only see projects you've been added to (and ones you created). Administrators see every project. Can't find one? Ask a manager or administrator to add you.",
@@ -530,7 +530,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "There's **one customer list** for projects and Aftersales. When you create a project, pick its **Customer**, or choose **+ New customer…** to add one.",
           "Aftersales users manage customers in **Aftersales → Customers & sites**: their projects, contacts, sites and tickets on one page. Managers can add the **logo** there — it appears on client links and Gantt exports.",
-          "Managers who don't use Aftersales see the customers of projects under **Customers** (left menu, or Profile on a phone) — names and logos only.",
+          "Managers who don't use Aftersales see the customers of projects under **Project customers** (left menu, or Profile on a phone) — names and logos only.",
         ],
       },
     ],
@@ -613,7 +613,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "See the project diary and photos",
         steps: [
-          "Open a project and tap **Diary** to read every update day by day.",
+          "Open a project and tap **Daily updates** to read every update day by day.",
           "Tap **Photos** to see every site photo. Tap one to see it full size.",
         ],
       },
@@ -621,7 +621,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "Check who has posted today",
         minRole: "manager",
         steps: [
-          "Open **Daily Update → Team overview & reports**.",
+          "Open **Daily Update → Team daily updates & reports**.",
           "Use **Previous day / Next day** to check any date.",
           "You can see who has posted and who hasn't yet.",
         ],
@@ -630,7 +630,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "Export updates to Excel or PDF",
         minRole: "manager",
         steps: [
-          "Open **Daily Update → Team overview & reports** (or **Overview**) and tap **Export updates**.",
+          "Open **Daily Update → Team daily updates & reports** (or **Team overview**) and tap **Export updates**.",
           "Choose the period: **Today**, **Yesterday**, **This week**, **Last week**, **This month**, **Last month**, or **Choose dates**.",
           "Leave **All my projects** and **Everyone**, or pick one project or one person.",
           "Choose **Excel** — one row per update plus a **Hours per person** sheet — or **PDF**, grouped by day, to print or email. For PDF you can include photos.",
@@ -642,7 +642,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "Make a PDF report for a client",
         minRole: "manager",
         steps: [
-          "In **Team overview & reports** tap **PDF report**.",
+          "In **Team daily updates & reports** tap **PDF report**.",
           "Choose the project and dates (e.g. **Last 7 days**), and the photo quality.",
           "Tap the export button. Internal notes are never included.",
         ],
@@ -660,7 +660,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "Request materials",
         minRole: "technician",
         steps: [
-          "Tap **Request materials** on Home (or open the project and tap the **Materials** tab).",
+          "Tap **Request materials** on Home (or open the project and tap the **Material requests** tab).",
           "Tap **New request**.",
           "For each item, start typing and pick the product from the list — its unit is filled in. Not in the list? Just type it. Then enter the quantity. Tap **Add another item** for more.",
           "Know where it should come from? Under **Get it from**, choose **Our stores** or **A supplier…** and type the supplier's name. It's only a suggestion — the manager decides.",
@@ -681,7 +681,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "Materials arrived on site: mark received and add the delivery note",
         minRole: "technician",
         steps: [
-          "Open the material request (Materials, or the project's Materials tab) and tap **Received on site**.",
+          "Open the material request (**Material requests**, or the project's **Material requests** tab) and tap **Received on site**.",
           "Check the quantities — change any item that came short — and add a note if something is wrong (e.g. damaged).",
           "Under **Delivery note**, tap **Take photo** and photograph the paper the driver gave you (or **Choose file** for a PDF).",
           "Tap **Confirm received**. It's marked **Delivered** (or **Partly delivered** if something is short) and the manager is told.",
@@ -703,8 +703,8 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "Order and receive materials",
         minRole: "manager",
         steps: [
-          "You're notified of every new request on your projects. Open it from the bell or from **Materials**.",
-          "In **Materials** (and on Home / Overview) requests are grouped by project, with how many are open, urgent and late — projects needing attention come first. Tap a project's name to fold it away; switch **Group by project** off for one plain list.",
+          "You're notified of every new request on your projects. Open it from the bell or from **Material requests**.",
+          "In **Material requests** (and on Home / Team overview) requests are grouped by project, with how many are open, urgent and late — projects needing attention come first. Tap a project's name to fold it away; switch **Group by project** off for one plain list.",
           "Tap **Mark ordered** and add the supplier, PO number and expected delivery date. The worker is told it's on its way.",
           "Tap **PDF for supplier** for a clean list to email to the supplier.",
           "When it arrives, tap **Record delivery**. Change any quantity that came short — it's then marked **Partly delivered** until the rest arrives.",
@@ -724,7 +724,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "When a delivery arrives, you or the worker tap **Received on site** on its card. Add the delivery note or invoice under **Delivery documents** and choose which delivery it's for.",
           "Changed your mind? Tap **Change sources** to move items, or **Cancel** on a delivery. The request's status follows its deliveries.",
         ],
-        tip: "In **Materials**, choose **From our stores – still to pick** to see everything you still need to collect from the store, across all projects.",
+        tip: "In **Material requests**, choose **From our stores – still to pick** to see everything you still need to collect from the store, across all projects.",
       },
       {
         title: "Order the same again",
@@ -733,7 +733,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Materials report for a project",
         steps: [
-          "Open the project, tap **Materials**, then **Materials report**.",
+          "Open the project, tap **Material requests**, then **Materials report**.",
           "Choose the dates (**From** / **To**) and, if you like, a category.",
           "You'll see how much of each product was delivered (and how much was requested), and where it came from (our stores or the supplier).",
           "Tap **PDF** or **Excel (CSV)** to download it.",
@@ -1091,9 +1091,9 @@ export const HELP_TOPICS: HelpTopic[] = [
         ],
       },
       {
-        title: "Overview, overtime, costs and monthly reports",
+        title: "Attendance overview, overtime, costs and monthly reports",
         steps: [
-          "**Overview** (managers and HR): who's in, on leave, leave and corrections waiting, yesterday's days to approve, forgotten punch-outs — and this month's hours per project against its budget.",
+          "**Attendance overview** (managers and HR): who's in, on leave, leave and corrections waiting, yesterday's days to approve, forgotten punch-outs — and this month's hours per project against its budget.",
           "**Reports**: choose the month. **Projects** (normal and overtime hours, cost, budget used to date), **Employees** (days, hours, overtime, leave by type, absences, missing punches) and **Missing punches** (past working days with no complete punches, no approved day and no leave).",
           "Tap **Excel** for a file with all of it plus every day, or **Print / Save as PDF**.",
           "Hours come from approved days (Daily hours); days not approved yet use the punches.",
@@ -1232,7 +1232,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Who can use Aftersales",
         steps: [
-          "Aftersales is a separate module. You only see it if an administrator gave you access — then it's in the bottom bar on phones (between **Projects** and **Overview**) and in the menu on computers.",
+          "Aftersales is a separate module. You only see it if an administrator gave you access — then it's in the bottom bar on phones (after **Projects**) and in the menu on computers.",
           "The red number on it counts open tickets **assigned to you**, plus open tickets **nobody has taken** yet.",
           "Your open tickets also show as **My tickets** at the top of **My Tasks** (and on Home) — overdue ones first.",
           "**Agents** handle tickets, customers and sites. **Managers** can also delete, and change the categories. Administrators are always managers.",
@@ -1392,7 +1392,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: "admin",
     title: "Administration",
     icon: "ShieldCheck",
-    summary: "Approving people, access levels, invitations and settings.",
+    summary: "Approving people, roles, invitations and settings.",
     minRole: "admin",
     where: "Admin",
     guides: [
@@ -1400,7 +1400,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "Approve a new person",
         steps: [
           "Open **Admin**. People who signed up are under **Waiting for approval**.",
-          "Choose their **Level** (Administrator, Manager, Technician or Basic).",
+          "Choose their **Role** (Administrator, Manager, Technician or Basic).",
           "Tap **Approve** — or **Decline**.",
         ],
       },
@@ -1413,10 +1413,10 @@ export const HELP_TOPICS: HelpTopic[] = [
         ],
       },
       {
-        title: "Change someone's level or deactivate them",
+        title: "Change someone's role or deactivate them",
         steps: [
           "In **Admin**, find the person (use **Search people**).",
-          "Change their **Level**, or tap **Deactivate** to block access straight away. **Reactivate** undoes it.",
+          "Change their **Role**, or tap **Deactivate** to block access straight away. **Reactivate** undoes it.",
         ],
       },
       {
@@ -1435,7 +1435,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "Open **Admin** and tap **Important messages**.",
           "Write a short **Title** and the **Message**.",
-          "Choose who gets it: **By level** (e.g. Technician), **By project**, **Chosen people** or **Everyone**.",
+          "Choose who gets it: **By role** (e.g. Technician), **By project**, **Chosen people** or **Everyone**.",
           "Choose **If not read, send again** (e.g. every 2 hours). It's sent again only inside the default window (7am–5pm, for 3 days) — tap **Change for this message** to pick other times, weekdays only, or more days.",
           "Tap **Send important message**.",
           "They get a phone notification straight away (on Android and computers it stays on screen until tapped), and when they open the app the message covers the screen until they tap **I've read this**.",
@@ -1523,17 +1523,17 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: "levels",
     title: "Who can do what",
     icon: "Users",
-    summary: "The four access levels.",
+    summary: "The four roles. (Aftersales and Time & Attendance have their own module access, set in Admin → Modules.)",
     guides: [
       {
-        title: "Access levels",
+        title: "Roles",
         steps: [
           "**Administrator:** everything — people, settings, all projects, deleting anything.",
           "**Manager:** create projects and run the ones they're on — people, Gantt, exports, client links, daily reports — plus the management chat.",
           "**Technician:** projects they're added to — create and update tasks, daily updates and photos, project chats.",
           "**Basic:** read-only on the projects they're added to.",
         ],
-        tip: "Your own level is shown in **Profile → Your access level**. Ask an administrator if you need more access.",
+        tip: "Your own role is shown in **Profile → Your role**. Ask an administrator if you need more access.",
       },
     ],
   },

@@ -51,7 +51,7 @@ export default async function AdminPage() {
     <>
       <PageHeader
         title="Admin"
-        description="Approve people, set their level and manage settings."
+        description="Approve people, set their role and manage settings."
         actions={
           <>
             <Button asChild variant="outline">
@@ -98,7 +98,7 @@ export default async function AdminPage() {
         <Card>
           <CardHeader>
             <CardTitle>Invite someone</CardTitle>
-            <CardDescription>They get an email link and are approved automatically at the level you choose.</CardDescription>
+            <CardDescription>They get an email link and are approved automatically with the role you choose.</CardDescription>
           </CardHeader>
           <CardContent>
             <InviteForm />

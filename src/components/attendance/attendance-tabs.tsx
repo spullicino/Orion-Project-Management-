@@ -8,7 +8,7 @@ const TABS = [
   { href: "/attendance", label: "Punch", match: (p: string) => p === "/attendance" },
   { href: "/attendance/leave", label: "Leave", match: (p: string) => p === "/attendance/leave" },
   { href: "/attendance/leave/calendar", label: "Leave calendar", match: (p: string) => p.startsWith("/attendance/leave/calendar") },
-  { href: "/attendance/overview", label: "Overview", match: (p: string) => p.startsWith("/attendance/overview") },
+  { href: "/attendance/overview", label: "Attendance overview", match: (p: string) => p.startsWith("/attendance/overview") },
   { href: "/attendance/team", label: "Who's in", match: (p: string) => p.startsWith("/attendance/team") },
   { href: "/attendance/days", label: "Daily hours", match: (p: string) => p.startsWith("/attendance/days") },
   { href: "/attendance/timesheets", label: "Timesheets", match: (p: string) => p.startsWith("/attendance/timesheets") },

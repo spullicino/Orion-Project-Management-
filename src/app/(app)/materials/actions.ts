@@ -57,7 +57,7 @@ const photoPaths = (projectId: string, requestId: string, photoId: string) => {
 export async function createMaterialRequest(input: unknown): Promise<Result<{ id: string; number: number; project_id: string }>> {
   const me = await posterOrNull();
   if (!me) return fail(SIGNED_OUT);
-  if (!hasRole(me.role, "technician")) return fail("Your level can't request materials.");
+  if (!hasRole(me.role, "technician")) return fail("Your role can't request materials.");
   const parsed = createMaterialSchema.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Please check the form");
   const v = parsed.data;

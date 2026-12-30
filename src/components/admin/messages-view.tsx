@@ -102,7 +102,7 @@ export function MessagesView({
           <fieldset className="grid gap-2">
             <legend className="mb-1 text-sm font-medium">Send to</legend>
             <NativeSelect value={type} onChange={(e) => setType(e.target.value as AudienceType)} aria-label="Send to">
-              <option value="levels">By level (e.g. technicians)</option>
+              <option value="levels">By role (e.g. technicians)</option>
               <option value="projects">By project</option>
               <option value="people">Chosen people</option>
               <option value="everyone">Everyone ({people.length})</option>

@@ -44,11 +44,11 @@ export async function changeRole(input: { userId: string; role: AppRole }): Prom
   const me = await requireRole("admin");
   const parsed = changeRoleSchema.safeParse(input);
   if (!parsed.success) return { error: "Invalid request" };
-  if (parsed.data.userId === me.id) return { error: "You can't change your own level." };
+  if (parsed.data.userId === me.id) return { error: "You can't change your own role." };
   const supabase = await createClient();
   const { error } = await supabase.from("profiles").update({ role: parsed.data.role }).eq("id", parsed.data.userId);
   if (error) return { error: error.message };
-  return done("Level updated");
+  return done("Role updated");
 }
 
 /** Administrators can fill in or correct anyone's first name and surname. */

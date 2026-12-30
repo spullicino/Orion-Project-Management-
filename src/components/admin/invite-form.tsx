@@ -31,8 +31,8 @@ export function InviteForm() {
         <Input id="invite-email" type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="name@example.com" />
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="invite-role">Level</Label>
-        <RoleSelect id="invite-role" label="Level" value={role} onChange={setRole} disabled={pending} />
+        <Label htmlFor="invite-role">Role</Label>
+        <RoleSelect id="invite-role" label="Role" value={role} onChange={setRole} disabled={pending} />
       </div>
       <Button type="submit" disabled={pending || !email}>
         <Send aria-hidden />

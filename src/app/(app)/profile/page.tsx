@@ -1,16 +1,15 @@
-import { Boxes, Building2, CalendarDays, Headset, ChevronRight, CircleHelp, Package, ListChecks, NotebookTabs, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 import { SignOutButton } from "@/components/pwa/sign-out-button";
-import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { NotificationSettings } from "@/components/notifications/notification-settings";
 import { AvatarUpload } from "@/components/profile/avatar-upload";
+import { PhoneMenu } from "@/components/profile/phone-menu";
 import { InstallCard } from "@/components/pwa/install-card";
 import { ProfileForm } from "@/components/profile/profile-form";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { can, ROLE_LABEL, ROLES } from "@/lib/auth/roles";
+import { ROLE_LABEL, ROLES } from "@/lib/auth/roles";
 import { requireActiveProfile } from "@/lib/auth/session";
 import { getModuleLevel } from "@/lib/modules";
 import { loadPrefs } from "@/app/(app)/notifications/actions";
@@ -43,7 +42,7 @@ export default async function ProfilePage() {
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <Card>
           <CardHeader>
-            <CardTitle>Personal details</CardTitle>
+            <CardTitle>Your details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-6">
             <AvatarUpload profile={profile} avatarUrl={avatarUrl} />
@@ -85,7 +84,7 @@ export default async function ProfilePage() {
           {prefs.ok && prefs.data && <NotificationSettings initial={prefs.data} pushAvailable={prefs.data.pushAvailable} />}
           <Card>
             <CardHeader>
-              <CardTitle>Your access level</CardTitle>
+              <CardTitle>Your role</CardTitle>
               <CardDescription>{roleInfo?.description}</CardDescription>
             </CardHeader>
             <CardContent>
@@ -104,40 +103,7 @@ export default async function ProfilePage() {
             </CardContent>
           </Card>
 
-          {[
-            { href: "/aftersales", label: "Aftersales (support tickets)", icon: Headset, show: !!aftersales },
-            { href: "/my-tasks", label: "My Tasks", icon: ListChecks, show: true },
-            { href: "/schedule", label: "Schedule (visits and who is off)", icon: CalendarDays, show: true },
-            { href: "/materials", label: "Material requests", icon: Package, show: true },
-            { href: "/personal", label: "Personal notes & to-dos", icon: NotebookTabs, show: true },
-            { href: "/products", label: "Products (for material requests)", icon: Boxes, show: can.createProjects(profile.role) },
-            { href: "/clients", label: "Customers", icon: Building2, show: can.createProjects(profile.role) },
-            { href: "/help", label: "Help & how-to guides", icon: CircleHelp, show: true },
-          ]
-            .filter((l) => l.show)
-            .map(({ href, label, icon: Icon }) => (
-              <Link key={href} href={href} className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden">
-                <Card className="hover:bg-accent/50">
-                  <CardContent className="flex items-center gap-3 p-5">
-                    <Icon className="size-5 text-primary" aria-hidden />
-                    <span className="flex-1 font-medium">{label}</span>
-                    <ChevronRight className="size-5 text-muted-foreground" aria-hidden />
-                  </CardContent>
-                </Card>
-              </Link>
-            ))}
-
-          {can.manageUsers(profile.role) && (
-            <Link href="/admin" className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden">
-              <Card className="hover:bg-accent/50">
-                <CardContent className="flex items-center gap-3 p-5">
-                  <ShieldCheck className="size-5 text-primary" aria-hidden />
-                  <span className="flex-1 font-medium">Admin: users &amp; settings</span>
-                  <ChevronRight className="size-5 text-muted-foreground" aria-hidden />
-                </CardContent>
-              </Card>
-            </Link>
-          )}
+          <PhoneMenu role={profile.role} aftersales={!!aftersales} />
           <SignOutButton />
           <p className="text-center text-xs text-muted-foreground">
             App version {(process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "dev").slice(0, 7)}

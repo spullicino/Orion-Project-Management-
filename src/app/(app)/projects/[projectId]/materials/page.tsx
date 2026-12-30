@@ -9,7 +9,7 @@ import { getMaterialRequests } from "@/lib/data/materials";
 import { getActiveProducts } from "@/lib/data/products";
 import { getBoard } from "@/lib/data/projects";
 
-export const metadata: Metadata = { title: "Materials" };
+export const metadata: Metadata = { title: "Material requests" };
 
 export default async function ProjectMaterialsPage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;

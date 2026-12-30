@@ -8,7 +8,7 @@ import { listClients } from "@/lib/data/projects";
 import { getModuleLevel } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 
-export const metadata: Metadata = { title: "Customers" };
+export const metadata: Metadata = { title: "Project customers" };
 
 /**
  * One customer list (database update 0070): Aftersales users manage it in
@@ -27,7 +27,7 @@ export default async function ClientsPage() {
   }
   return (
     <>
-      <PageHeader title="Customers" description="Customers of your projects. Their logo appears on Gantt exports and client links. Their contacts and sites are kept in Aftersales." />
+      <PageHeader title="Project customers" description="Customers of your projects. Their logo appears on Gantt exports and client links. Their contacts and sites are kept in Aftersales." />
       <div className="max-w-3xl">
         <ClientsManager clients={clients} logos={logos} canDelete={hasRole(me.role, "admin")} />
       </div>

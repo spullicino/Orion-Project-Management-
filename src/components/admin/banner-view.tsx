@@ -213,7 +213,7 @@ function BannerForm({
           <legend className="mb-1 text-sm font-medium">Who sees it</legend>
           <NativeSelect value={type} onChange={(e) => setType(e.target.value as AudienceType)} aria-label="Who sees it">
             <option value="everyone">Everyone</option>
-            <option value="levels">By level (e.g. technicians)</option>
+            <option value="levels">By role (e.g. technicians)</option>
             <option value="projects">People on chosen projects</option>
             <option value="people">Chosen people</option>
           </NativeSelect>

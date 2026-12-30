@@ -11,7 +11,7 @@ import { todayISO } from "@/lib/board";
 import { listActivePeople, listProjects } from "@/lib/data/projects";
 import { fullName } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Overview" };
+export const metadata: Metadata = { title: "Team overview" };
 
 /** Managers and admins: today's daily updates and open material requests on one screen. */
 export default async function OverviewPage() {
@@ -32,7 +32,7 @@ export default async function OverviewPage() {
   return (
     <>
       <PageHeader
-        title="Overview"
+        title="Team overview"
         description="Today's daily updates and open material requests on your projects."
         actions={
           <div className="flex flex-wrap gap-2">
