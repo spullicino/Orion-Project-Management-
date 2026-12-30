@@ -26,13 +26,8 @@ export type LeaveRequest = {
 export type LeaveBalance = { year: number; allowance: number; adjustments: number; taken: number; booked: number; pending: number; remaining: number; daily_hours: number };
 
 export const UNIT_LABEL: Record<LeaveUnit, string> = { day: "Full days", half_am: "Half day — morning", half_pm: "Half day — afternoon", hours: "Some hours" };
-export const STATUS_LABEL: Record<LeaveStatus, string> = {
-  pending: "Waiting for approval",
-  approved: "Approved",
-  partly_approved: "Partly approved",
-  rejected: "Not approved",
-  cancelled: "Cancelled",
-};
+// Labels live in lib/status.ts (one place for every status).
+export { LEAVE_STATUS_LABEL as STATUS_LABEL } from "@/lib/status";
 
 const addDays = (d: string, n: number) => {
   const x = new Date(`${d}T12:00:00Z`);

@@ -4,12 +4,8 @@ export type MaintKind = "visit" | "equipment" | "renewal";
 export type MaintUnit = "weeks" | "months" | "years";
 export type MaintStatus = "active" | "paused" | "ended";
 
-export const MAINT_KIND: Record<MaintKind, { label: string; short: string; emoji: string; tone: string }> = {
-  visit: { label: "Maintenance visit", short: "Visit", emoji: "🛠️", tone: "bg-sky-600/15 text-sky-800 dark:text-sky-300" },
-  equipment: { label: "Equipment service", short: "Equipment", emoji: "🧯", tone: "bg-orange-500/15 text-orange-800 dark:text-orange-300" },
-  renewal: { label: "Renewal / subscription", short: "Renewal", emoji: "🔁", tone: "bg-violet-600/15 text-violet-800 dark:text-violet-300" },
-};
-export const MAINT_KINDS: MaintKind[] = ["visit", "equipment", "renewal"];
+// Labels and colours live in lib/status.ts (one place for every status).
+export { MAINT_KIND, MAINT_KINDS } from "@/lib/status";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const parts = (iso: string) => iso.split("-").map(Number) as [number, number, number];

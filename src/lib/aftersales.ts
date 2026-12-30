@@ -8,24 +8,8 @@ export function parseTicketRef(s: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-export const TICKET_STATUS: Record<TicketStatus, { label: string; tone: string }> = {
-  new: { label: "New", tone: "bg-sky-600/15 text-sky-800 dark:text-sky-300" },
-  assigned: { label: "Assigned", tone: "bg-indigo-600/15 text-indigo-800 dark:text-indigo-300" },
-  in_progress: { label: "In progress", tone: "bg-amber-500/20 text-amber-900 dark:text-amber-300" },
-  waiting: { label: "Waiting for customer", tone: "bg-violet-600/15 text-violet-800 dark:text-violet-300" },
-  resolved: { label: "Resolved", tone: "bg-emerald-600/15 text-emerald-800 dark:text-emerald-300" },
-  closed: { label: "Closed", tone: "bg-muted text-muted-foreground" },
-};
-export const TICKET_STATUSES = Object.keys(TICKET_STATUS) as TicketStatus[];
-export const OPEN_STATUSES: TicketStatus[] = ["new", "assigned", "in_progress", "waiting"];
-
-export const TICKET_PRIORITY: Record<TicketPriority, { label: string; tone: string }> = {
-  low: { label: "Low", tone: "bg-muted text-muted-foreground" },
-  normal: { label: "Normal", tone: "bg-secondary text-secondary-foreground" },
-  high: { label: "High", tone: "bg-orange-500/20 text-orange-900 dark:text-orange-300" },
-  urgent: { label: "Urgent", tone: "bg-red-600 text-white" },
-};
-export const TICKET_PRIORITIES = Object.keys(TICKET_PRIORITY) as TicketPriority[];
+// Labels and colours live in lib/status.ts (one place for every status).
+export { OPEN_TICKET_STATUSES as OPEN_STATUSES, TICKET_PRIORITIES, TICKET_PRIORITY, TICKET_STATUS, TICKET_STATUSES } from "@/lib/status";
 
 /** Under warranty on this date? null when no warranty end date is known. */
 export function warrantyState(warrantyEnd: string | null | undefined, today: string): "in" | "ended" | null {

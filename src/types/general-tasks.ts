@@ -2,12 +2,8 @@ import type { Priority } from "./board";
 
 export type GeneralStatus = "not_started" | "working" | "waiting" | "done";
 
-export const GENERAL_STATUSES: { value: GeneralStatus; label: string; color: string }[] = [
-  { value: "not_started", label: "Not started", color: "#94a3b8" },
-  { value: "working", label: "Working on it", color: "#f59e0b" },
-  { value: "waiting", label: "Waiting", color: "#8b5cf6" },
-  { value: "done", label: "Done", color: "#22c55e" },
-];
+// Labels and colours live in lib/status.ts (one place for every status).
+export { GENERAL_STATUSES } from "@/lib/status";
 
 export type ChecklistItem = { text: string; done: boolean };
 

@@ -15,9 +15,11 @@ import { DatabaseUpdateNeeded } from "@/lib/data/db-errors";
 import { hasRole } from "@/lib/auth/roles";
 import { requireActiveProfile } from "@/lib/auth/session";
 import { getBoard } from "@/lib/data/projects";
+import { PROJECT_STATUS } from "@/lib/status";
 import { formatDate } from "@/lib/utils";
 
-const STATUS_LABEL = { active: null, on_hold: "On hold", completed: "Completed", archived: "Archived" } as const;
+/** The badge next to the project name (nothing for Active). Words from lib/status.ts. */
+const STATUS_LABEL = { active: null, on_hold: PROJECT_STATUS.on_hold.label, completed: PROJECT_STATUS.completed.label, archived: PROJECT_STATUS.archived.label } as const;
 
 export default async function ProjectLayout({ children, params }: { children: React.ReactNode; params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;

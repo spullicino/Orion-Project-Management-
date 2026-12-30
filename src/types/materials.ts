@@ -1,14 +1,7 @@
 export type MaterialStatus = "requested" | "ordered" | "partly_delivered" | "delivered" | "rejected" | "cancelled";
 
-export const MATERIAL_STATUS: Record<MaterialStatus, { label: string; tone: string }> = {
-  requested: { label: "Requested", tone: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100" },
-  ordered: { label: "Ordered", tone: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100" },
-  partly_delivered: { label: "Partly delivered", tone: "bg-violet-100 text-violet-900 dark:bg-violet-900/40 dark:text-violet-100" },
-  delivered: { label: "Delivered", tone: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100" },
-  rejected: { label: "Rejected", tone: "bg-red-100 text-red-900 dark:bg-red-900/40 dark:text-red-100" },
-  cancelled: { label: "Cancelled", tone: "bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200" },
-};
-export const OPEN_STATUSES: MaterialStatus[] = ["requested", "ordered", "partly_delivered"];
+// Labels and colours live in lib/status.ts (one place for every status).
+export { MATERIAL_STATUS, OPEN_MATERIAL_STATUSES as OPEN_STATUSES } from "@/lib/status";
 
 type Person = { id?: string; first_name: string | null; last_name: string | null };
 

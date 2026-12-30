@@ -48,7 +48,8 @@ export function projectHealth(tasks: T[], endDate: string | null, today = todayI
   return { level, red, amber, open: open.length, past_end: pastEnd };
 }
 
-export const HEALTH_LABEL: Record<HealthLevel, string> = { red: "At risk", amber: "Needs attention", green: "On track" };
+// Labels and colours live in lib/status.ts (one place for every status).
+export { HEALTH_LABEL } from "@/lib/status";
 
 export function healthSummary(h: ProjectHealth) {
   const parts: string[] = [];

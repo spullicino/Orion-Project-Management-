@@ -1,11 +1,12 @@
 import { AlertOctagon, AlertTriangle, CheckCircle2 } from "lucide-react";
-import { HEALTH_LABEL, type HealthLevel, type RiskLevel } from "@/lib/health";
+import { type HealthLevel, type RiskLevel } from "@/lib/health";
+import { HEALTH_LABEL, HEALTH_TONE } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 const STYLE: Record<HealthLevel, { cls: string; Icon: typeof CheckCircle2 }> = {
-  green: { cls: "bg-green-500/15 text-green-800 dark:text-green-300", Icon: CheckCircle2 },
-  amber: { cls: "bg-amber-500/15 text-amber-800 dark:text-amber-300", Icon: AlertTriangle },
-  red: { cls: "bg-red-500/15 text-red-800 dark:text-red-300", Icon: AlertOctagon },
+  green: { cls: HEALTH_TONE.green, Icon: CheckCircle2 },
+  amber: { cls: HEALTH_TONE.amber, Icon: AlertTriangle },
+  red: { cls: HEALTH_TONE.red, Icon: AlertOctagon },
 };
 
 /** Project health: always icon + words + colour (never colour alone). */
