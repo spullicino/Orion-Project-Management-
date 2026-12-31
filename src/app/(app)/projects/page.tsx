@@ -14,14 +14,14 @@ import { listProjects } from "@/lib/data/projects";
 export const metadata: Metadata = { title: "Projects" };
 
 export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  const [{ view }, me] = await Promise.all([searchParams, requireActiveProfile()]);
+  const [, me] = await Promise.all([searchParams, requireActiveProfile()]);
   const isManager = can.createProjects(me.role);
-  const templates = view === "templates" && isManager;
   let projects: Awaited<ReturnType<typeof listProjects>>;
+  let templateList: typeof projects | null = null;
   try {
-    // Every project you can see, archived included: the views (Active, At risk, On hold, Closed, All)
-    // are worked out on the page, so their numbers are the lists they open.
-    projects = await listProjects({ archived: !templates, templates });
+    // Every project you can see, archived included, and (managers) the templates: the views are worked
+    // out on the page, so every tab — Templates too — has the number of the list it opens.
+    [projects, templateList] = await Promise.all([listProjects({ archived: true }), isManager ? listProjects({ templates: true }) : Promise.resolve(null)]);
   } catch (e) {
     if (e instanceof DatabaseUpdateNeeded) {
       return (
@@ -58,14 +58,11 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 
       <ProjectsBrowser
         projects={projects}
-        templates={templates}
-        canSeeTemplates={isManager}
+        templateList={templateList}
         empty={
           <Card>
             <CardContent className="py-12 text-center text-muted-foreground">
-              {templates
-                ? "No templates yet. Open a project, go to Settings and choose “Save as template”."
-                : isManager
+              {isManager
                   ? "No projects yet. Create the first one with “New project”."
                   : "You haven't been added to any projects yet. Ask a manager to add you."}
             </CardContent>

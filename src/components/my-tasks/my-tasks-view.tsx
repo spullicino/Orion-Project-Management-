@@ -8,8 +8,9 @@ import { toast } from "sonner";
 import { updateGeneralTask } from "@/app/(app)/my-tasks/general-actions";
 import { Button } from "@/components/ui/button";
 import { bucketMyTasks, DUE_STYLES, dueState, shortDate, isOpenTask, todayISO } from "@/lib/board";
-import { ActiveFilters, FilterBar, FilterSelect, SortSelect, useUrlState, ViewTabs, type FilterChip } from "@/components/lists/list-controls";
-import { inTaskView, pick, sortTasks, TASK_SORTS, TASK_VIEWS, type TaskFacts, type TaskView } from "@/lib/list-views";
+import { ActiveFilters, FilterBar, FilterSelect, sortChip, SortSelect, useUrlState, ViewTabs, type FilterChip } from "@/components/lists/list-controls";
+import { GAVE_VIEWS, inTaskView, pick, sortTasks, TASK_SORTS, TASK_VIEWS, type TaskFacts, type TaskView } from "@/lib/list-views";
+import Link from "next/link";
 import { cn, fullName } from "@/lib/utils";
 import type { MyTask } from "@/types/board";
 import type { AppRole } from "@/types/database";
@@ -95,7 +96,6 @@ export function MyTasksView({
 }) {
   const router = useRouter();
   const isManagerPlus = me.role === "admin" || me.role === "manager";
-  const [tab, setTab] = useState<"mine" | "gave">("mine");
   const [open, setOpen] = useState<string | "new" | null>(openId);
   const refresh = () => router.refresh();
 
@@ -111,6 +111,9 @@ export function MyTasksView({
   );
   // Saved views (in the address, so My Work and Today can link straight to one), sort and filters.
   const [params, setParams] = useUrlState();
+  // Assigned to me / Tasks I gave: in the address (?tab=gave) — the page heading follows it, and a
+  // reload or a shared link opens the same tab.
+  const tab: "mine" | "gave" = params.get("tab") === "gave" && (isManagerPlus || gave.length > 0) ? "gave" : "mine";
   const view = pick(TASK_VIEWS, params.get("view"), "mine");
   const sort = pick(TASK_SORTS, params.get("sort"), "due");
   const projectFilter = params.get("project") ?? "";
@@ -126,8 +129,23 @@ export function MyTasksView({
   const buckets = sort === "due" ? bucketMyTasks(inView) : [{ key: "sorted", label: TASK_SORTS.find((s) => s.key === sort)!.label, tasks: sortTasks(inView, facts, sort) }];
   const projectOptions = [...new Map(projectTasks.map((t) => [t.project_id, t.project.name])).entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label }));
   if (mineGeneral.length) projectOptions.push({ value: "general", label: "General tasks (no project)" });
+  // Tasks I gave: Still open / Done / All, who it was given to, sort — in the address too.
+  const gaveView = pick(GAVE_VIEWS, params.get("given"), "open");
+  const gaveSort = pick(TASK_SORTS, params.get("gsort"), "due");
+  const gaveWho = params.get("to") ?? "";
+  const gavePeople = [...new Map(gave.flatMap((t) => t.assignees.map((a) => [a.id, fullName(a)] as const))).entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label }));
+  const gaveShown = sortTasks(
+    gave.filter((t) => !gaveWho || t.assignees.some((a) => a.id === gaveWho)),
+    (t) => ({ done: !!t.completed_at, due: t.due_date, statusName: null, priority: t.priority, project: null, title: t.title }),
+    gaveSort,
+  );
+  const gaveChips: FilterChip[] = [
+    ...(gaveWho ? [{ key: "to", label: `Given to ${gavePeople.find((p) => p.value === gaveWho)?.label ?? "…"}`, onRemove: () => setParams({ to: null }) }] : []),
+    ...sortChip(TASK_SORTS, gaveSort, "due", () => setParams({ gsort: null })),
+  ];
   const chips: FilterChip[] = [];
   if (projectFilter) chips.push({ key: "project", label: `Project: ${projectOptions.find((o) => o.value === projectFilter)?.label ?? "…"}`, onRemove: () => setParams({ project: null }) });
+  chips.push(...sortChip(TASK_SORTS, sort, "due", () => setParams({ sort: null })));
   if (kindFilter) chips.push({ key: "kind", label: kindFilter === "general" ? "General tasks only" : "Project tasks only", onRemove: () => setParams({ kind: null }) });
   const openTask = open && open !== "new" ? ((general ?? []).find((t) => t.id === open) ?? null) : null;
   const gaveOpen = gave.filter((t) => !t.completed_at);
@@ -142,16 +160,16 @@ export function MyTasksView({
               { v: "mine" as const, label: "Assigned to me" },
               { v: "gave" as const, label: `Tasks I gave${gaveOpen.length ? ` (${gaveOpen.length})` : ""}` },
             ].map((t) => (
-              <button
+              <Link
                 key={t.v}
-                type="button"
+                href={t.v === "gave" ? "/my-tasks?tab=gave" : "/my-tasks"}
                 role="tab"
                 aria-selected={tab === t.v}
-                onClick={() => setTab(t.v)}
-                className={cn("h-10 rounded-md px-3 text-sm font-medium", tab === t.v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+                data-tasks-tab={t.v}
+                className={cn("inline-flex h-10 items-center rounded-md px-3 text-sm font-medium", tab === t.v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
               >
                 {t.label}
-              </button>
+              </Link>
             ))}
           </div>
           {isManagerPlus && general !== null && (
@@ -168,14 +186,14 @@ export function MyTasksView({
         ) : (
           <>
           <ViewTabs label="Which tasks" tabs={TASK_VIEWS.map((v) => ({ key: v.key, label: v.label, count: counts[v.key] }))} current={view} onPick={(k) => setParams({ view: k === "mine" ? null : k })} />
-          <FilterBar activeCount={chips.length + (sort !== "due" ? 1 : 0)}>
+          <FilterBar activeCount={chips.length}>
             <SortSelect value={sort} options={TASK_SORTS} onChange={(k) => setParams({ sort: k === "due" ? null : k })} />
             {projectOptions.length > 1 && <FilterSelect label="Project" all="All projects" value={projectFilter} onChange={(v) => setParams({ project: v || null })} options={projectOptions} />}
             {mineGeneral.length > 0 && projectTasks.length > 0 && (
               <FilterSelect label="Kind" all="Project and general tasks" value={kindFilter} onChange={(v) => setParams({ kind: v || null })} options={[{ value: "project", label: "Project tasks only" }, { value: "general", label: "General tasks only" }]} />
             )}
           </FilterBar>
-          <ActiveFilters count={inView.length} noun={inView.length === 1 ? "task" : "tasks"} chips={chips} onClearAll={() => setParams({ project: null, kind: null })} />
+          <ActiveFilters count={inView.length} noun={inView.length === 1 ? "task" : "tasks"} chips={chips} onClearAll={() => setParams({ project: null, kind: null, sort: null })} />
           {view === "blocked" && <p className="-mt-2 text-sm text-muted-foreground">Blocked = a project task set to “Stuck”, or a general task set to “Waiting”.</p>}
           {inView.length === 0 && (
             <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground" data-empty-view>
@@ -202,11 +220,21 @@ export function MyTasksView({
         )
       ) : (
         <div className="grid gap-5">
-          <p className="text-sm text-muted-foreground">General tasks you gave to colleagues — not linked to a project. Tap one to see progress and comments.</p>
-          {gave.length === 0 && <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">You haven&apos;t given any general tasks yet. Tap “New task”.</p>}
+          {gave.length === 0 ? (
+            <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">You haven&apos;t given any general tasks yet. Tap “New task”.</p>
+          ) : (
+            <>
+              <ViewTabs label="Which tasks you gave" tabs={GAVE_VIEWS.map((v) => ({ key: v.key, label: v.label, count: v.key === "open" ? gaveOpen.length : v.key === "done" ? gaveDone.length : gave.length }))} current={gaveView} onPick={(k) => setParams({ given: k === "open" ? null : k })} />
+              <FilterBar activeCount={gaveChips.length}>
+                <SortSelect value={gaveSort} options={TASK_SORTS.filter((s) => s.key === "due" || s.key === "name")} onChange={(k) => setParams({ gsort: k === "due" ? null : k })} />
+                <FilterSelect label="Given to" all="Everyone" value={gaveWho} onChange={(v) => setParams({ to: v || null })} options={gavePeople} />
+              </FilterBar>
+              <ActiveFilters count={gaveShown.length} noun={gaveShown.length === 1 ? "task" : "tasks"} chips={gaveChips} onClearAll={() => setParams({ to: null, gsort: null })} />
+            </>
+          )}
           {[
-            { key: "open", label: "Still open", list: gaveOpen },
-            { key: "done", label: "Done (last 30 days)", list: gaveDone },
+            { key: "open", label: "Still open", list: gaveView === "done" ? [] : gaveShown.filter((t) => !t.completed_at) },
+            { key: "done", label: "Done (last 30 days)", list: gaveView === "open" ? [] : gaveShown.filter((t) => t.completed_at) },
           ]
             .filter((g) => g.list.length)
             .map((g) => (

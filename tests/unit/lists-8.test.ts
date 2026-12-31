@@ -134,7 +134,7 @@ describe("bulk and inline changes are safe", () => {
     const b = src("src/components/aftersales/tickets-browser.tsx");
     expect(b).toContain('label: "Undo"');
     expect(b).toContain("export const CONFIRM_FROM = 10;");
-    expect(b).toContain("ids.length >= CONFIRM_FROM && !(await confirm(");
+    expect(b).toContain("(ids.length >= CONFIRM_FROM || closedPicked.length > 0) && !(await confirm(");
     expect(src("src/components/lists/list-controls.tsx")).toContain('"sticky bottom-4 z-30 hidden flex-wrap items-center gap-2');
     expect(b).not.toMatch(/deleteTicket/);
   });
@@ -147,8 +147,9 @@ describe("filters you can see; phones; shareable", () => {
     expect(c).toContain("data-result-count={count}");
     expect(c).toContain("data-filters-button");
     expect(c).toContain("data-scroll-fade");
-    expect(c).toContain("window.history.replaceState(null");
-    expect(c).toContain("router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false })");
+    // 8B: each change is a history step.
+    expect(c).toContain("window.history.pushState(null");
+    expect(c).toContain("router.push(next ? `${pathname}?${next}` : pathname, { scroll: false })");
   });
   it("every list uses them", () => {
     for (const f of ["src/components/aftersales/tickets-browser.tsx", "src/components/my-tasks/my-tasks-view.tsx", "src/components/materials/materials-view.tsx", "src/components/projects/projects-browser.tsx", "src/components/aftersales/maintenance-view.tsx"]) {

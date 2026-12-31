@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { ticketRef } from "@/lib/aftersales";
 import { DUE_GROUPS, MAINT_KIND, MAINT_KINDS, dueGroup, planGroup, dueLabel, monthGrid, occurrences, repeatLabel, type DueGroup } from "@/lib/maintenance";
 import { cn, formatDate } from "@/lib/utils";
-import { ActiveFilters, ExportButton, FilterBar, FilterSelect, SortSelect, useUrlState, ViewTabs, type FilterChip } from "@/components/lists/list-controls";
+import { ActiveFilters, ExportButton, FilterBar, FilterSelect, sortChip, SortSelect, useSearchText, useUrlState, ViewTabs, type FilterChip } from "@/components/lists/list-controls";
 import { inMaintView, MAINT_SORTS, MAINT_VIEWS, pick, pickMaintView, sortMaint } from "@/lib/list-views";
 import { MAINT_DUE_KIND, TONE } from "@/lib/status";
 import type { AsLookups, MaintListItem } from "@/types/aftersales";
@@ -50,29 +50,31 @@ export function MaintenanceView({
   const view = pickMaintView(params.get("show"));
   const sort = pick(MAINT_SORTS, params.get("sort"), "due");
   const q = params.get("q") ?? "";
-  const [typed, setTyped] = useState(q);
+  const search = useSearchText(q, (v) => setUrl({ q: v }));
   const kind = params.get("type") ?? "";
   const person = params.get("who") ?? "";
   const [showStopped, setShowStopped] = useState(false);
   const [adding, setAdding] = useState(!!preset && canManage);
 
   const filtered = useMemo(() => {
-    const w = q.trim().toLowerCase();
+    // What's typed narrows at once (the address follows a moment later).
+    const w = search.text.trim().toLowerCase();
     return plans.filter(
       (p) =>
         (!kind || p.kind === kind) &&
         (!person || (person === "me" ? p.assigned_to === meId : person === "none" ? !p.assigned_to : p.assigned_to === person)) &&
         (!w || p.title.toLowerCase().includes(w) || p.customer.name.toLowerCase().includes(w) || (p.site?.name ?? "").toLowerCase().includes(w) || (p.supplier ?? "").toLowerCase().includes(w)),
     );
-  }, [plans, q, kind, person, meId]);
+  }, [plans, search.text, kind, person, meId]);
   const active = filtered.filter((p) => inMaintView(p, view, today));
   const stopped = filtered.filter((p) => p.status !== "active");
   const counts = Object.fromEntries(MAINT_VIEWS.map((v) => [v.key, filtered.filter((p) => inMaintView(p, v.key, today)).length]));
   const personLabel = person === "me" ? "Mine" : person === "none" ? "Not given to anyone" : (lookups.people.find((p) => p.id === person)?.name ?? "…");
   const chips: FilterChip[] = [
-    ...(q ? [{ key: "q", label: `“${q}”`, onRemove: () => (setTyped(""), setUrl({ q: null })) }] : []),
+    ...(q ? [{ key: "q", label: `“${q}”`, onRemove: search.clear }] : []),
     ...(kind ? [{ key: "type", label: `Type: ${MAINT_KIND[kind as keyof typeof MAINT_KIND]?.label ?? kind}`, onRemove: () => setUrl({ type: null }) }] : []),
     ...(person ? [{ key: "who", label: personLabel, onRemove: () => setUrl({ who: null }) }] : []),
+    ...sortChip(MAINT_SORTS, sort, "due", () => setUrl({ sort: null })),
   ];
 
   const modeButtons = (["list", "calendar"] as const).map((m) => (
@@ -119,16 +121,14 @@ export function MaintenanceView({
           </div>
         </div>
         <FilterBar
-          activeCount={chips.length + (sort !== "due" ? 1 : 0)}
+          activeCount={chips.length}
           search={
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input
-                value={typed}
-                onChange={(e) => {
-                  setTyped(e.target.value);
-                  setUrl({ q: e.target.value.trim() || null });
-                }}
+                value={search.text}
+                onChange={(e) => search.change(e.target.value)}
+                onBlur={search.flush}
                 placeholder="Customer, site, plan or supplier"
                 aria-label="Search plans"
                 className="pl-9"
@@ -147,7 +147,10 @@ export function MaintenanceView({
           count={active.length}
           noun={active.length === 1 ? "plan" : "plans"}
           chips={chips}
-          onClearAll={() => (setTyped(""), setUrl({ q: null, type: null, who: null }))}
+          onClearAll={() => {
+            search.reset();
+            setUrl({ q: null, type: null, who: null, sort: null });
+          }}
           extra={
             active.length > 0 && (
               <ExportButton

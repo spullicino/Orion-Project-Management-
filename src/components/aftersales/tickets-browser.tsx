@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { updateTickets } from "@/app/(app)/aftersales/actions";
-import { ActiveFilters, BulkBar, ExportButton, FilterBar, FilterSelect, SortSelect, useServerUrlState, ViewTabs, type FilterChip } from "@/components/lists/list-controls";
+import { ActiveFilters, BulkBar, ExportButton, FilterBar, FilterSelect, sortChip, SortSelect, useSearchText, useServerUrlState, ViewTabs, type FilterChip } from "@/components/lists/list-controls";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useConfirm } from "@/components/ui/confirm";
@@ -48,19 +48,20 @@ export function TicketsBrowser({
   const [params, set, pending] = useServerUrlState();
   const shownView = pick(TICKET_VIEWS.map((v) => ({ key: v.value, label: v.label })), params.get("view"), "open");
   const sort = pick(TICKET_SORTS, params.get("sort"), "updated") as TicketSort;
-  const [q, setQ] = useState(params.get("q") ?? "");
+  const search = useSearchText(params.get("q") ?? "", (v) => set({ q: v }));
   const { confirm, dialog } = useConfirm();
 
   // --- filters you can see (and remove)
   const name = (list: { id: string; name: string }[], id: string | null) => list.find((x) => x.id === id)?.name ?? "…";
   const chips: FilterChip[] = [];
-  if (params.get("q")) chips.push({ key: "q", label: `“${params.get("q")}”`, onRemove: () => (setQ(""), set({ q: null })) });
+  if (params.get("q")) chips.push({ key: "q", label: `“${params.get("q")}”`, onRemove: () => search.clear() });
   if (params.get("category")) chips.push({ key: "category", label: `Category: ${name(lookups.categories, params.get("category"))}`, onRemove: () => set({ category: null }) });
   if (params.get("priority")) chips.push({ key: "priority", label: `Priority: ${TICKET_PRIORITY[params.get("priority") as keyof typeof TICKET_PRIORITY]?.label ?? "?"}`, onRemove: () => set({ priority: null }) });
   if (params.get("customer")) chips.push({ key: "customer", label: `Customer: ${name(lookups.customers, params.get("customer"))}`, onRemove: () => set({ customer: null }) });
   const who = params.get("who");
   if (who) chips.push({ key: "who", label: who === "none" ? "Nobody assigned" : who === meId ? "Assigned to me" : `Assigned to ${name(lookups.people, who)}`, onRemove: () => set({ who: null }) });
-  const filtersOn = chips.length;
+  chips.push(...sortChip(TICKET_SORTS, sort, "updated", () => set({ sort: null })));
+  const filtersOn = chips.filter((c) => c.key !== "sort").length;
 
   // --- views: the main ones, plus the one opened from Today when it's an extra
   const tabs = TICKET_VIEWS.filter((v) => !v.extra || v.value === shownView).map((v) => ({ key: v.value, label: v.label, count: counts[v.value] ?? null }));
@@ -115,9 +116,14 @@ export function TicketsBrowser({
           : undefined,
       });
     });
+  // Resolved / closed tickets are never changed from the list (reopen them on the ticket) — they're left out, and said so.
+  const pickedRows = rows.filter((t) => picked.has(t.id));
+  const closedPicked = pickedRows.filter((t) => !quickStatus(t.status));
   const bulk = async (patch: Quick, what: string) => {
-    const ids = [...picked];
-    if (ids.length >= CONFIRM_FROM && !(await confirm(`${what} — ${ids.length} tickets?`, { body: "Each ticket keeps its history, and you can Undo straight after.", confirmLabel: "Change them", tone: "safe" }))) return;
+    const ids = pickedRows.filter((t) => quickStatus(t.status)).map((t) => t.id);
+    const skipped = closedPicked.length ? ` ${plural(closedPicked.length, "resolved or closed ticket")} will be left as ${closedPicked.length === 1 ? "it is" : "they are"}.` : "";
+    if (!ids.length) return void toast.info(`Resolved and closed tickets can't be changed from the list — reopen them on the ticket.`);
+    if ((ids.length >= CONFIRM_FROM || closedPicked.length > 0) && !(await confirm(`${what} — ${plural(ids.length, "ticket")}?`, { body: `Each ticket keeps its history, and you can Undo straight after.${skipped}`, confirmLabel: `Change ${plural(ids.length, "ticket")}`, tone: "safe" }))) return;
     change(ids, patch, what);
   };
   const personName = (id: string | null) => (id === null ? "Nobody" : id === meId ? "you" : name(lookups.people, id));
@@ -133,18 +139,18 @@ export function TicketsBrowser({
       {dialog}
       <ViewTabs label="Which tickets" tabs={tabs} current={shownView} onPick={(k) => set({ view: k === "open" ? null : k })} />
       <FilterBar
-        activeCount={filtersOn + (sort !== "updated" ? 1 : 0)}
+        activeCount={chips.length}
         search={
           <form
             className="relative"
             role="search"
             onSubmit={(e) => {
               e.preventDefault();
-              set({ q: q.trim() || null });
+              search.flush();
             }}
           >
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => q.trim() !== (params.get("q") ?? "") && set({ q: q.trim() || null })} placeholder="OGT number, subject, customer or site" aria-label="Search tickets" className="pl-9" enterKeyHint="search" />
+            <Input value={search.text} onChange={(e) => search.change(e.target.value)} onBlur={search.flush} placeholder="OGT number, subject, customer or site" aria-label="Search tickets" className="pl-9" enterKeyHint="search" />
           </form>
         }
       >
@@ -157,7 +163,10 @@ export function TicketsBrowser({
         count={rows.length}
         noun={rows.length === 1 ? "ticket" : rows.length >= 300 ? "tickets (the first 300 — narrow it down)" : "tickets"}
         chips={chips}
-        onClearAll={() => (setQ(""), set({ q: null, category: null, priority: null, customer: null, who: null }))}
+        onClearAll={() => {
+          search.reset();
+          set({ q: null, category: null, priority: null, customer: null, who: null, sort: null });
+        }}
         extra={rows.length > 0 && <ExportButton filename={`tickets-${shownView}.csv`} rows={csv(rows)} label={`Export ${rows.length}`} />}
       />
 
@@ -169,7 +178,7 @@ export function TicketsBrowser({
             <li className="hidden items-center gap-3 bg-muted/40 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground md:flex">
               <input type="checkbox" className="size-4 accent-primary" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(visibleIds))} aria-label={allPicked ? "Untick all" : `Tick all ${rows.length}`} data-pick-all />
               <span className="flex-1">Ticket</span>
-              <span className="w-36">Status</span>
+              <span className="w-40">Status</span>
               <span className="w-28">Priority</span>
               <span className="w-44">Assigned to</span>
             </li>
@@ -206,7 +215,7 @@ export function TicketsBrowser({
                 {/* Computers: change it right here (the same rules as on the ticket). */}
                 <div className="hidden shrink-0 items-center gap-3 md:flex">
                   {quickStatus(t.status) ? (
-                    <NativeSelect className="h-9 w-36 text-sm" aria-label={`Status of ${ticketRef(t.number)}`} value={t.status} disabled={saving} onChange={(e) => change([t.id], { status: e.target.value as Quick["status"] }, `Status: ${TICKET_STATUS[e.target.value as keyof typeof TICKET_STATUS].label}`)} data-inline="status">
+                    <NativeSelect className="h-9 w-40 text-sm" aria-label={`Status of ${ticketRef(t.number)}`} value={t.status} disabled={saving} onChange={(e) => change([t.id], { status: e.target.value as Quick["status"] }, `Status: ${TICKET_STATUS[e.target.value as keyof typeof TICKET_STATUS].label}`)} data-inline="status">
                       {QUICK_TICKET_STATUSES.map((s) => (
                         <option key={s} value={s}>
                           {TICKET_STATUS[s].label}
@@ -214,10 +223,17 @@ export function TicketsBrowser({
                       ))}
                     </NativeSelect>
                   ) : (
-                    <span className="w-36" title="Reopen it on the ticket">
+                    <span className="w-40" title="Reopen it on the ticket" data-readonly="status">
                       <StatusPill status={t.status} />
                     </span>
                   )}
+                  {!quickStatus(t.status) ? (
+                    <>
+                      <span className="w-28 text-sm" data-readonly="priority">{TICKET_PRIORITY[t.priority].label}</span>
+                      <span className="w-44 truncate text-sm text-muted-foreground" data-readonly="assignee">{t.assignee ?? "Nobody"}</span>
+                    </>
+                  ) : (
+                  <>
                   <NativeSelect className="h-9 w-28 text-sm" aria-label={`Priority of ${ticketRef(t.number)}`} value={t.priority} disabled={saving} onChange={(e) => change([t.id], { priority: e.target.value as Quick["priority"] }, `Priority: ${TICKET_PRIORITY[e.target.value as keyof typeof TICKET_PRIORITY].label}`)} data-inline="priority">
                     {TICKET_PRIORITIES.map((p) => (
                       <option key={p} value={p}>
@@ -233,6 +249,8 @@ export function TicketsBrowser({
                       </option>
                     ))}
                   </NativeSelect>
+                  </>
+                  )}
                 </div>
               </li>
             ))}
@@ -241,6 +259,11 @@ export function TicketsBrowser({
       </div>
 
       <BulkBar count={picked.size} noun="tickets" onClear={() => setPicked(new Set())}>
+        {closedPicked.length > 0 && (
+          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium" data-closed-picked={closedPicked.length}>
+            {closedPicked.length} resolved / closed — won&apos;t change
+          </span>
+        )}
         <NativeSelect className="h-9 w-48 text-sm" aria-label="Assign the ticked tickets to" value="" disabled={saving} onChange={(e) => e.target.value && void bulk({ assigned_to: e.target.value === "none" ? null : e.target.value }, `Given to ${personName(e.target.value === "none" ? null : e.target.value)}`)} data-bulk="assign">
           <option value="">Assign to…</option>
           <option value={meId}>Me</option>

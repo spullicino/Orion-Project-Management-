@@ -12,7 +12,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { ActiveFilters, SortSelect, useUrlState } from "@/components/lists/list-controls";
+import { ActiveFilters, FilterBar, sortChip, SortSelect, useSearchText, useUrlState } from "@/components/lists/list-controls";
 import { pick, type Option } from "@/lib/list-views";
 
 const CUSTOMER_SORTS: Option<"name" | "tickets" | "sites">[] = [
@@ -369,12 +369,9 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, today, 
   // Search and sort in the address (shareable).
   const [params, setUrl] = useUrlState();
   const q = params.get("q") ?? "";
-  const [typed, setTyped] = useState(q);
-  const setQ = (v: string) => {
-    setTyped(v);
-    setUrl({ q: v.trim() || null });
-  };
+  const search = useSearchText(q, (v) => setUrl({ q: v }));
   const sort = pick(CUSTOMER_SORTS, params.get("sort"), "name");
+  const chips = [...(q ? [{ key: "q", label: `“${q}”`, onRemove: search.clear }] : []), ...sortChip(CUSTOMER_SORTS, sort, "name", () => setUrl({ sort: null }))];
   const [adding, setAdding] = useState(openNew);
   // Drop ?new=1 from the address so going back or refreshing doesn't open it again.
   useEffect(() => {
@@ -384,12 +381,12 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, today, 
     window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   }, [openNew]);
   const matched = useMemo(() => {
-    const w = q.trim().toLowerCase();
+    const w = search.text.trim().toLowerCase();
     if (!w) return lookups.customers;
     const viaContact = new Set(lookups.contacts.filter((c) => c.name.toLowerCase().includes(w) || (c.email ?? "").toLowerCase().includes(w) || (c.phone ?? "").includes(w)).map((c) => c.customer_id));
     const viaSite = new Set(lookups.sites.filter((s) => s.name.toLowerCase().includes(w) || (s.address ?? "").toLowerCase().includes(w)).map((s) => s.customer_id));
     return lookups.customers.filter((c) => c.name.toLowerCase().includes(w) || viaContact.has(c.id) || viaSite.has(c.id));
-  }, [q, lookups]);
+  }, [search.text, lookups]);
   const shown = useMemo(() => {
     if (sort === "name") return matched;
     const n = (id: string) => (sort === "tickets" ? (openCounts[id] ?? 0) : lookups.sites.filter((s) => s.customer_id === id).length);
@@ -398,17 +395,31 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, today, 
 
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={typed} onChange={(e) => setQ(e.target.value)} placeholder="Customer, contact, email or site" aria-label="Find a customer" className="pl-9" />
-        </div>
-        <SortSelect value={sort} options={CUSTOMER_SORTS} onChange={(k) => setUrl({ sort: k === "name" ? null : k })} className="w-full md:w-56" />
+      <div className="flex justify-end">
         <Button onClick={() => setAdding(true)}>
           <Plus aria-hidden /> New customer
         </Button>
       </div>
-      <ActiveFilters count={shown.length} noun={shown.length === 1 ? "customer" : "customers"} chips={q ? [{ key: "q", label: `“${q}”`, onRemove: () => setQ("") }] : []} />
+      <FilterBar
+        activeCount={chips.length}
+        search={
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input value={search.text} onChange={(e) => search.change(e.target.value)} onBlur={search.flush} placeholder="Customer, contact, email or site" aria-label="Find a customer" className="pl-9" />
+          </div>
+        }
+      >
+        <SortSelect value={sort} options={CUSTOMER_SORTS} onChange={(k) => setUrl({ sort: k === "name" ? null : k })} />
+      </FilterBar>
+      <ActiveFilters
+        count={shown.length}
+        noun={shown.length === 1 ? "customer" : "customers"}
+        chips={chips}
+        onClearAll={() => {
+          search.reset();
+          setUrl({ q: null, sort: null });
+        }}
+      />
       {shown.length ? (
         // Phones: name with one line of details. Computers with room: columns (Customer · Projects & sites · Contacts · Open tickets).
         <div className="@container">

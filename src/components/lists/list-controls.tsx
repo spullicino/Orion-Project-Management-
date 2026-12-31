@@ -20,20 +20,76 @@ const apply = (base: string, patch: Patch) => {
 };
 
 /**
- * Lists already loaded whole: filters, sort and view live in the address (shareable, Back-safe) without
- * asking the server again (Next's router follows history.replaceState).
+ * Lists already loaded whole: filters, sort and view live in the address without asking the server
+ * again (Next's router follows history.pushState). Each change is a step in the history, so Back goes
+ * to the list as it was; reloading or sharing the link opens the same list.
  */
 export function useUrlState() {
   const params = useSearchParams();
   const pathname = usePathname();
   const set = useCallback(
     (patch: Patch) => {
-      const qs = apply(window.location.search, patch);
-      window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
+      const now = window.location.search.replace(/^\?/, "");
+      const qs = apply(now, patch);
+      if (qs === now) return; // nothing changed: no extra Back step
+      window.history.pushState(null, "", qs ? `${pathname}?${qs}` : pathname);
     },
     [pathname],
   );
   return [params, set] as const;
+}
+
+/** How long typing waits before the search goes into the address (one Back step per search, not per letter). */
+export const SEARCH_DEBOUNCE_MS = 400;
+
+/**
+ * A search box tied to ?<key>=: what's typed filters at once; the address catches up after a pause
+ * (or straight away on Enter / leaving the box). Back / Forward put the box back to the address.
+ */
+export function useSearchText(value: string, commit: (v: string | null) => void) {
+  const [text, setText] = useState(value);
+  const sent = useRef(value);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The address changed by itself (Back, Forward, a removed chip): show it.
+  useEffect(() => {
+    if (value !== sent.current) {
+      sent.current = value;
+      setText(value);
+    }
+  }, [value]);
+  const flush = useCallback(
+    (v: string) => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      const next = v.trim();
+      if (next === sent.current) return;
+      sent.current = next;
+      commit(next || null);
+    },
+    [commit],
+  );
+  const change = useCallback(
+    (v: string) => {
+      setText(v);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => flush(v), SEARCH_DEBOUNCE_MS);
+    },
+    [flush],
+  );
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  /** Empty the box without its own history step (the caller changes the address once, e.g. Clear all). */
+  const reset = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    sent.current = "";
+    setText("");
+  };
+  return { text, change, flush: () => flush(text), clear: () => (setText(""), flush("")), reset };
+}
+
+/** The sort as a chip (removable) when it isn't the list's usual order — so the Filters number always equals the chips. */
+export function sortChip<K extends string>(options: Option<K>[], value: K, usual: K, onRemove: () => void): FilterChip[] {
+  return value === usual ? [] : [{ key: "sort", label: `Sorted: ${options.find((o) => o.key === value)?.label ?? value}`, onRemove }];
 }
 
 /**
@@ -49,9 +105,11 @@ export function useServerUrlState() {
   const set = useCallback(
     (patch: Patch) => {
       const next = apply(qs, patch);
+      if (next === qs) return;
       start(() => {
         setQs(next);
-        router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
+        // A step in the history: Back returns to the previous view / filters.
+        router.push(next ? `${pathname}?${next}` : pathname, { scroll: false });
       });
     },
     [qs, pathname, router, setQs],
@@ -60,9 +118,17 @@ export function useServerUrlState() {
 }
 
 /** A row that scrolls sideways on phones, with a fade at the edge while there's more to see. */
-export function ScrollRow({ label, children, className, role = "navigation" }: { label: string; children: React.ReactNode; className?: string; role?: "navigation" | "tablist" | "group" }) {
+export function ScrollRow({ label, children, className, role = "navigation", current }: { label: string; children: React.ReactNode; className?: string; role?: "navigation" | "tablist" | "group"; /** The chosen tab: brought into view on arrival (deep links) and when it changes. */ current?: string | null }) {
   const ref = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = ref.current;
+    const on = el?.querySelector<HTMLElement>('[aria-selected="true"], [aria-current="page"]');
+    if (!el || !on || el.scrollWidth <= el.clientWidth) return;
+    const left = on.offsetLeft - el.offsetLeft;
+    // Only when it's (partly) out of sight: centre it.
+    if (left < el.scrollLeft || left + on.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = left - (el.clientWidth - on.offsetWidth) / 2;
+  }, [current]);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -77,12 +143,13 @@ export function ScrollRow({ label, children, className, role = "navigation" }: {
     };
   }, []);
   return (
-    <div className={cn("relative -mx-4 md:mx-0", className)} data-scroll-row data-more-right={more.right || undefined}>
+    <div className={cn("relative -mx-4 md:mx-0", className)} data-scroll-row data-more-left={more.left || undefined} data-more-right={more.right || undefined}>
       <div ref={ref} role={role === "navigation" ? undefined : role} aria-label={label} className="flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:flex-wrap md:overflow-visible md:px-0 md:pb-0">
         {children}
       </div>
-      {more.left && <span className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-background to-transparent md:hidden" aria-hidden />}
-      {more.right && <span className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-background to-transparent md:hidden" aria-hidden data-scroll-fade />}
+      {/* A fade on each side that has more to see (phones). */}
+      {more.left && <span className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-background via-background/70 to-transparent md:hidden" aria-hidden data-scroll-fade="left" />}
+      {more.right && <span className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-background via-background/70 to-transparent md:hidden" aria-hidden data-scroll-fade="right" />}
     </div>
   );
 }
@@ -92,7 +159,7 @@ export type ViewTab = { key: string; label: string; count?: number | null; href?
 /** Saved views as tabs, each with the number of rows it opens. */
 export function ViewTabs({ label, tabs, current, onPick }: { label: string; tabs: ViewTab[]; current: string; onPick?: (key: string) => void }) {
   return (
-    <ScrollRow label={label} role="tablist">
+    <ScrollRow label={label} role="tablist" current={current}>
       {tabs.map((t) => {
         const on = t.key === current;
         const cls = cn(
@@ -140,7 +207,7 @@ export function ActiveFilters({ count, noun, chips, onClearAll, extra }: { count
           {c.label} <X className="size-4" aria-hidden />
         </button>
       ))}
-      {chips.length > 1 && onClearAll && (
+      {chips.length > 0 && onClearAll && (
         <button type="button" onClick={onClearAll} className="inline-flex h-11 items-center px-2 text-sm text-muted-foreground underline-offset-2 hover:underline md:h-8" data-clear-filters>
           Clear all
         </button>
@@ -154,8 +221,14 @@ export function ActiveFilters({ count, noun, chips, onClearAll, extra }: { count
  * Search, then the filters. Phones: one row (search + a Filters button with how many are on); the
  * choices open under it. Computers: everything in one line.
  */
-export function FilterBar({ search, activeCount, children }: { search?: React.ReactNode; activeCount: number; children: React.ReactNode }) {
+export function FilterBar({ search, activeCount, children, end }: { search?: React.ReactNode; activeCount: number; children: React.ReactNode; /** Always in the top row (e.g. Cards / List). */ end?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  // Clear all (nothing on any more) folds the panel away again.
+  const before = useRef(activeCount);
+  useEffect(() => {
+    if (activeCount === 0 && before.current > 0) setOpen(false);
+    before.current = activeCount;
+  }, [activeCount]);
   return (
     <div className="grid gap-2">
       <div className="flex items-center gap-2 md:flex-wrap">
@@ -166,6 +239,7 @@ export function FilterBar({ search, activeCount, children }: { search?: React.Re
         <div className="hidden flex-wrap items-center gap-2 md:flex" data-filters-inline>
           {children}
         </div>
+        {end && <div className="shrink-0 md:ml-auto">{end}</div>}
       </div>
       {open && (
         <div className="grid gap-2 rounded-xl border bg-card p-3 md:hidden" data-filters-panel>
@@ -178,7 +252,7 @@ export function FilterBar({ search, activeCount, children }: { search?: React.Re
 
 export function SortSelect<K extends string>({ value, options, onChange, className }: { value: K; options: Option<K>[]; onChange: (k: K) => void; className?: string }) {
   return (
-    <label className={cn("relative block md:w-56", className)}>
+    <label className={cn("relative block md:w-60", className)}>
       <span className="sr-only">Sort</span>
       <ArrowDownUp className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
       <NativeSelect value={value} onChange={(e) => onChange(e.target.value as K)} className="pl-9" data-sort>

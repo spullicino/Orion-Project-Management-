@@ -129,7 +129,8 @@ export async function updateTickets(changes: unknown): Promise<Result<{ changed:
   const supabase = await createClient();
   let changed = 0;
   for (const c of parsed.data) {
-    const { data, error } = await supabase.from("as_tickets").update(c.patch).eq("id", c.id).select("id").maybeSingle();
+    // Never a resolved / closed ticket from the list (reopening is done on the ticket).
+    const { data, error } = await supabase.from("as_tickets").update(c.patch).eq("id", c.id).in("status", ["new", "assigned", "in_progress", "waiting"]).select("id").maybeSingle();
     if (!error && data) changed++;
   }
   if (changed) {

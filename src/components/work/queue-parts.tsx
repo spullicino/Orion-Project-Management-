@@ -8,7 +8,7 @@ export function FilterChips({ label, items, current }: { label: string; items: {
   return (
     // Phones: one row that scrolls sideways (compact, with a fade while there's more); computers: wrap.
     <nav aria-label={label} className="mb-4">
-      <ScrollRow label={label}>
+      <ScrollRow label={label} current={current}>
       {items.map((i) => {
         const on = i.key === (current ?? "");
         return (

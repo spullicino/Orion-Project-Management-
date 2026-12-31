@@ -27,10 +27,10 @@ const byDate = (a: string | null | undefined, b: string | null | undefined) => (
 export type TicketSort = "updated" | "due" | "oldest" | "newest" | "priority" | "status" | "customer";
 export const TICKET_SORTS: Option<TicketSort>[] = [
   { key: "updated", label: "Recently updated" },
-  { key: "due", label: "Due soonest (response / fix)" },
+  { key: "due", label: "Due soonest" },
   { key: "oldest", label: "Oldest first" },
   { key: "newest", label: "Newest first" },
-  { key: "priority", label: "Priority (urgent first)" },
+  { key: "priority", label: "Priority" },
   { key: "status", label: "Status" },
   { key: "customer", label: "Customer A–Z" },
 ];
@@ -62,6 +62,12 @@ export const TASK_VIEWS: Option<TaskView>[] = [
   { key: "blocked", label: "Blocked" },
   { key: "today", label: "Due today" },
   { key: "nodate", label: "No date" },
+  { key: "all", label: "All" },
+];
+/** My Tasks → Tasks I gave (?given=). */
+export const GAVE_VIEWS: Option<"open" | "done" | "all">[] = [
+  { key: "open", label: "Still open" },
+  { key: "done", label: "Done (30 days)" },
   { key: "all", label: "All" },
 ];
 export type TaskSort = "due" | "priority" | "project" | "name";
@@ -138,7 +144,7 @@ export function inMaterialView(r: MaterialListItem, view: MaterialView, meId: st
 }
 export type MaterialSort = "needed" | "newest" | "oldest" | "project" | "status";
 export const MATERIAL_SORTS: Option<MaterialSort>[] = [
-  { key: "needed", label: "Needed by (soonest)" },
+  { key: "needed", label: "Needed by" },
   { key: "newest", label: "Newest first" },
   { key: "oldest", label: "Oldest first" },
   { key: "project", label: "Project" },
@@ -180,7 +186,7 @@ export type ProjectSort = "name" | "client" | "end" | "risk" | "progress" | "new
 export const PROJECT_SORTS: Option<ProjectSort>[] = [
   { key: "name", label: "Name A–Z" },
   { key: "client", label: "Client A–Z" },
-  { key: "end", label: "End date (soonest)" },
+  { key: "end", label: "End date" },
   { key: "risk", label: "Most at risk" },
   { key: "progress", label: "Least done first" },
   { key: "newest", label: "Newest first" },

@@ -16,8 +16,9 @@ import type { GeneralTask } from "@/types/general-tasks";
 export const metadata: Metadata = { title: "My Tasks" };
 const nowMs = () => Date.now();
 
-export default async function MyTasksPage({ searchParams }: { searchParams: Promise<{ general?: string }> }) {
-  const [me, { general: openId }] = await Promise.all([requireActiveProfile(), searchParams]);
+export default async function MyTasksPage({ searchParams }: { searchParams: Promise<{ general?: string; tab?: string }> }) {
+  const [me, { general: openId, tab }] = await Promise.all([requireActiveProfile(), searchParams]);
+  const gaveTab = tab === "gave";
   let tasks: Awaited<ReturnType<typeof getMyTasks>>;
   try {
     tasks = await getMyTasks();
@@ -59,8 +60,11 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
   const general = generalRes.error ? null : ((generalRes.data ?? []) as unknown as GeneralTask[]);
   return (
     <>
-      <PageHeader title="My Tasks" description={`Everything assigned to you — project tasks and general tasks${myTickets.length ? ", and your Aftersales tickets" : ""}.`} />
-      <MyTickets tickets={myTickets} nowMs={nowMs()} className="mb-5" />
+      <PageHeader
+        title="My Tasks"
+        description={gaveTab ? "General tasks you gave to colleagues — not linked to a project. Tap one to see progress and comments." : `Everything assigned to you — project tasks and general tasks${myTickets.length ? ", and your Aftersales tickets" : ""}.`}
+      />
+      {!gaveTab && <MyTickets tickets={myTickets} nowMs={nowMs()} className="mb-5" />}
       <MyTasksView
         projectTasks={tasks}
         general={general}

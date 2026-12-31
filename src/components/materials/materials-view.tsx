@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { loadMaterialRequests } from "@/app/(app)/materials/actions";
 import { Button } from "@/components/ui/button";
 import { shortDate, todayISO } from "@/lib/board";
-import { ActiveFilters, ExportButton, FilterBar, FilterSelect, SortSelect, useUrlState, ViewTabs } from "@/components/lists/list-controls";
+import { ActiveFilters, ExportButton, FilterBar, FilterSelect, sortChip, SortSelect, useUrlState, ViewTabs, type FilterChip } from "@/components/lists/list-controls";
 import { inMaterialView, MATERIAL_SORTS, MATERIAL_VIEWS, pick, pickMaterialView, sortMaterials, type MaterialView } from "@/lib/list-views";
 import { chatTime } from "@/lib/chat";
 import { cn, fullName } from "@/lib/utils";
@@ -146,6 +146,11 @@ export function MaterialsView({
       ),
     [list],
   );
+  const chips: FilterChip[] = [
+    ...(projectFilter ? [{ key: "project", label: `Project: ${projectsInList.find((p) => p.id === projectFilter)?.name ?? "…"}`, onRemove: () => setUrl({ project: null }) }] : []),
+    ...(urgentOnly ? [{ key: "urgent", label: "Urgent only", onRemove: () => setUrl({ urgent: null }) }] : []),
+    ...sortChip(MATERIAL_SORTS, sort, "needed", () => setUrl({ sort: null })),
+  ];
   const canRequest = projectId
     ? editable.some((p) => p.id === projectId)
     : editable.length > 0;
@@ -298,7 +303,7 @@ export function MaterialsView({
       {tab === "requests" ? (
         <>
           <ViewTabs label="Which requests" tabs={viewTabs} current={filter} onPick={(k) => setUrl({ show: k === "open" ? null : k })} />
-          <FilterBar activeCount={(projectFilter ? 1 : 0) + (urgentOnly ? 1 : 0) + (sort !== "needed" ? 1 : 0)}>
+          <FilterBar activeCount={chips.length}>
             <SortSelect value={sort} options={MATERIAL_SORTS} onChange={(k) => setUrl({ sort: k === "needed" ? null : k })} />
             {!projectId && projectsInList.length > 1 && (
               <FilterSelect label="Project" all="All projects" value={projectFilter} onChange={(v) => setUrl({ project: v || null })} options={projectsInList.map((p) => ({ value: p.id, label: p.name }))} />
@@ -325,11 +330,8 @@ export function MaterialsView({
           <ActiveFilters
             count={shown.length}
             noun={shown.length === 1 ? "request" : "requests"}
-            chips={[
-              ...(projectFilter ? [{ key: "project", label: `Project: ${projectsInList.find((p) => p.id === projectFilter)?.name ?? "…"}`, onRemove: () => setUrl({ project: null }) }] : []),
-              ...(urgentOnly ? [{ key: "urgent", label: "Urgent only", onRemove: () => setUrl({ urgent: null }) }] : []),
-            ]}
-            onClearAll={() => setUrl({ project: null, urgent: null })}
+            chips={chips}
+            onClearAll={() => setUrl({ project: null, urgent: null, sort: null })}
             extra={
               shown.length > 0 && (
                 <ExportButton

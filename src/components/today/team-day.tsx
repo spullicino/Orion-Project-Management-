@@ -17,6 +17,12 @@ const ago = (iso: string, nowMs: number) => {
 
 /** Where "See all N projects that need attention" goes: the Projects list filtered the same way, with its heading. */
 export const ATTENTION_HREF = "/projects?view=attention";
+/** Blockers / At risk on Today are the headline counts only — the full list (every item, every kind) is Needs attention. */
+const toAttention = (
+  <Link href="/attention" className="inline-flex h-11 items-center text-sm font-medium text-primary hover:underline md:h-8" data-today-attention-link>
+    Headlines only · full list in Needs attention →
+  </Link>
+);
 /** At risk and Blockers show this many rows, then "Show N more". */
 export const RISK_LIMIT = 5;
 const PROJECT_LIMIT = 3;
@@ -140,7 +146,7 @@ export function CrewDayView({ day: d }: { day: TeamDay }) {
           } as Block,
         ]
       : []),
-    { id: "blockers", title: "Blockers", icon: AlertTriangle, rows: actionable([t?.overdue, t?.waiting, m.late]), extra: extras(d), empty: "nothing blocked right now.", limit: RISK_LIMIT },
+    { id: "blockers", title: "Blockers", icon: AlertTriangle, rows: actionable([t?.overdue, t?.waiting, m.late]), extra: extras(d), empty: "nothing blocked right now.", limit: RISK_LIMIT, aside: toAttention },
   ];
   return (
     <Layout
@@ -199,6 +205,7 @@ export function CompanyDayView({ day: d, nowMs }: { day: TeamDay; nowMs: number 
       extra: extras(d),
       empty: "nothing at risk right now.",
       limit: RISK_LIMIT,
+      aside: toAttention,
     },
   ];
   const metrics: Metric[] = [

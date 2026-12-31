@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-02-lists-tidy",
+    date: "2027-01-02",
+    title: "🗂️ Lists, tidied",
+    body: "Back now steps through the views and filters you chose, and a shared link opens the same list. A sort shows as a chip you can remove, Clear all appears with one filter, and the chosen tab scrolls into view on phones. Resolved and closed tickets are left out of bulk changes. My Tasks → Tasks I gave has its own views, sort and link.",
+    help: "/help#lists",
+  },
+  {
     id: "2027-01-02-saved-views",
     date: "2027-01-02",
     title: "🗂️ Saved views, sorting and bulk changes",
