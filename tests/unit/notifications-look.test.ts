@@ -16,7 +16,7 @@ vi.mock("@/app/(app)/notifications/actions", () => ({ loadNotifications: async (
 const READ = "2026-12-30T12:01:12.255Z";
 const note = (i: number, read: boolean, type = "task.assigned"): Notification => ({ id: `n${i}`, type, title: `Note ${i}`, body: null, link: null, read_at: read ? READ : null, created_at: `2026-12-30T10:${String(i).padStart(2, "0")}:00Z` });
 const Provider = NotificationsProvider as ComponentType<{ userId: string; initial: number | null; children?: ReactNode }>;
-const page = (items: Notification[], badge: number) => renderToStaticMarkup(createElement(Provider, { userId: "me", initial: badge }, createElement(NotificationsList, { initial: items })));
+const page = (items: Notification[], badge: number) => renderToStaticMarkup(createElement(Provider, { userId: "me", initial: badge }, createElement(NotificationsList, { initial: items, nowMs: Date.parse("2026-12-30T12:00:00Z") })));
 const rows = (h: string) => [...h.matchAll(/<li class="([^"]*)" data-unread="(true|false)">([\s\S]*?)<\/li>/g)].map((m) => ({ cls: m[1], unread: m[2] === "true", inner: m[3] }));
 
 /** The menu badge's count over the same rows (read_at empty; see unreadNotificationCount). */

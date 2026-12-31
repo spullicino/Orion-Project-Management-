@@ -7,11 +7,14 @@ import { NotificationsProvider } from "@/components/notifications/notifications-
 
 const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
+const PREVIEW_NOW = Date.now();
+
 export function NotificationsPreviewClient() {
   return (
     <NotificationsProvider userId="preview" initial={3}>
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <NotificationsList
+          nowMs={PREVIEW_NOW}
           initial={[
             { id: "n1", type: "mention", title: "Mark Borg mentioned you in Valletta Office Fit-out", body: "@Tina can you check the east wall?", link: "/chats/x", read_at: null, created_at: ago(3), files: 2, project: { name: "Valletta Office Fit-out", color: "#2d57a3" } },
             { id: "n2", type: "task.assigned", title: "Mark Borg assigned you a task", body: "Data cabling", link: "/projects/p/board?task=t", read_at: null, created_at: ago(40), project: { name: "OG5376 - Solair Apartments", color: "#16a34a" } },

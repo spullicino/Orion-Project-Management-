@@ -8,6 +8,7 @@ import { requireActiveProfile } from "@/lib/auth/session";
 import { loadNotifications } from "./actions";
 
 export const metadata: Metadata = { title: "Notifications" };
+const now = () => Date.now();
 
 export default async function NotificationsPage() {
   await requireActiveProfile();
@@ -25,7 +26,7 @@ export default async function NotificationsPage() {
         }
       />
       <div className="max-w-3xl">
-        <NotificationsList initial={res.ok ? (res.data ?? []) : []} />
+        <NotificationsList initial={res.ok ? (res.data ?? []) : []} nowMs={now()} />
       </div>
     </>
   );

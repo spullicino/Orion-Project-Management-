@@ -54,6 +54,33 @@ export async function loadNotifications(before?: string | null): Promise<Result<
   };
 }
 
+/**
+ * Every unread notification (up to 100 — the badge's "99+"), whatever its age: the Inbox shows all of
+ * them, so its unread count is the bell's.
+ */
+export async function loadUnreadNotifications(): Promise<Result<Notification[]>> {
+  const me = await getCurrentProfile();
+  if (!me) return fail("SIGNED_OUT");
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("notifications").select("*, project:projects(name, color)").is("read_at", null).order("created_at", { ascending: false }).limit(100);
+  if (error) return fail(error.message);
+  return { ok: true, data: (data ?? []).map(toNotification) };
+}
+
+const toNotification = (n: Record<string, unknown> & { id: string; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string }): Notification => ({
+  id: n.id,
+  type: n.type,
+  title: n.title,
+  body: n.body,
+  link: n.link,
+  read_at: n.read_at,
+  created_at: n.created_at,
+  files: (n.files as number | undefined) ?? 0,
+  docs: (n.docs as number | undefined) ?? 0,
+  actor_id: (n as { actor_id?: string | null }).actor_id ?? null,
+  project: (n as unknown as { project?: { name: string; color: string } | null }).project ?? null,
+});
+
 export async function loadNotificationCount(): Promise<Result<number>> {
   const me = await getCurrentProfile();
   if (!me) return fail("SIGNED_OUT");

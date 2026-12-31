@@ -209,8 +209,10 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "**Action required** lists the decisions waiting for you — leave and punch corrections to approve, new users, material requests to order, tickets assigned to you that you haven't started. Each opens the screen where you decide.",
           "These rows **clear when it's done** (approved, ordered, started) — reading them doesn't tick them off. The red number on Inbox counts them.",
-          "**Mentions** and **Updates** are your notifications: open one or tap ✓ to mark it read, or **Mark all as read** for a section.",
-          "Use the chips to show one type only (Tickets & visits, Tasks, Materials, Leave & punches…).",
+          "**Mentions** and **Updates** are your notifications, newest day first (**Today**, **Yesterday**, …). Each row says what it is (Ticket, Task, Visit…), then the title, the project, the time and what tapping does (**Open ticket**). Open one or tap ✓ to mark it read.",
+          "**Mark … as read** at the top marks the mentions and updates you're looking at — never Action required, which stays until it's done.",
+          "Two rows of chips: **Show** (Everything, Action required, Mentions, Updates) and **Type** (Tickets & visits, Tasks, Materials, Punching & leave, Chats…). Use both together, e.g. Mentions in Chats.",
+          "The line at the top uses the menu's numbers: decisions waiting (the Inbox badge), unread in the bell 🔔, and unread in **Chats**.",
         ],
       },
       {
@@ -1024,6 +1026,17 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Tap **Send a test** to check it works.",
         ],
         tip: "On iPhone this only works when the app is installed on your Home Screen (iOS 16.4 or newer).",
+      },
+      {
+        title: "Choose what pops up (under a minute)",
+        steps: [
+          "Open **Profile → Notifications** (or **Settings** on the Inbox or Notifications page).",
+          "Under **What pops up**, tap **Only urgent** (work given to you, urgent tickets, today's visits, safety), **Standard** (also mentions, chats, client replies and things due) or **Everything**. Nothing is switched off: the rest waits in the bell 🔔.",
+          "To change one group — **Assignments & schedule**, **Tickets & maintenance**, **Tasks**, **Materials**, **Punching & leave**, **Chats & mentions**, **Daily updates** — use its switch, or open it and set each kind to **Pop up**, **Bell only** or **Off**. Or type in **Find a setting** (e.g. *leave*).",
+          "**Off** means you don't get it at all, not even in the bell. **Bell only** still shows in the bell, and in the morning email if you haven't read it.",
+          "**Quiet hours**: nothing pops up between those times; it stays in the bell and isn't sent again later. Messages from an administrator always come through.",
+        ],
+        tip: "There's no hourly or weekly round-up of pop-ups — the daily email summary each morning is the round-up.",
       },
       {
         title: "Which project is it about?",

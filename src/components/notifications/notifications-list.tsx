@@ -1,6 +1,6 @@
 "use client";
 
-import { AtSign, Bell, BellRing, Check, SmilePlus, NotebookTabs, Package, CalendarClock, CheckCheck, ClipboardPenLine, Loader2, MessageSquare, Paperclip, RefreshCw, UserPlus, AlertTriangle, Megaphone } from "lucide-react";
+import { AtSign, Bell, BellRing, Check, ChevronRight, SmilePlus, NotebookTabs, Package, CalendarClock, CheckCheck, ClipboardPenLine, Loader2, MessageSquare, Paperclip, RefreshCw, UserPlus, AlertTriangle, Megaphone } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -10,7 +10,9 @@ import { listTime } from "@/lib/chat";
 import { BODY_SAVED_LIMIT, fileLabel, isUnread, notificationLook, projectLabel, showMarkAllRead, wholeMessageShown } from "@/lib/notification-read";
 import { previewText } from "@/lib/today";
 import { ProjectTag } from "@/components/today/today-parts";
+import { actionLabel, byDay, typeLabel } from "@/lib/notify-model";
 import { cn } from "@/lib/utils";
+import { INBOX_TYPES, inboxTypeOf, type InboxType } from "@/lib/work";
 import { useNotifications } from "./notifications-provider";
 
 const ICONS: Record<string, typeof Bell> = {
@@ -31,7 +33,7 @@ const ICONS: Record<string, typeof Bell> = {
   "material.comment": Package,
 };
 
-export function NotificationsList({ initial }: { initial: Notification[] }) {
+export function NotificationsList({ initial, nowMs }: { initial: Notification[]; /** For Today / Yesterday (Malta days). */ nowMs: number }) {
   const [items, setItems] = useState(initial);
   const [hasMore, setHasMore] = useState(initial.length >= 40);
   const [pending, start] = useTransition();
@@ -68,32 +70,70 @@ export function NotificationsList({ initial }: { initial: Notification[] }) {
     refresh();
   };
 
+  // Type filter (the Inbox's types). "Mark all as read" marks everything; with a filter, only what's shown.
+  const [type, setType] = useState<InboxType | null>(null);
+  const shown = type ? items.filter((n) => inboxTypeOf(n.type) === type) : items;
+  const unreadShown = shown.filter((n) => !n.read_at).map((n) => n.id);
+  const present = INBOX_TYPES.filter((t) => items.some((n) => inboxTypeOf(n.type) === t.key));
   return (
     <div className="grid content-start gap-3">
-      {showMarkAllRead(items, count) && (
-        <Button
-          variant="outline"
-          className="justify-self-start"
-          onClick={() =>
-            start(async () => {
-              const res = await markNotificationsRead("all");
-              if (!res.ok) return void toast.error(res.error);
-              setItems((xs) => xs.map((x) => ({ ...x, read_at: x.read_at ?? new Date().toISOString() })));
-              refresh();
-            })
-          }
-        >
-          <CheckCheck aria-hidden /> Mark all as read
-        </Button>
-      )}
-      {items.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">You&apos;re all caught up. 🎉</p>
-      ) : (
-        <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-          {items.map((n) => (
-            <NotificationRow key={n.id} n={n} onOpen={() => open(n)} onRead={() => markOne(n)} />
+      {present.length > 1 && (
+        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="Type" data-notif-types>
+          {[{ key: null, label: "All" }, ...present].map((t) => (
+            <button
+              key={t.key ?? "all"}
+              type="button"
+              aria-pressed={type === t.key}
+              onClick={() => setType(t.key as InboxType | null)}
+              className={cn("h-11 shrink-0 rounded-full border px-4 text-sm font-medium", type === t.key ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent")}
+            >
+              {t.label}
+            </button>
           ))}
-        </ul>
+        </div>
+      )}
+      {type
+        ? unreadShown.length > 0 && (
+            <Button variant="outline" className="justify-self-start" disabled={pending} onClick={() => start(async () => {
+              const res = await markNotificationsRead(unreadShown);
+              if (!res.ok) return void toast.error(res.error);
+              setItems((xs) => xs.map((x) => (unreadShown.includes(x.id) ? { ...x, read_at: new Date().toISOString() } : x)));
+              refresh();
+            })} data-mark-shown>
+              <CheckCheck aria-hidden /> Mark {unreadShown.length} shown as read
+            </Button>
+          )
+        : showMarkAllRead(items, count) && (
+            <Button
+              variant="outline"
+              className="justify-self-start"
+              onClick={() =>
+                start(async () => {
+                  const res = await markNotificationsRead("all");
+                  if (!res.ok) return void toast.error(res.error);
+                  setItems((xs) => xs.map((x) => ({ ...x, read_at: x.read_at ?? new Date().toISOString() })));
+                  refresh();
+                })
+              }
+            >
+              <CheckCheck aria-hidden /> Mark all as read
+            </Button>
+          )}
+      {shown.length === 0 ? (
+        <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">{type ? "None of this type loaded." : "You're all caught up. 🎉"}</p>
+      ) : (
+        <div className="grid gap-3">
+          {byDay(shown, nowMs).map((d) => (
+            <div key={d.day} className="grid gap-1.5" data-notif-day={d.day}>
+              <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{d.label}</h2>
+              <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+                {d.items.map((n) => (
+                  <NotificationRow key={n.id} n={n} onOpen={() => open(n)} onRead={() => markOne(n)} />
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
       )}
       {hasMore && (
         <Button
@@ -143,12 +183,12 @@ export function NotificationRow({ n, onOpen, onRead, showState = false }: { n: N
           <Icon className="size-5" aria-hidden />
         </span>
         <span className="min-w-0 flex-1">
-          {project && (
-            <span className="mb-0.5 flex min-w-0 text-xs font-medium text-muted-foreground">
-              {/* The project's colour as a small upright tag (the same as on Today) — round dots mean unread. */}
-              <ProjectTag name={project} color={n.project?.color ?? "transparent"} />
-            </span>
-          )}
+          {/* 1 what kind · 2 title · 3 project · 4 time · 5 what tapping does */}
+          <span className="mb-0.5 flex min-w-0 flex-wrap items-center gap-x-2 text-xs font-medium text-muted-foreground" data-row-type>
+            <span className="uppercase tracking-wide">{typeLabel(n.type)}</span>
+            {/* The project's colour as a small upright tag (the same as on Today) — round dots mean unread. */}
+            {project && <ProjectTag name={project} color={n.project?.color ?? "transparent"} />}
+          </span>
           <span className={cn("block", look.title)}>
             {look.unread && <span className="sr-only">Unread: </span>}
             {n.title}
@@ -161,6 +201,11 @@ export function NotificationRow({ n, onOpen, onRead, showState = false }: { n: N
           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             {showState && (look.unread ? <span className="font-semibold text-primary" data-read-state="new">New</span> : <span data-read-state="read">Read</span>)}
             {listTime(n.created_at)}
+            {actionLabel(n.type, n.link) && (
+              <span className="inline-flex items-center font-medium text-primary" data-row-action>
+                {actionLabel(n.type, n.link)} <ChevronRight className="size-3.5" aria-hidden />
+              </span>
+            )}
             {(n.files ?? 0) + (n.docs ?? 0) > 0 && (
               <span className="inline-flex items-center gap-0.5 font-medium text-foreground/80">
                 <Paperclip className="size-3.5" aria-hidden />

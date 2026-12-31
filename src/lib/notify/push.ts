@@ -1,6 +1,7 @@
 import "server-only";
 import * as webpush from "web-push";
 import { pushBody } from "@/lib/notification-read";
+import { pushAllowed } from "@/lib/notify-model";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type Note = { id: string; user_id: string; type: string; title: string; body: string | null; link: string | null; project_id: string | null };
@@ -26,7 +27,7 @@ function inQuietHours(from: string | null, to: string | null) {
   return from <= to ? now >= from && now < to : now >= from || now < to; // e.g. 22:00 → 07:00
 }
 
-type Outgoing = { user_id: string; payload: Record<string, unknown> };
+type Outgoing = { user_id: string; payload: Record<string, unknown>; /** A bell notification's type (chat messages: none — the database already checked). */ type?: string };
 type Sub = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string };
 
 /** Runs `fn` over items, a few at a time (much faster than one by one, without flooding). */
@@ -65,6 +66,7 @@ export async function sendPendingPush(): Promise<{ sent: number; skipped: number
   const outgoing: Outgoing[] = [
     ...notes.map((n) => ({
       user_id: n.user_id,
+      type: n.type,
       // Important messages from an administrator stay on screen until tapped.
       payload: { title: n.title, body: pushBody(n.title, n.body, n.project_id ? projectNames.get(n.project_id) : null), url: n.link ?? "/notifications", tag: n.id, ...(n.type === "announcement" ? { important: true } : {}) },
     })),
@@ -76,7 +78,7 @@ export async function sendPendingPush(): Promise<{ sent: number; skipped: number
   const users = [...new Set(outgoing.map((o) => o.user_id))];
   const [{ data: subs }, { data: prefs }] = await Promise.all([
     admin.from("push_subscriptions").select("id, user_id, endpoint, p256dh, auth").in("user_id", users),
-    admin.from("notification_preferences").select("user_id, push_enabled, quiet_hours_from, quiet_hours_to").in("user_id", users),
+    admin.from("notification_preferences").select("user_id, push_enabled, quiet_hours_from, quiet_hours_to, types").in("user_id", users),
   ]);
   const prefsBy = new Map((prefs ?? []).map((p) => [p.user_id, p]));
   const subsBy = new Map<string, Sub[]>();
@@ -88,7 +90,9 @@ export async function sendPendingPush(): Promise<{ sent: number; skipped: number
   for (const o of outgoing) {
     const p = prefsBy.get(o.user_id);
     const important = o.payload.important === true; // important messages ignore quiet hours
-    if (p && (!p.push_enabled || (!important && inQuietHours(p.quiet_hours_from, p.quiet_hours_to)))) {
+    // Bell only (Profile → Notifications: "Only urgent" / "Standard"): it stays in the bell and the morning email.
+    const bellOnly = !!o.type && !pushAllowed(p?.types as Record<string, boolean> | undefined, o.type);
+    if (bellOnly || (p && (!p.push_enabled || (!important && inQuietHours(p.quiet_hours_from, p.quiet_hours_to))))) {
       skipped++;
       continue;
     }

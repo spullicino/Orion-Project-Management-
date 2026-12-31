@@ -262,21 +262,31 @@ export function attentionCounts(items: AttentionItem[]) {
 // Inbox
 // ---------------------------------------------------------------------------
 export type InboxSection = "action" | "mentions" | "updates";
-export type InboxType = "tickets" | "tasks" | "materials" | "attendance" | "people" | "daily" | "other";
+export type InboxType = "tickets" | "tasks" | "materials" | "attendance" | "chats" | "people" | "daily" | "other";
 export const INBOX_TYPES: { key: InboxType; label: string }[] = [
   { key: "tickets", label: "Tickets & visits" },
   { key: "tasks", label: "Tasks" },
   { key: "materials", label: "Materials" },
-  { key: "attendance", label: "Leave & punches" },
+  { key: "attendance", label: "Punching & leave" },
+  { key: "chats", label: "Chats" },
   { key: "people", label: "People" },
   { key: "daily", label: "Daily updates" },
   { key: "other", label: "Other" },
 ];
 export const pickInboxType = (v: string | undefined) => INBOX_TYPES.find((t) => t.key === v)?.key ?? null;
 
+/** The Inbox's section filter (?show=): one section, or all three. */
+export const INBOX_SECTIONS: { key: InboxSection; label: string }[] = [
+  { key: "action", label: "Action required" },
+  { key: "mentions", label: "Mentions" },
+  { key: "updates", label: "Updates" },
+];
+export const pickInboxSection = (v: string | undefined) => INBOX_SECTIONS.find((t) => t.key === v)?.key ?? null;
+
 /** A notification's type ("ticket.sla") → the Inbox filter it belongs to. */
 export function inboxTypeOf(type: string): InboxType {
   const head = type.split(".")[0];
+  if (type === "mention" || head === "chat") return "chats";
   if (head === "ticket" || head === "booking") return "tickets";
   if (head === "task" || head === "comment" || head === "personal") return "tasks";
   if (head === "material") return "materials";

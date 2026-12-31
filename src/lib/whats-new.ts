@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-18-notifications",
+    date: "2027-01-18",
+    title: "🔔 Notifications you can tame",
+    body: "Profile → Notifications: tap Only urgent, Standard or Everything to choose what pops up — the rest waits in the bell and the morning email. Each group (Assignments, Tickets, Tasks, Materials, Punching, Chats, Daily updates) has its own switch, and you can search the settings. The Inbox filters by Action required, Mentions or Updates and by type, groups by day, and its numbers match the menu's badges. Also fixed: ticket, visit and leave switches no longer say “Invalid settings”.",
+    help: "/help#notifications",
+  },
+  {
     id: "2027-01-17-schedule-polish",
     date: "2027-01-17",
     title: "📅 Schedule tidy-up",
