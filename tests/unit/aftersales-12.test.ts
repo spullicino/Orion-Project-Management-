@@ -196,10 +196,97 @@ describe("Prompt 12 · Maintenance table on computers, cards on phones", () => {
     expect(m).toContain('<div className="hidden lg:block">');
     expect(m).toContain('<div className="@container grid gap-6 lg:hidden">');
     expect(m).toContain('aria-sort={on ? (dir === "asc" ? "ascending" : "descending") : "none"}');
-    expect(m).toContain("<Link href={`/schedule?book=1&plan=${p.id}`} data-maint-book>");
+    expect(m).toContain("<Link href={bookHref(p.id, due, today)} data-maint-book>");
     expect(m).toContain('canBook && p.status === "active" && p.kind !== "renewal"');
     expect(src("src/app/(app)/aftersales/maintenance/page.tsx")).toContain('canBook={hasRole(profile.role, "technician")}');
     expect(src("src/app/(app)/schedule/page.tsx")).toContain("bookPlan={sp.plan && UUID.test(sp.plan) ? sp.plan : null}");
     expect(src("src/components/aftersales/schedule-view.tsx")).toContain("target: bookPlan ? targets.find((t) => t.plan_id === bookPlan) : undefined");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Prompt 12B
+// ---------------------------------------------------------------------------
+import { hideCidPlaceholders } from "@/lib/aftersales";
+import { maintSortOptions } from "@/lib/list-views";
+import { previewText } from "@/lib/today";
+import { sortChip } from "@/components/lists/list-controls";
+import { bookHref } from "@/lib/aftersales-model";
+
+describe("12B · Clients wording, next visit, cid placeholders", () => {
+  it("Aftersales labels say Client, not Customer", () => {
+    const checks: [string, string[], string[]][] = [
+      ["src/components/aftersales/ticket-view.tsx", ['label: "Client and site"', 'label: "Open the client"', "No client yet", ">Client last wrote<"], ['label: "Customer and site"', "Open the customer"]],
+      ["src/components/aftersales/customer-picker.tsx", ['"Choose or add a client"', '"New client" : "Choose a client"', "All clients", "New client"], ["All customers", '"Choose a customer"']],
+      ["src/components/aftersales/customers-view.tsx", ['"Edit client" : "New client"', "/> Clients & sites", '"Client deleted"'], ['"New customer"', "/> Customers\n"]],
+      ["src/components/aftersales/new-ticket-dialog.tsx", ['label="Client"'], ['label="Customer"']],
+      ["src/components/aftersales/maint-plan-dialog.tsx", ['label="Client" required', '"Choose the client"'], ['label="Customer"']],
+      ["src/components/aftersales/booking-card.tsx", [">Client</dt>", ">Client email</dt>"], [">Customer</dt>"]],
+      ["src/components/aftersales/maintenance-view.tsx", ['"Client", "Site"', "for your clients"], ['"Customer", "Site"']],
+    ];
+    for (const [f, has, not] of checks) {
+      const s = src(f);
+      for (const h of has) expect(s, `${f} has ${h}`).toContain(h);
+      for (const n of not) expect(s, `${f} not ${n}`).not.toContain(n);
+    }
+    expect(MAINT_SORTS.find((o) => o.key === "customer")!.label).toBe("Client A–Z");
+  });
+  it("next visit is plain text (it's inside the row's link, which opens the client)", () => {
+    const v = src("src/components/aftersales/customers-view.tsx");
+    expect(v).toContain('<span className="flex items-center gap-1 text-xs text-foreground @[56rem]:hidden" data-next-visit>');
+    expect(v).toContain('<span className="text-foreground">{shortWhen(nextVisits[c.id], today)}</span>');
+    expect(v).not.toMatch(/data-next-visit[^>]*text-primary/);
+  });
+  it("[cid:…] codes from pasted email pictures are hidden in messages and previews", () => {
+    const body = "Hi,\n\nSee the photo [cid:image001.png@01DB5A2C.4F3E1B20] of the leak.\n\n[cid:image002.jpg@01DB]\n\n\nThanks";
+    expect(hideCidPlaceholders(body)).toBe("Hi,\n\nSee the photo of the leak.\n\nThanks");
+    expect(hideCidPlaceholders("No pictures here.")).toBe("No pictures here.");
+    expect(previewText("New reply: [cid:image001.png@01D] Lights are out")).toBe("New reply: Lights are out");
+    expect(src("src/components/aftersales/ticket-view.tsx")).toContain("{hideCidPlaceholders(m.body)}");
+  });
+});
+
+describe("12B · Maintenance sort direction and Book visit", () => {
+  it("the dropdown and chip say the direction", () => {
+    expect(maintSortOptions("asc")).toBe(MAINT_SORTS);
+    expect(maintSortOptions("desc").map((o) => o.label)).toEqual(["Due date · latest first", "Client Z–A", "Plan Z–A", "Least frequent"]);
+    const off = () => {};
+    expect(sortChip(maintSortOptions("asc"), "due", "due", off)).toEqual([]);
+    expect(sortChip(maintSortOptions("desc"), "due", "due", off, true).map((c) => c.label)).toEqual(["Sorted: Due date · latest first"]);
+    expect(sortChip(maintSortOptions("desc"), "customer", "due", off, true).map((c) => c.label)).toEqual(["Sorted: Client Z–A"]);
+    const m = src("src/components/aftersales/maintenance-view.tsx");
+    expect(m).toContain("<SortSelect value={sort} options={sortOptions}");
+    expect(m).toContain('sortChip(sortOptions, sort, "due", () => setUrl({ sort: null, dir: null }), dir === "desc")');
+    expect(m).toContain("orderPlans(active, sort, dir).map((p) => ("); // phones follow the same order
+  });
+  it("Book visit: the plan's due date (today if past), and Cancel returns to Maintenance", () => {
+    expect(bookHref("p1", "2027-03-01", "2027-01-14")).toBe("/schedule?book=1&plan=p1&date=2027-03-01&back=maintenance");
+    expect(bookHref("p1", "2027-01-02", "2027-01-14")).toBe("/schedule?book=1&plan=p1&date=2027-01-14&back=maintenance");
+    expect(bookHref("p1", null, "2027-01-14")).toBe("/schedule?book=1&plan=p1&date=2027-01-14&back=maintenance");
+    const sv = src("src/components/aftersales/schedule-view.tsx");
+    expect(sv).toContain("openBook && canWork ? { date: date > today ? date : today, target:");
+    expect(sv).toContain("if (saved !== true && returnTo) router.push(returnTo);");
+    expect(src("src/app/(app)/schedule/page.tsx")).toContain('returnTo={sp.back === "maintenance" ? "/aftersales/maintenance" : null}');
+    const d = src("src/components/aftersales/booking-dialog.tsx");
+    expect(d).toContain("onClose(true);");
+    expect(d).toContain("onClose={() => onClose()}");
+  });
+});
+
+describe("12B · one Schedule visit button; visit title and Sign-off", () => {
+  it("computers: the header's; phones: the Visits card's (hidden from md when the header has one)", () => {
+    expect(src("src/components/aftersales/bookings-section.tsx")).toContain('className={cn(primary && "h-11", inHeader && "md:hidden")}');
+    expect(src("src/app/(app)/aftersales/tickets/[number]/page.tsx")).toContain('inHeader={canWork && ticket.status !== "closed" && ticket.status !== "resolved"}');
+    // Same rule as the header button.
+    expect(src("src/components/aftersales/ticket-view.tsx")).toContain('const showSchedule = canSchedule && !!visits && ticket.status !== "closed" && ticket.status !== "resolved";');
+  });
+  it("the tab says the ticket and visit; the page has a Sign-off section (also once locked)", () => {
+    const page = src("src/app/(app)/aftersales/tickets/[number]/visits/[visitId]/page.tsx");
+    expect(page).toContain("export async function generateMetadata(");
+    expect(page).toContain('return { title: `${ticketRef(Number(number))} · Visit${data?.number ? ` ${data.number}` : ""}` };');
+    const v = src("src/components/aftersales/visit-view.tsx");
+    expect(v).toContain('<CardTitle className="text-base">Sign-off</CardTitle>');
+    expect(v).toContain('<h2 className="text-base font-semibold">Sign-off</h2>');
+    expect(v).toContain('"Not finished yet (no signature needed)"');
   });
 });

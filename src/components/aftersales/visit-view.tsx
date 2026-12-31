@@ -208,7 +208,7 @@ export function VisitView({
           <dt className="text-muted-foreground">{visit.people.length === 1 ? "Technician" : "Technicians"}</dt>
           <dd className="min-w-0 break-words">{visit.people.length ? visit.people.join(", ") : "—"}</dd>
           <dt className="text-muted-foreground">Sign-off</dt>
-          <dd>{visit.status === "signed" ? `Signed${visit.customer_name ? ` by ${visit.customer_name}` : ""}` : "Not signed yet"}</dd>
+          <dd>{visit.status === "signed" ? (remote ? "Finished" : `Signed${visit.customer_name ? ` by ${visit.customer_name}` : ""}`) : remote ? "Not finished yet (no signature needed)" : "Not signed yet"}</dd>
         </dl>
       </header>
 
@@ -218,8 +218,9 @@ export function VisitView({
         </p>
       )}
       {locked && (
-        <Card className="border-success/40 bg-success/5">
+        <Card className="border-success/40 bg-success/5" data-signoff>
           <CardContent className="grid gap-2 p-4">
+            <h2 className="text-base font-semibold">Sign-off</h2>
             <p className="flex items-center gap-2 font-semibold text-success">
               <CheckCircle2 className="size-5" aria-hidden /> {remote ? "Finished" : "Signed"}
               {visit.signed_at ? ` · ${time(visit.signed_at)}` : ""} — locked
@@ -499,6 +500,16 @@ export function VisitView({
       </Card>
 
       {editable && (
+        <Card data-signoff>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Sign-off</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            <p className="text-sm text-muted-foreground">
+              {remote
+                ? "When the support is done, confirm it here. No signature is needed; the visit then locks."
+                : "When the work is done, the customer signs here on the phone (or you say why they couldn't). The visit then locks and the report is emailed to them."}
+            </p>
         <Button
           className="h-14 text-lg"
           onClick={async () => {
@@ -511,6 +522,8 @@ export function VisitView({
         >
           {remote ? "Confirm & finish" : "Finish and sign"}
         </Button>
+          </CardContent>
+        </Card>
       )}
 
       {addingTime && (

@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-15-aftersales-polish",
+    date: "2027-01-15",
+    title: "🧹 Aftersales tidy-up",
+    body: "Clients everywhere in Aftersales (not customers). Maintenance's sort says its direction, and Book visit starts on the plan's due date — Cancel takes you back. Emails with pasted pictures no longer show [cid:…] codes. A ticket has one Schedule visit button, and a visit's tab and page say which ticket and visit it is, with a Sign-off section.",
+    help: "/help#aftersales",
+  },
+  {
     id: "2027-01-14-tickets-visits-clients",
     date: "2027-01-14",
     title: "🧰 Tickets, Visits and Clients & sites",

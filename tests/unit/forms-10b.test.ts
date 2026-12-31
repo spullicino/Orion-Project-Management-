@@ -99,7 +99,7 @@ describe("Visit booking and Maintenance plan use the form pattern", () => {
     expect(maint).toContain("<FormSheet");
     expect(maint).not.toContain("<Dialog");
     expect(maint).toContain('label="Name" required');
-    expect(maint).toContain('label="Customer" required');
+    expect(maint).toContain('label="Client" required');
     expect(maint).toContain('title="Which site?"');
     expect(maint).toContain('title="Which project?"');
     expect(maint).toContain("<MoreOptions");

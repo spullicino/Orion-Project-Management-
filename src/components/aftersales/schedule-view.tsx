@@ -48,6 +48,7 @@ export function ScheduleView({
   focus,
   openBook = false,
   bookPlan = null,
+  returnTo = null,
 }: {
   view: View;
   date: string;
@@ -69,12 +70,15 @@ export function ScheduleView({
   openBook?: boolean;
   /** With openBook: the maintenance plan to book for (Maintenance → Book visit: ?plan=<id>). */
   bookPlan?: string | null;
+  /** Opened from Maintenance → Book visit: Cancel goes back there. */
+  returnTo?: string | null;
 }) {
   const router = useRouter();
   const [openId, setOpen] = useState<string | null>(focus);
   const open = bookings.find((b) => b.id === openId) ?? null;
   const [book, setBook] = useState<{ target?: BookTarget; date: string } | null>(
-    openBook && canWork ? { date: today, target: bookPlan ? targets.find((t) => t.plan_id === bookPlan) : undefined } : null,
+    // The day in the link (Maintenance: the plan's due date), never one already past.
+    openBook && canWork ? { date: date > today ? date : today, target: bookPlan ? targets.find((t) => t.plan_id === bookPlan) : undefined } : null,
   );
   // Drop ?book=1 from the address so going back or refreshing doesn't open it again.
   useEffect(() => {
@@ -82,6 +86,7 @@ export function ScheduleView({
     const url = new URL(window.location.href);
     url.searchParams.delete("book");
     url.searchParams.delete("plan");
+    url.searchParams.delete("back");
     window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   }, [openBook]);
   const person = who === "me" ? meId : who === "all" ? null : who;
@@ -259,7 +264,10 @@ export function ScheduleView({
           people={people}
           defaultDate={book.date}
           defaultPeople={book.target?.assigned_to ? [book.target.assigned_to] : person ? [person] : []}
-          onClose={() => setBook(null)}
+          onClose={(saved) => {
+            setBook(null);
+            if (saved !== true && returnTo) router.push(returnTo);
+          }}
         />
       )}
       {open && <BookingDetails booking={open} people={people} canWork={canWork} onClose={() => setOpen(null)} />}

@@ -1,3 +1,4 @@
+import { hideCidPlaceholders } from "@/lib/aftersales";
 import { hasRole } from "@/lib/auth/roles";
 import { maltaDate, OPEN_SHIFT_LIMIT_H } from "@/lib/attendance";
 import type { AppRole } from "@/types/database";
@@ -203,7 +204,7 @@ export const isStale = (renderedAt: number, nowMs: number) => nowMs - renderedAt
  * saved cut short ends on a whole word with a single "…" (never "……" or half a word).
  */
 export function previewText(body: string | null | undefined, savedLimit = 200): string {
-  let t = (body ?? "").replace(/\s+/g, " ").trim();
+  let t = hideCidPlaceholders(body ?? "").replace(/\s+/g, " ").trim();
   if (!t) return "";
   const cut = t.length >= savedLimit || /(\.\.\.|…)$/.test(t);
   t = t.replace(/(\.\.\.|…)+$/, "").trimEnd();

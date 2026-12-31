@@ -29,7 +29,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { TICKET_MEANS } from "@/lib/aftersales-model";
-import { slaInfo, TICKET_PRIORITIES, TICKET_PRIORITY, TICKET_STATUS, TICKET_STATUSES, ticketRef } from "@/lib/aftersales";
+import { hideCidPlaceholders, slaInfo, TICKET_PRIORITIES, TICKET_PRIORITY, TICKET_STATUS, TICKET_STATUSES, ticketRef } from "@/lib/aftersales";
 import { uploadWithProgress } from "@/lib/offline/upload";
 import { greetingName } from "@/lib/mail/rules";
 import { cn } from "@/lib/utils";
@@ -135,7 +135,7 @@ function Message({ m, canDelete, onDelete, onRetry }: { m: TicketMessage; canDel
           </button>
         )}
       </div>
-      <p className="whitespace-pre-wrap break-words text-sm">{m.body}</p>
+      <p className="whitespace-pre-wrap break-words text-sm">{hideCidPlaceholders(m.body)}</p>
       {m.email_status === "failed" && onRetry && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-destructive">
           <span className="min-w-0 flex-1">{m.email_error ?? "The email couldn't be sent."}</span>
@@ -343,7 +343,7 @@ export function TicketView({
   );
   const overflow: OverflowItem[] = [
     { key: "subject", label: "Change the subject", icon: Pencil, onSelect: () => setEditSubject(true) },
-    { key: "customer", label: "Open the customer", icon: Building2, href: customer ? `/clients/${customer.id}` : undefined, hidden: !customer },
+    { key: "customer", label: "Open the client", icon: Building2, href: customer ? `/clients/${customer.id}` : undefined, hidden: !customer },
     { key: "project", label: "Open the original project", icon: FolderKanban, href: siteProject ? `/projects/${siteProject.id}/board` : undefined, hidden: !siteProject },
     {
       key: "delete",
@@ -386,7 +386,7 @@ export function TicketView({
           </>
         }
         meta={[
-          { key: "where", icon: Building2, label: "Customer and site", value: [customer?.name, site?.name].filter(Boolean).join(" · ") || <span className="text-muted-foreground">No customer yet</span> },
+          { key: "where", icon: Building2, label: "Client and site", value: [customer?.name, site?.name].filter(Boolean).join(" · ") || <span className="text-muted-foreground">No client yet</span> },
           { key: "address", icon: MapPin, label: "Address", value: site?.address },
           { key: "owner", icon: UserRound, label: "Assigned to", value: assigneeName ? <PersonChip name={assigneeName} /> : <span className="text-muted-foreground">Not assigned</span> },
           {
@@ -562,7 +562,7 @@ export function TicketView({
               <dd className={cn(ticket.first_response_at && ticket.first_response_due && ticket.first_response_at > ticket.first_response_due && "text-destructive")}>
                 {ticket.first_response_at ? `${when(ticket.first_response_at)}${ticket.first_response_due ? (ticket.first_response_at <= ticket.first_response_due ? " · on time" : " · late") : ""}` : "Not yet"}
               </dd>
-              <dt className="text-muted-foreground">Customer last wrote</dt>
+              <dt className="text-muted-foreground">Client last wrote</dt>
               <dd>{ticket.last_customer_at ? when(ticket.last_customer_at) : "—"}</dd>
               {ticket.resolved_at && (
                 <>

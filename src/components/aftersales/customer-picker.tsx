@@ -50,7 +50,7 @@ export function CustomerPicker({
     const viaContact = new Set(contacts.filter((c) => c.name.toLowerCase().includes(w) || (c.email ?? "").toLowerCase().includes(w) || (c.phone ?? "").includes(w)).map((c) => c.customer_id));
     return customers.filter((c) => c.name.toLowerCase().includes(w) || viaContact.has(c.id)).slice(0, 50);
   }, [q, customers, contacts, recent]);
-  /** How many at the top are recent picks (labelled "Recent", then "All customers"). */
+  /** How many at the top are recent picks (labelled "Recent", then "All clients"). */
   const recentCount = q.trim() ? 0 : matches.filter((c) => recent.includes(c.id)).length;
 
   const close = () => {
@@ -64,7 +64,7 @@ export function CustomerPicker({
       <div className="flex min-w-0 gap-2">
         <Button id={id} aria-describedby={aria["aria-describedby"]} aria-haspopup="dialog" type="button" variant="outline" className="min-w-0 flex-1 justify-start" onClick={() => setOpen(true)} disabled={disabled}>
           <Building2 aria-hidden />
-          <span className={cn("truncate", !value && "text-muted-foreground")}>{value?.name ?? "Choose or add a customer"}</span>
+          <span className={cn("truncate", !value && "text-muted-foreground")}>{value?.name ?? "Choose or add a client"}</span>
         </Button>
         {value && (
           <Button type="button" variant="ghost" onClick={() => onChange(null)} disabled={disabled}>
@@ -73,12 +73,12 @@ export function CustomerPicker({
         )}
       </div>
       <Dialog open={open} onOpenChange={(o) => !o && !busy && close()}>
-        <DialogContent title={adding ? "New customer" : "Choose a customer"} className="max-w-lg">
+        <DialogContent title={adding ? "New client" : "Choose a client"} className="max-w-lg">
           {!adding ? (
             <div className="grid gap-3">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, contact, email or phone" aria-label="Find a customer" className="pl-9" />
+                <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, contact, email or phone" aria-label="Find a client" className="pl-9" />
               </div>
               <ul className="grid max-h-80 gap-1 overflow-y-auto rounded-xl border p-1">
                 {matches.map((c, i) => {
@@ -92,7 +92,7 @@ export function CustomerPicker({
                     )}
                     {i === recentCount && recentCount > 0 && (
                       <li role="presentation" className="px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        All customers
+                        All clients
                       </li>
                     )}
                     <li>
@@ -116,7 +116,7 @@ export function CustomerPicker({
                     </Fragment>
                   );
                 })}
-                {!matches.length && <li className="p-3 text-sm text-muted-foreground">No customer matches “{q}”.</li>}
+                {!matches.length && <li className="p-3 text-sm text-muted-foreground">No client matches “{q}”.</li>}
               </ul>
               <Button
                 type="button"
@@ -126,7 +126,7 @@ export function CustomerPicker({
                   setAdding(true);
                 }}
               >
-                <Plus aria-hidden /> New customer
+                <Plus aria-hidden /> New client
               </Button>
             </div>
           ) : (
@@ -142,7 +142,7 @@ export function CustomerPicker({
                 setBusy(false);
                 if (!res.ok) return void toast.error(res.error);
                 onChange({ id: res.data!.customerId, name: form.name.trim(), contactId: res.data!.contactId });
-                toast.success("Customer added");
+                toast.success("Client added");
                 close();
               }}
             >

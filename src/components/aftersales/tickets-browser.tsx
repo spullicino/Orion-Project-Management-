@@ -130,7 +130,7 @@ export function TicketsBrowser({
 
   const people = lookups.people.map((p) => ({ value: p.id, label: p.id === meId ? `${p.name} (me)` : p.name }));
   const csv = (list: TicketRow[]) => () => [
-    ["Ticket", "Subject", "Status", "Priority", "Customer", "Site", "Category", "Assigned to", "Created", "Updated", "Due"],
+    ["Ticket", "Subject", "Status", "Priority", "Client", "Site", "Category", "Assigned to", "Created", "Updated", "Due"],
     ...list.map((t) => [ticketRef(t.number), t.subject, TICKET_STATUS[t.status].label, TICKET_PRIORITY[t.priority].label, t.customer, t.site, t.category, t.assignee ?? "", t.created_at.slice(0, 16).replace("T", " "), t.updated_at.slice(0, 16).replace("T", " "), slaInfo(t, nowMs)?.label ?? ""]),
   ];
 
@@ -207,7 +207,7 @@ export function TicketsBrowser({
                     <SlaPill info={slaInfo(t, nowMs)} />
                     {t.source === "email" && <Mail className="size-4 text-muted-foreground" aria-label="From an email" />}
                     {t.source === "portal" && <Globe className="size-4 text-muted-foreground" aria-label="From the portal" />}
-                    <span className="min-w-0 truncate text-muted-foreground">{[t.customer, t.site].filter(Boolean).join(" · ") || "No customer yet"}</span>
+                    <span className="min-w-0 truncate text-muted-foreground">{[t.customer, t.site].filter(Boolean).join(" · ") || "No client yet"}</span>
                     <span className="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground md:hidden">
                       <UserRound className="size-3.5" aria-hidden /> {t.assignee ?? "Not assigned"}
                     </span>

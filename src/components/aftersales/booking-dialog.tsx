@@ -39,7 +39,8 @@ export function BookingDialog({
   people: AsPerson[];
   defaultDate: string;
   defaultPeople?: string[];
-  onClose: () => void;
+  /** saved: true once booked or changed (not on Cancel). */
+  onClose: (saved?: boolean) => void;
 }) {
   const router = useRouter();
   const was = booking ? bookingTimes(booking) : null;
@@ -101,7 +102,7 @@ export function BookingDialog({
     if (d.emailError) toast.error(`Customer not emailed: ${d.emailError}`);
     for (const w of d.warnings) toast.warning(w);
     router.refresh();
-    onClose();
+    onClose(true);
   }
 
   const about = booking
@@ -113,7 +114,7 @@ export function BookingDialog({
     <FormSheet
       title={booking ? "Change booking" : "Book a visit"}
       description={booking ? undefined : "Choose when, and who is going. They're told straight away and reminded the day before."}
-      onClose={onClose}
+      onClose={() => onClose()}
       onSubmit={save}
       busy={busy}
       dirty={dirty}

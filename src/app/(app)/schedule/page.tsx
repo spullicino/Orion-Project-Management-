@@ -92,6 +92,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       focus={sp.booking && UUID.test(sp.booking) ? sp.booking : null}
       openBook={sp.book === "1"}
       bookPlan={sp.plan && UUID.test(sp.plan) ? sp.plan : null}
+      returnTo={sp.back === "maintenance" ? "/aftersales/maintenance" : null}
     />
   );
 }

@@ -98,7 +98,7 @@ export function BookingDetails({ booking: b, people, canWork, onClose }: { booki
           <dl className="grid gap-2">
             {b.customer && (
               <div>
-                <dt className="text-xs text-muted-foreground">Customer</dt>
+                <dt className="text-xs text-muted-foreground">Client</dt>
                 <dd className="font-medium">{b.customer.name}</dd>
               </div>
             )}
@@ -131,7 +131,7 @@ export function BookingDetails({ booking: b, people, canWork, onClose }: { booki
               </div>
             )}
             <div>
-              <dt className="text-xs text-muted-foreground">Customer email</dt>
+              <dt className="text-xs text-muted-foreground">Client email</dt>
               <dd className="break-words">
                 {b.emailed_at ? `Sent to ${b.email_to}` : b.email_error ? `Not sent: ${b.email_error}` : b.customer_email ? "Not sent" : "No email address on file"}
               </dd>

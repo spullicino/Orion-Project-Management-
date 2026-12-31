@@ -45,7 +45,7 @@ function CustomerDialog({ customer, onClose }: { customer: AsCustomer | null; on
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent title={customer ? "Edit customer" : "New customer"} className="max-w-lg">
+      <DialogContent title={customer ? "Edit client" : "New client"} className="max-w-lg">
         <form
           className="grid gap-3"
           onSubmit={async (e) => {
@@ -245,10 +245,10 @@ function SoldDialog({ site, customers, onClose }: { site: AsSite; customers: AsC
         >
           <div className="flex flex-wrap gap-2" role="group" aria-label="New owner">
             <Button type="button" size="sm" variant={!existing ? "default" : "outline"} onClick={() => setExisting(false)}>
-              New customer
+              New client
             </Button>
             <Button type="button" size="sm" variant={existing ? "default" : "outline"} onClick={() => setExisting(true)}>
-              Already a customer
+              Already a client
             </Button>
           </div>
           {existing ? (
@@ -450,7 +450,7 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVis
                     <span className="block truncate font-medium">{c.name}</span>
                     <span className="block truncate text-xs text-muted-foreground @[56rem]:hidden">{[projects, siteText, contactText].filter(Boolean).join(" · ")}</span>
                     {nextVisits[c.id] && (
-                      <span className="flex items-center gap-1 text-xs font-medium text-primary @[56rem]:hidden" data-next-visit>
+                      <span className="flex items-center gap-1 text-xs text-foreground @[56rem]:hidden" data-next-visit>
                         <CalendarClock className="size-3.5" aria-hidden /> Next visit {shortWhen(nextVisits[c.id], today)}
                       </span>
                     )}
@@ -458,7 +458,7 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVis
                   <span className="hidden min-w-0 truncate text-sm text-muted-foreground @[56rem]:block">{[projects, siteText].filter(Boolean).join(" · ")}</span>
                   <span className="hidden min-w-0 truncate text-sm text-muted-foreground @[56rem]:block" title={contactText ?? undefined}>{contactText ?? "—"}</span>
                   <span className="hidden min-w-0 truncate text-sm @[56rem]:block" data-next-visit-col>
-                    {nextVisits[c.id] ? <span className="font-medium text-primary">{shortWhen(nextVisits[c.id], today)}</span> : <span className="text-muted-foreground">—</span>}
+                    {nextVisits[c.id] ? <span className="text-foreground">{shortWhen(nextVisits[c.id], today)}</span> : <span className="text-muted-foreground">—</span>}
                   </span>
                 </Link>
                 {/* The client's work queue: its open tickets in Aftersales. */}
@@ -537,7 +537,7 @@ export function CustomerDetail({
     <div className="grid gap-4">
       {dialog}
       <Link href="/clients" className="inline-flex h-11 items-center gap-1 justify-self-start text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" aria-hidden /> Customers
+        <ArrowLeft className="size-4" aria-hidden /> Clients & sites
       </Link>
       <header className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
@@ -705,10 +705,10 @@ export function CustomerDetail({
           variant="ghost"
           className="justify-self-start text-destructive"
           onClick={async () => {
-            if (!(await confirm(`Delete ${customer.name}?`, { body: "Their contacts and sites are deleted. Their tickets stay, without a customer.", typeToConfirm: customer.name }))) return;
+            if (!(await confirm(`Delete ${customer.name}?`, { body: "Their contacts and sites are deleted. Their tickets stay, without a client.", typeToConfirm: customer.name }))) return;
             const res = await deleteCustomer(customer.id);
             if (!res.ok) return void toast.error(res.error);
-            toast.success("Customer deleted");
+            toast.success("Client deleted");
             router.push("/clients");
           }}
         >

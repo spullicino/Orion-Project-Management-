@@ -88,8 +88,9 @@ export function useSearchText(value: string, commit: (v: string | null) => void)
 }
 
 /** The sort as a chip (removable) when it isn't the list's usual order — so the Filters number always equals the chips. */
-export function sortChip<K extends string>(options: Option<K>[], value: K, usual: K, onRemove: () => void): FilterChip[] {
-  return value === usual ? [] : [{ key: "sort", label: `Sorted: ${options.find((o) => o.key === value)?.label ?? value}`, onRemove }];
+/** The sort as a removable chip, unless it's the usual one (a reversed column — `reversed` — always shows). */
+export function sortChip<K extends string>(options: Option<K>[], value: K, usual: K, onRemove: () => void, reversed = false): FilterChip[] {
+  return value === usual && !reversed ? [] : [{ key: "sort", label: `Sorted: ${options.find((o) => o.key === value)?.label ?? value}`, onRemove }];
 }
 
 /**

@@ -125,7 +125,7 @@ function NewTicketDialog({ lookups, presetCustomer, onClose }: { lookups: AsLook
       <Field id="nt-subject" label="Subject" required error={v.error("subject")} onTouched={() => v.touch("subject")}>
         <Input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={300} placeholder="e.g. Fire alarm panel beeping – Block B" autoFocus />
       </Field>
-      <Field id="nt-customer" label="Customer" hint="Search by name, contact, email or phone — or add a new one.">
+      <Field id="nt-customer" label="Client" hint="Search by name, contact, email or phone — or add a new one.">
         <CustomerPicker
           customers={lookups.customers}
           contacts={lookups.contacts}

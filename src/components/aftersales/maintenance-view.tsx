@@ -9,8 +9,8 @@ import { ticketRef } from "@/lib/aftersales";
 import { DUE_GROUPS, MAINT_KIND, MAINT_KINDS, dueGroup, planGroup, dueLabel, monthGrid, occurrences, repeatLabel, type DueGroup } from "@/lib/maintenance";
 import { cn, formatDate } from "@/lib/utils";
 import { ActiveFilters, ExportButton, FilterBar, FilterSelect, sortChip, SortSelect, useSearchText, useUrlState, ViewTabs, type FilterChip } from "@/components/lists/list-controls";
-import { everyMonths, inMaintView, MAINT_SORTS, MAINT_VIEWS, pick, pickMaintView, sortMaint, type MaintSort } from "@/lib/list-views";
-import { MAINT_COLUMNS, sortMaintTable, type MaintSortKey } from "@/lib/aftersales-model";
+import { everyMonths, inMaintView, MAINT_SORTS, MAINT_VIEWS, maintSortOptions, pick, pickMaintView, type MaintSort } from "@/lib/list-views";
+import { bookHref, MAINT_COLUMNS, sortMaintTable, type MaintSortKey } from "@/lib/aftersales-model";
 import { MAINT_DUE_KIND, TONE } from "@/lib/status";
 import type { AsLookups, MaintListItem } from "@/types/aftersales";
 import { MaintPlanDialog, type PlanPreset } from "./maint-plan-dialog";
@@ -54,6 +54,7 @@ export function MaintenanceView({
   const view = pickMaintView(params.get("show"));
   const sort = pick(MAINT_SORTS, params.get("sort"), "due");
   const dir = params.get("dir") === "desc" ? "desc" : "asc";
+  const sortOptions = maintSortOptions(dir);
   const q = params.get("q") ?? "";
   const search = useSearchText(q, (v) => setUrl({ q: v }));
   const kind = params.get("type") ?? "";
@@ -79,7 +80,8 @@ export function MaintenanceView({
     ...(q ? [{ key: "q", label: `“${q}”`, onRemove: search.clear }] : []),
     ...(kind ? [{ key: "type", label: `Type: ${MAINT_KIND[kind as keyof typeof MAINT_KIND]?.label ?? kind}`, onRemove: () => setUrl({ type: null }) }] : []),
     ...(person ? [{ key: "who", label: personLabel, onRemove: () => setUrl({ who: null }) }] : []),
-    ...sortChip(MAINT_SORTS, sort, "due", () => setUrl({ sort: null })),
+    // The chip and the dropdown say the direction too (a reversed column: "Client Z–A").
+    ...sortChip(sortOptions, sort, "due", () => setUrl({ sort: null, dir: null }), dir === "desc"),
   ];
 
   const modeButtons = (["list", "calendar"] as const).map((m) => (
@@ -100,7 +102,7 @@ export function MaintenanceView({
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Maintenance</h1>
-          <p className="mt-1 text-muted-foreground">Service visits, equipment and renewals for your customers — what&apos;s due and when.</p>
+          <p className="mt-1 text-muted-foreground">Service visits, equipment and renewals for your clients — what&apos;s due and when.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild>
@@ -134,14 +136,14 @@ export function MaintenanceView({
                 value={search.text}
                 onChange={(e) => search.change(e.target.value)}
                 onBlur={search.flush}
-                placeholder="Search plans" title="Customer, site, plan or supplier"
+                placeholder="Search plans" title="Client, site, plan or supplier"
                 aria-label="Search plans"
                 className="pl-9"
               />
             </div>
           }
         >
-          <SortSelect value={sort} options={MAINT_SORTS} onChange={(k) => setUrl({ sort: k === "due" ? null : k })} />
+          <SortSelect value={sort} options={sortOptions} onChange={(k) => setUrl({ sort: k === "due" ? null : k, dir: null })} />
           <FilterSelect label="Type" all="All types" value={kind} onChange={(v) => setUrl({ type: v || null })} options={MAINT_KINDS.map((k) => ({ value: k, label: MAINT_KIND[k].label }))} />
           <FilterSelect label="Person" all="Everyone" value={person} onChange={(v) => setUrl({ who: v || null })} options={[{ value: "me", label: "Mine" }, { value: "none", label: "Not given to anyone" }, ...lookups.people.map((p) => ({ value: p.id, label: p.name }))]} />
           <div className="flex rounded-lg border p-0.5 md:hidden" role="group" aria-label="View">
@@ -154,14 +156,14 @@ export function MaintenanceView({
           chips={chips}
           onClearAll={() => {
             search.reset();
-            setUrl({ q: null, type: null, who: null, sort: null });
+            setUrl({ q: null, type: null, who: null, sort: null, dir: null });
           }}
           extra={
             active.length > 0 && (
               <ExportButton
                 filename={`maintenance-${view}.csv`}
                 label={`Export ${active.length}`}
-                rows={() => [["Plan", "Type", "Customer", "Site", "Next due", "Repeats", "Given to", "Supplier"], ...active.map((p) => [p.title, MAINT_KIND[p.kind].label, p.customer.name, p.site?.name, p.next_due ? p.due : "Date to confirm", repeatLabel(p.every_unit, p.every_count), p.assigned_name ?? "", p.supplier])]}
+                rows={() => [["Plan", "Type", "Client", "Site", "Next due", "Repeats", "Given to", "Supplier"], ...active.map((p) => [p.title, MAINT_KIND[p.kind].label, p.customer.name, p.site?.name, p.next_due ? p.due : "Date to confirm", repeatLabel(p.every_unit, p.every_count), p.assigned_name ?? "", p.supplier])]}
               />
             )
           }
@@ -202,10 +204,10 @@ export function MaintenanceView({
           )}
         </div>
         <div className="@container grid gap-6 lg:hidden">
-          {sort !== "due" ? (
+          {sort !== "due" || dir === "desc" ? (
             active.length ? (
               <ul className="grid gap-2 @[56rem]:grid-cols-2 @[56rem]:gap-3 @[90rem]:grid-cols-3">
-                {sortMaint(active, sort).map((p) => (
+                {orderPlans(active, sort, dir).map((p) => (
                   <PlanRow key={p.id} p={p} today={today} canManage={canManage} />
                 ))}
               </ul>
@@ -263,6 +265,16 @@ export function MaintenanceView({
   );
 }
 
+/** Plans in the chosen order (the same for the table and the phone cards; plans with no date stay last). */
+function orderPlans(rows: MaintListItem[], sort: MaintSort, dir: "asc" | "desc") {
+  const key: MaintSortKey = sort === "customer" ? "client" : sort;
+  return sortMaintTable(
+    rows.map((p) => ({ p, title: p.title, customer: p.customer.name, site: p.site?.name ?? null, due: p.next_due ? p.due : null, everyMonths: everyMonths(p) })),
+    key,
+    dir,
+  ).map((r) => r.p);
+}
+
 /** The sort a table column stands for. */
 const columnSort = (k: MaintSortKey): MaintSort => (k === "client" ? "customer" : k);
 
@@ -271,12 +283,7 @@ const columnSort = (k: MaintSortKey): MaintSort => (k === "client" ? "customer" 
  * Book visit opens the Schedule's booking form for that plan. Nothing about the plans changes here.
  */
 function MaintTable({ rows, today, sort, dir, canBook, onSort, muted = false }: { rows: MaintListItem[]; today: string; sort: MaintSort; dir: "asc" | "desc"; canBook: boolean; onSort?: (k: MaintSortKey) => void; muted?: boolean }) {
-  const key: MaintSortKey = sort === "customer" ? "client" : sort;
-  const shown = sortMaintTable(
-    rows.map((p) => ({ p, title: p.title, customer: p.customer.name, site: p.site?.name ?? null, due: p.next_due ? p.due : null, everyMonths: everyMonths(p) })),
-    key,
-    dir,
-  );
+  const shown = orderPlans(rows, sort, dir).map((p) => ({ p, due: p.next_due ? p.due : null }));
   if (!rows.length) return <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">No plans in this list.</p>;
   return (
     <div className={cn("overflow-hidden rounded-xl border bg-card", muted && "mt-2 opacity-80")}>
@@ -341,7 +348,7 @@ function MaintTable({ rows, today, sort, dir, canBook, onSort, muted = false }: 
                 <td className="px-3 py-2 text-right">
                   {canBook && p.status === "active" && p.kind !== "renewal" ? (
                     <Button variant="outline" asChild>
-                      <Link href={`/schedule?book=1&plan=${p.id}`} data-maint-book>
+                      <Link href={bookHref(p.id, due, today)} data-maint-book>
                         <CalendarPlus aria-hidden /> Book visit
                       </Link>
                     </Button>

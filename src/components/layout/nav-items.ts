@@ -230,7 +230,7 @@ export function createActions(a: Access, opts: { pathname?: string; desktop?: bo
   if (tech) out.push({ key: "material", label: "Material request", description: p ? "For this project" : "Get materials delivered to site", href: p ? `/projects/${p}/materials?new=1` : "/materials?new=1", icon: Package });
   if (a.aftersales && tech) out.push({ key: "visit", label: "Visit", description: "Book a visit on the Schedule", href: "/schedule?book=1", icon: CalendarPlus });
   if (opts.desktop && manager) out.push({ key: "project", label: "Project", description: "Start a new project", href: "/projects/new", icon: FolderPlus });
-  if (opts.desktop && a.aftersales) out.push({ key: "customer", label: "Customer", description: "Add sites and contacts on its page", href: "/clients?new=1", icon: Building2 });
+  if (opts.desktop && a.aftersales) out.push({ key: "customer", label: "Client", description: "Add sites and contacts on its page", href: "/clients?new=1", icon: Building2 });
   // The action for this part of the app comes first (if the person can do it).
   if (ctx.first) out.sort((x, y) => Number(y.key === ctx.first) - Number(x.key === ctx.first));
   return out;

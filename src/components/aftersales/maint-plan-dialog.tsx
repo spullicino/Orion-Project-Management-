@@ -77,7 +77,7 @@ export function MaintPlanDialog({
 
   const errors: Record<string, string> = {};
   if (!title.trim()) errors.title = "Give the plan a name, e.g. Six-monthly AC service";
-  if (!customer) errors.customer = "Choose the customer";
+  if (!customer) errors.customer = "Choose the client";
   if (repeat === "custom" && !(Number(customCount) >= 1 && Number(customCount) <= 120)) errors.every = "Enter how often — 1 to 120";
   if (!(Number(remind) >= 0 && Number(remind) <= 365) || remind.trim() === "") errors.remind = "Enter 0 to 365 days";
   if (notice !== "" && !(Number(notice) >= 0 && Number(notice) <= 365)) errors.notice = "Enter 0 to 365 days, or leave it empty";
@@ -164,7 +164,7 @@ export function MaintPlanDialog({
           placeholder={kind === "renewal" ? "e.g. PBX yearly subscription" : kind === "equipment" ? "e.g. Fire extinguishers – yearly service" : "e.g. Six-monthly AC service"}
         />
       </Field>
-      <Field id="mp-customer" label="Customer" required error={v.error("customer")} hint="Search by name, contact, email or phone — or add a new one.">
+      <Field id="mp-customer" label="Client" required error={v.error("customer")} hint="Search by name, contact, email or phone — or add a new one.">
         <CustomerPicker
           customers={lookups.customers}
           contacts={lookups.contacts}

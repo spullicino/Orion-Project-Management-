@@ -98,3 +98,9 @@ export function sortMaintTable<T extends MaintSortable>(rows: T[], key: MaintSor
   };
   return [...rows].sort((a, b) => cmp(a, b) || a.title.localeCompare(b.title));
 }
+
+/** Book visit: the Schedule's form for this plan, on its due date (today if that's past); Cancel comes back to Maintenance. */
+export function bookHref(planId: string, due: string | null, today: string) {
+  const day = due && due > today ? due : today;
+  return `/schedule?book=1&plan=${planId}&date=${day}&back=maintenance`;
+}

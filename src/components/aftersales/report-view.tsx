@@ -70,7 +70,7 @@ export function ReportView({ month, months, tickets, nowMs }: { month: string; m
     setBusy(true);
     try {
       const { default: writeXlsxFile } = await import("write-excel-file/browser");
-      const head = ["Ticket", "Subject", "Customer", "Category", "Priority", "Status", "Assigned to", "Opened", "First reply", "First reply", "Resolved", "Fixed"].map((value) => ({
+      const head = ["Ticket", "Subject", "Client", "Category", "Priority", "Status", "Assigned to", "Opened", "First reply", "First reply", "Resolved", "Fixed"].map((value) => ({
         value,
         fontWeight: "bold" as const,
       }));

@@ -62,6 +62,7 @@ export default async function TicketPage({ params }: { params: Promise<{ number:
           <BookingsSection
             primary
             embedded
+            inHeader={canWork && ticket.status !== "closed" && ticket.status !== "resolved"}
             target={{
               key: `t:${ticket.id}`,
               ticket_id: ticket.id,

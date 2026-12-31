@@ -160,7 +160,7 @@ export function MaintPlanView({
       {plan.kind !== "renewal" && plan.status !== "ended" && bookings}
 
       <section className="grid gap-2 rounded-xl border bg-card p-4 text-sm sm:grid-cols-2">
-        <Detail icon={Building2} label="Customer">
+        <Detail icon={Building2} label="Client">
           {customer ? <Link href={`/clients/${customer.id}`} className="font-medium text-primary hover:underline">{customer.name}</Link> : "—"}
         </Detail>
         <Detail icon={MapPin} label="Site">

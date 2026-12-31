@@ -24,6 +24,7 @@ export function BookingsSection({
   today,
   primary = false,
   embedded = false,
+  inHeader = false,
 }: {
   target: BookTarget;
   bookings: Booking[];
@@ -33,6 +34,8 @@ export function BookingsSection({
   primary?: boolean;
   /** Inside a Visits card: no border of its own. */
   embedded?: boolean;
+  /** The ticket header has Schedule visit on computers: this one is then for phones only (one button per screen). */
+  inHeader?: boolean;
 }) {
   const [booking, setBooking] = useState(false);
   useEffect(() => {
@@ -51,7 +54,7 @@ export function BookingsSection({
           <CalendarClock className="size-4 text-primary" aria-hidden /> {primary ? "Booked" : "Booked visits"} ({bookings.length})
         </h2>
         {canWork && (
-          <Button variant={primary ? "default" : "outline"} className={primary ? "h-11" : undefined} size={primary ? undefined : "sm"} onClick={() => setBooking(true)} data-schedule-visit>
+          <Button variant={primary ? "default" : "outline"} className={cn(primary && "h-11", inHeader && "md:hidden")} size={primary ? undefined : "sm"} onClick={() => setBooking(true)} data-schedule-visit>
             <CalendarPlus aria-hidden /> {primary ? "Schedule visit" : "Book a visit"}
           </Button>
         )}

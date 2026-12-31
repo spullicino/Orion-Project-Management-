@@ -9,7 +9,13 @@ import { requireModule } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 import { fullName } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Job visit" };
+/** The tab says which ticket and visit: "OGT-1076 · Visit 2". */
+export async function generateMetadata({ params }: { params: Promise<{ number: string; visitId: string }> }): Promise<Metadata> {
+  const { number, visitId } = await params;
+  if (!/^\d{1,9}$/.test(number) || !/^[0-9a-f-]{36}$/i.test(visitId)) return { title: "Visit" };
+  const { data } = await (await createClient()).from("as_visits").select("number").eq("id", visitId).maybeSingle();
+  return { title: `${ticketRef(Number(number))} · Visit${data?.number ? ` ${data.number}` : ""}` };
+}
 const nowMs = () => Date.now();
 
 /** One job visit: timer, work done, materials, photos, signatures. */

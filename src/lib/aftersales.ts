@@ -2,6 +2,20 @@
 import type { TicketPriority, TicketStatus } from "@/types/database";
 
 export const ticketRef = (n: number) => `OGT-${n}`;
+
+/**
+ * Emails with pasted images leave "[cid:image001.png@01DA…]" where each picture was. They mean nothing
+ * here, so they're hidden when a message or preview is shown (the stored text is unchanged).
+ */
+export function hideCidPlaceholders(text: string): string {
+  if (!/\[cid:/i.test(text)) return text;
+  return text
+    .replace(/\[cid:[^\]]*\]/gi, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/[ \t]+$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
 /** "OGT-1024", "ogt 1024" or "1024" → 1024 (the old "TKT-1024" works too). */
 export function parseTicketRef(s: string): number | null {
   const m = /^\s*(?:(?:ogt|tkt)[\s-]*)?(\d{1,9})\s*$/i.exec(s);

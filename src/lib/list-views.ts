@@ -32,7 +32,7 @@ export const TICKET_SORTS: Option<TicketSort>[] = [
   { key: "newest", label: "Newest first" },
   { key: "priority", label: "Priority" },
   { key: "status", label: "Status" },
-  { key: "customer", label: "Customer A–Z" },
+  { key: "customer", label: "Client A–Z" },
 ];
 const PRIORITY_RANK: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3, critical: 0, medium: 2 };
 const TICKET_STATUS_RANK: Record<string, number> = { new: 0, assigned: 1, in_progress: 2, waiting: 3, resolved: 4, closed: 5 };
@@ -226,7 +226,7 @@ export function inMaintView(p: MaintListItem, view: MaintView, today: string): b
 export type MaintSort = "due" | "customer" | "title" | "frequency";
 export const MAINT_SORTS: Option<MaintSort>[] = [
   { key: "due", label: "Due date" },
-  { key: "customer", label: "Customer A–Z" },
+  { key: "customer", label: "Client A–Z" },
   { key: "title", label: "Plan A–Z" },
   { key: "frequency", label: "Most frequent" },
 ];
@@ -234,6 +234,12 @@ export const MAINT_SORTS: Option<MaintSort>[] = [
 export function everyMonths(p: Pick<MaintListItem, "every_unit" | "every_count">): number | null {
   if (!p.every_unit || !p.every_count) return null;
   return p.every_unit === "weeks" ? (p.every_count * 7) / 30.4 : p.every_unit === "years" ? p.every_count * 12 : p.every_count;
+}
+/** The sort names with their direction: "Client Z–A", "Due date · latest first" once a column is reversed. */
+export function maintSortOptions(dir: "asc" | "desc"): Option<MaintSort>[] {
+  if (dir === "asc") return MAINT_SORTS;
+  const desc: Record<MaintSort, string> = { due: "Due date · latest first", customer: "Client Z–A", title: "Plan Z–A", frequency: "Least frequent" };
+  return MAINT_SORTS.map((o) => ({ ...o, label: desc[o.key] }));
 }
 export function sortMaint(rows: MaintListItem[], sort: MaintSort): MaintListItem[] {
   const out = [...rows];
