@@ -153,7 +153,7 @@ describe("7. Ctrl K", () => {
 describe("8. Inbox chips", () => {
   it("All has a count; phones get one compact row that scrolls", () => {
     expect(src("src/app/(app)/inbox/page.tsx")).toContain('{ key: "", label: "All", href: q({ type: null }), count: f.allTypes }');
-    expect(src("src/components/work/queue-parts.tsx")).toContain("<ScrollRow label={label} current={current}>");
+    expect(src("src/components/work/facet-chips.tsx")).toContain("<ScrollRow label={label} current={chosen}>"); // 14C
     expect(src("src/components/lists/list-controls.tsx")).toContain("overflow-x-auto");
   });
 });

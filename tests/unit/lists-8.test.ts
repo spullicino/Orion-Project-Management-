@@ -179,7 +179,7 @@ describe("carried from 7B", () => {
     expect(src("src/app/(app)/attention/page.tsx")).toContain("When does something show here?");
   });
   it("Inbox chips scroll with a fade", () => {
-    expect(src("src/components/work/queue-parts.tsx")).toContain("<ScrollRow");
+    expect(src("src/components/work/facet-chips.tsx")).toContain("<ScrollRow"); // 14C: the pills moved here
   });
   it("Tickets: the new tab shows at once and the old list is dimmed while the next loads", () => {
     const c = src("src/components/lists/list-controls.tsx");

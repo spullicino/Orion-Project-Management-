@@ -1,36 +1,11 @@
 import { AlertTriangle } from "lucide-react";
-import Link from "next/link";
-import { ScrollRow } from "@/components/lists/list-controls";
+import { FacetChips } from "./facet-chips";
 import { cn } from "@/lib/utils";
 
 /** A row of filter chips (links): the count on each is the list it opens. */
 export function FilterChips({ label, items, current }: { label: string; items: { key: string; label: string; href: string; count?: number }[]; current: string | null }) {
-  return (
-    // Phones: one row that scrolls sideways (compact, with a fade while there's more); computers: wrap.
-    <nav aria-label={label} className="mb-4">
-      <ScrollRow label={label} current={current}>
-      {items.map((i) => {
-        const on = i.key === (current ?? "");
-        return (
-          <Link
-            key={i.key || "all"}
-            href={i.href}
-            aria-current={on ? "page" : undefined}
-            data-chip={i.key || "all"}
-            data-count={i.count}
-            className={cn(
-              "inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm font-medium md:h-9 md:px-4",
-              on ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
-            )}
-          >
-            {i.label}
-            {i.count !== undefined && <span className={cn("rounded-full px-1.5 text-xs tabular-nums", on ? "bg-primary-foreground/20" : "bg-muted")}>{i.count}</span>}
-          </Link>
-        );
-      })}
-      </ScrollRow>
-    </nav>
-  );
+  // Phones: one row that scrolls sideways (compact, with a fade while there's more); computers: wrap.
+  return <FacetChips label={label} items={items} current={current} />;
 }
 
 /** Some sources couldn't be read this time: say which, so a short list is never mistaken for "all done". */

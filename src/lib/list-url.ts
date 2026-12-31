@@ -12,3 +12,7 @@ export function canonicalOf(base: string, sp: Record<string, string | string[] |
   }
   return u.size ? `${base}?${u}` : base;
 }
+
+/** A plain click, tap or Enter on a link (not a new tab / window, not a right or middle click) — 14C. */
+export const plainClick = (e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; defaultPrevented: boolean }) =>
+  !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
