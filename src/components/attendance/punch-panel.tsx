@@ -105,8 +105,9 @@ export function PunchPanel({
     };
   }, [flush]);
 
-  const go = async () => {
-    if (!seen) return setAskNotice(true);
+  // `acknowledged`: called straight from "I understand", so the first punch still takes one press.
+  const go = async (acknowledged?: unknown) => {
+    if (!seen && acknowledged !== true) return setAskNotice(true);
     const kind = isIn ? "out" : "in";
     setBusy("locating");
     const loc = await getLocation();
@@ -175,6 +176,8 @@ export function PunchPanel({
             setAskNotice(false);
             const res = await acknowledgeAttendanceNotice();
             if (!res.ok) toast.error(res.error);
+            // Carry on with the punch they pressed (Prompt 16) — not "press Punch in again".
+            void go(true);
           }}
         >
           <ShieldCheck aria-hidden /> I understand

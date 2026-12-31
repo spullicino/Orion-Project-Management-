@@ -128,7 +128,6 @@ describe("15 · words that suit a computer as well as a phone", () => {
 describe("15 · release notes", () => {
   it("What's new leads with this, linked to Help", () => {
     expect(WHATS_NEW.find((e) => e.id === "2027-01-20-polish")?.help).toBe("/help#lists");
-    expect(WHATS_NEW[0].help).toBe("/help#lists");
     expect(src("src/lib/help.ts")).toContain("Loading, empty or a problem — how to tell");
   });
 });

@@ -28,7 +28,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "Tap **🔍** in the top bar (on a computer: **Search** at the top of the menu, or press **Ctrl K** or **/**).",
           "Type a ticket number (**1010** or **OGT-1010**) to jump straight to it, or part of a name: a customer, site, contact, phone number, project or project code, task, or a material request (**#12**, supplier or PO number).",
-          "Results come in groups — **Tickets** and **Clients & sites** first — and Help guides too. Capitals and accents don't matter (zammit finds Żammit), and small typos are fine.",
+          "Results come in groups — **Tickets** and **Clients & sites** first, unless another group has a much closer match (*vallet* puts the Valletta project above a site that only has Valletta in its address) — and Help guides too. Capitals and accents don't matter (zammit finds Żammit), and small typos are fine.",
           "You only find what you can already open: projects you're on, and tickets and customers if you use Aftersales.",
           "Tap the box with nothing typed to see **Create** shortcuts, what's **assigned to you**, your **recent** results and every page (**Go to**).",
           "Type a command too — **ticket**, **daily update**, **schedule** — and press **Enter**. On a computer: **↑ ↓** to move, **Enter** to open, **Esc** to close.",
@@ -1191,7 +1191,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "If you're working on a project, choose it first (optional — on the Time & Attendance page).",
           "Tap **Punch out** when you finish. For a break, punch out and punch in again when you're back.",
           "If you chose a project, the app checks you're **at that project's site** when you punch in and out. Being somewhere else is still allowed — your manager just sees it.",
-          "The first time, the app explains how your location is used and your phone asks to allow location. Tap **Allow**.",
+          "The first time, the app explains how your location is used. Press **I understand** — the punch is recorded straight away (no need to press Punch in again) — and your phone asks to allow location. Press **Allow**.",
           "After each punch you see where it was recorded: **On site**, **Away** (and how far from the nearest work location), or **No location**.",
         ],
         tip: "No signal? Punch anyway — it's saved on your phone with the time you tapped and sends by itself when you're back online.",

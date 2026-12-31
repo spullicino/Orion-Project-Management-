@@ -695,7 +695,7 @@ export function TicketView({
                   {files.map((f, i) => (
                     <li key={`${f.name}-${i}`} className="inline-flex h-9 max-w-full items-center gap-1 rounded-full border bg-muted/50 pl-3 text-sm">
                       <span className="truncate">{f.name}</span>
-                      <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))} className="flex size-9 items-center justify-center">
+                      <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))} className="hit-44 flex size-9 items-center justify-center">
                         <X className="size-4" aria-hidden />
                       </button>
                     </li>

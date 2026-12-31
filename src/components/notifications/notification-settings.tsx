@@ -200,9 +200,9 @@ export function NotificationSettings({
 
         {/* One tap: presets only choose what pops up — nothing is switched off. */}
         {parts.presets && (
-        <fieldset className="grid gap-2" data-prefs-presets data-prefs-part="presets">
+        <fieldset className="@container grid gap-2" data-prefs-presets data-prefs-part="presets">
           <legend className="mb-1 font-medium"><Hl q={q} text="What pops up" /></legend>
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 @lg:grid-cols-3">
             {PRESETS.map((p) => (
               <button
                 key={p.key}

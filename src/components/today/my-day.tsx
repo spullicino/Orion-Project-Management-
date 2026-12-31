@@ -169,11 +169,11 @@ export function MyDayView({
               {day.update ? (
                 <>
                   <CheckCircle2 className="size-6 shrink-0 text-success" aria-hidden />
-                  <p className="min-w-0 flex-1">
+                  <p className="min-w-0 flex-1 basis-48">
                     <span className="block font-semibold">Posted at {maltaTime(day.update.created_at)}</span>
                     <span className="block text-sm text-muted-foreground">Thanks — you can add another if more happened.</span>
                   </p>
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
                     <Button asChild variant="outline" className="h-11">
                       <Link href={dailyUpdateHref(day.updateProject, true)} aria-label="Photo update">
                         <Camera aria-hidden /> Photo
@@ -189,11 +189,11 @@ export function MyDayView({
               ) : (
                 <>
                   <ClipboardPenLine className="size-6 shrink-0 text-amber-600" aria-hidden />
-                  <p className="min-w-0 flex-1">
+                  <p className="min-w-0 flex-1 basis-48">
                     <span className="block font-semibold">Due today</span>
                     <span className="block text-sm text-muted-foreground">Work done, issues, materials needed and photos — two minutes.</span>
                   </p>
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
                     <Button asChild variant="outline" className="h-11">
                       <Link href={dailyUpdateHref(day.updateProject, true)} aria-label="Photo update">
                         <Camera aria-hidden /> Photo

@@ -4,7 +4,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Briefcase, Check, CheckCircle2, MessageSquare, Plus, SearchX, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { updateGeneralTask } from "@/app/(app)/my-tasks/general-actions";
 import { Button } from "@/components/ui/button";
@@ -101,6 +101,15 @@ export function MyTasksView({
   const router = useRouter();
   const isManagerPlus = me.role === "admin" || me.role === "manager";
   const [open, setOpen] = useState<string | "new" | null>(openId);
+  // Opened from a link (?general=new or ?general=<id>): once it's closed, drop that from the address so a
+  // refresh or Back doesn't open it again (Prompt 16).
+  useEffect(() => {
+    if (open !== null) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("general")) return;
+    url.searchParams.delete("general");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
+  }, [open]);
   const refresh = () => router.refresh();
 
   const mineGeneral = useMemo(() => (general ?? []).filter((t) => t.assignees.some((a) => a.id === me.id)), [general, me.id]);

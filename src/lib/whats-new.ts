@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-22-launch-check",
+    date: "2027-01-22",
+    title: "🧹 Small fixes before launch",
+    body: "Your first punch takes one press: after “I understand” the punch is recorded straight away. Search puts a project named “Valletta…” above a site that only has Valletta in its address. Closing the New task form no longer reopens it on refresh. On phones, the Daily update card on Today keeps its text readable, and small × buttons are easier to press.",
+    help: "/help#getting-started",
+  },
+  {
     id: "2027-01-21-polish-fixes",
     date: "2027-01-21",
     title: "🔎 Searches that say what they looked for",

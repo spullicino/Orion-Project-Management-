@@ -111,7 +111,7 @@ export function MultiSearchPicker({ value, onChange, ...p }: Common & { value: s
             <li key={c.id} className="inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border bg-muted/50 pl-1 text-sm" data-picked={c.id}>
               {c.person ? <UserAvatar person={personOf(c.label)} src={c.avatarSrc} size={26} /> : <span className="w-1.5" />}
               <span className="truncate">{c.label}</span>
-              <button type="button" onClick={() => onChange(value.filter((x) => x !== c.id))} aria-label={`Remove ${c.label}`} className="flex size-9 items-center justify-center rounded-full hover:bg-accent">
+              <button type="button" onClick={() => onChange(value.filter((x) => x !== c.id))} aria-label={`Remove ${c.label}`} className="hit-44 flex size-9 items-center justify-center rounded-full hover:bg-accent">
                 <X className="size-4" aria-hidden />
               </button>
             </li>

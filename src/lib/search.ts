@@ -40,6 +40,12 @@ export function groupHits(hits: SearchHit[]): { key: string; label: string; hits
   // "#12" or "OGT-1010": the exact match's group goes first.
   const exact = groups.findIndex((g) => g.hits[0]?.score >= 2);
   if (exact > 0) groups.unshift(...groups.splice(exact, 1));
+  // A weak first group (only an address or a loose match, < 0.7) never sits above a name that starts with
+  // what was typed (≥ 0.9): "vallet" → the Valletta project, not a site in Valletta (Prompt 16).
+  else if (groups.length > 1 && groups[0].hits[0].score < 0.7) {
+    const strong = groups.findIndex((g) => g.hits[0].score >= 0.9);
+    if (strong > 0) groups.unshift(...groups.splice(strong, 1));
+  }
   return groups;
 }
 
