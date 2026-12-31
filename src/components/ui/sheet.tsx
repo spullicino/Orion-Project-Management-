@@ -15,8 +15,9 @@ export function SheetContent({
   children,
   title,
   description,
+  hideClose = false,
   ...props
-}: React.ComponentProps<typeof SheetPrimitive.Content> & { title: string; description?: string }) {
+}: React.ComponentProps<typeof SheetPrimitive.Content> & { title: string; description?: string; /** The content has its own Close button. */ hideClose?: boolean }) {
   return (
     <SheetPrimitive.Portal>
       <SheetPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40" />
@@ -33,10 +34,10 @@ export function SheetContent({
         <SheetPrimitive.Description className="sr-only">{description ?? title}</SheetPrimitive.Description>
         <div className="mx-auto mt-2 h-1.5 w-12 shrink-0 rounded-full bg-muted md:hidden" aria-hidden />
         {children}
-        <SheetPrimitive.Close className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {!hideClose && <SheetPrimitive.Close className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <X className="size-5" />
           <span className="sr-only">Close</span>
-        </SheetPrimitive.Close>
+        </SheetPrimitive.Close>}
       </SheetPrimitive.Content>
     </SheetPrimitive.Portal>
   );

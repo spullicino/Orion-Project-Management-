@@ -92,7 +92,7 @@ describe("Prompt 13 · the Schedule page", () => {
     expect(v).toContain("sortColumns(byPerson(shown.filter((i) => i.day === date), team), nameOf)");
   });
   it("Add visit is the primary button; things open over the board", () => {
-    expect(v).toContain("data-primary-action>\n            <CalendarPlus aria-hidden /> Add visit");
+    expect(v).toContain('aria-describedby={targets.length ? undefined : "add-visit-hint"} data-primary-action>\n              <CalendarPlus aria-hidden /> Add visit');
     expect(v).toContain("const openItem = (i: BoardItem) => (i.bookingId ? setOpen(i.bookingId) : setSheet(i));");
     expect(v).toContain("<Sheet open onOpenChange={(o) => !o && onClose()}>");
   });
@@ -115,5 +115,67 @@ describe("Prompt 13 · clashes stay clear without pushing the board down", () =>
     expect(v).toContain("const clashOpen = showClashes || clashes.length <= 1;");
     expect(v).toContain('<span className="truncate">· {clashPeople.join(", ")}</span>');
     expect(v).toContain('clash && "border-destructive ring-1 ring-destructive"');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Prompt 13B
+// ---------------------------------------------------------------------------
+import { onBoardSlots, periodLabel, slotKind } from "@/lib/dispatch";
+
+describe("13B · Schedule polish", () => {
+  const v = src("src/components/aftersales/schedule-view.tsx");
+  it("the flyout has a Close you can see (top and bottom), and phones size it to its content", () => {
+    expect(v).toContain('<SheetContent title={i.title} description={k.label} hideClose className="max-md:h-auto max-md:max-h-[92dvh]" data-board-sheet>');
+    expect(v).toContain('<Button variant="outline" size="icon" className="ml-auto size-11 shrink-0" aria-label="Close" data-sheet-close>');
+    expect(v).toMatch(/<SheetClose asChild>\s*<Button variant="ghost" className="h-11 sm:ml-auto">\s*Close/);
+    const sheet = src("src/components/ui/sheet.tsx");
+    expect(sheet).toContain("{!hideClose && <SheetPrimitive.Close");
+  });
+  it("the rail says its period, counts what's on the board (never lists it twice), and has the same empty state", () => {
+    expect(periodLabel("week", "2027-01-14", "2027-01-14")).toBe("This week · 11 Jan – 17 Jan");
+    expect(periodLabel("week", "2027-01-21", "2027-01-14")).toBe("Week · 18 Jan – 24 Jan");
+    expect(periodLabel("next", "2027-03-01", "2027-01-14")).toBe("Today & tomorrow");
+    expect(periodLabel("day", "2027-01-14", "2027-01-14")).toBe("Today");
+    expect(periodLabel("day", "2027-01-15", "2027-01-14")).toBe("Friday 15 Jan");
+    // Counted from the board's own items and period: the numbers match what's on it.
+    expect(onBoardSlots(items, "2027-01-14", "2027-01-14")).toEqual({ nobody: 1, maintenance: 1, tasks: 0 });
+    expect(onBoardSlots(items, "2027-01-11", "2027-01-18")).toEqual({ nobody: 1, maintenance: 1, tasks: 1 });
+    const mine = filterItems(items, { who: "me", project: "", type: "" }, TINA);
+    expect(onBoardSlots(mine, "2027-01-11", "2027-01-18")).toEqual({ nobody: 0, maintenance: 1, tasks: 0 });
+    expect(items.filter((i) => slotKind(i)).map((i) => i.key).sort()).toEqual(["b:ccc", "m:p:1:2027-01-14", "t:k2"]);
+    expect(v).toContain("const counts = onBoardSlots(shown, r.from, r.to);");
+    expect(v).toContain("On the board · {periodLabel(v, date, today)}");
+    expect(v).toContain("Not on the board · open tickets with no visit");
+    expect(v.match(/data-tray-empty/g)?.length).toBe(2);
+    expect(v).not.toContain("Tasks nobody has\" items=");
+    expect(v).toContain('spot={spot ? (slotKind(i) === spot ? "match" : "dim") : undefined}');
+  });
+  it("moving between days, views and filters shows Loading and keeps the board", () => {
+    expect(v).toContain("const go = (u: string) => startTransition(() => router.push(u));");
+    expect(v).toContain("{...nav(href({ view: v.value }))}");
+    expect(v).toContain("onChange={(e) => go(href({ who: e.target.value }))}");
+    expect(v).toContain('aria-busy={pending} data-board>');
+    expect(v).toContain("<Loader2 className=\"size-4 animate-spin\" aria-hidden /> Loading…");
+    expect(v).not.toMatch(/href=\{href\(/);
+  });
+  it("Add visit: disabled with a reason when nothing is open; Book visit waits for a ticket or plan, and says so", () => {
+    expect(v).toContain("Nothing open to book a visit for — open a ticket first.");
+    const d = src("src/components/aftersales/booking-dialog.tsx");
+    expect(d).toContain("<SheetSubmit busy={busy} disabled={!booking && !target && !chosen} data-create-submit>");
+    expect(d).toContain('hint={chosen ? undefined : "Choose the ticket or plan first — then Book visit can be pressed."}');
+  });
+  it("Today and Tomorrow always have their heading, even with nothing on", () => {
+    const rows = agendaDays([], "2027-01-14", "2027-01-15", ["2027-01-14", "2027-01-15"]);
+    expect(rows).toEqual([{ day: "2027-01-14", items: [] }, { day: "2027-01-15", items: [] }]);
+    const wk = agendaDays([], "2027-01-11", "2027-01-17", ["2027-01-14", "2027-01-15"]);
+    expect(wk).toEqual([{ gap: { from: "2027-01-11", to: "2027-01-13" } }, { day: "2027-01-14", items: [] }, { day: "2027-01-15", items: [] }, { gap: { from: "2027-01-16", to: "2027-01-17" } }]);
+    expect(v).toContain("agendaDays(shown, from, to, [today, addDays(today, 1)])");
+    expect(v).toContain("Nothing on.");
+  });
+  it("week cards: time on its own line, three lines of title with words kept whole, full text on hover", () => {
+    expect(v).toContain('compact ? "line-clamp-3 text-xs leading-snug" : "line-clamp-2 text-sm"');
+    expect(v).not.toContain("[overflow-wrap:anywhere]");
+    expect(v).toContain('title={[compact ? when : null, i.title, i.sub, i.kind === "leave" ? null : who].filter(Boolean).join("\\n")}');
   });
 });

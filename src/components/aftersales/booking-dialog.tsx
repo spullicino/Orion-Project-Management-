@@ -122,7 +122,7 @@ export function BookingDialog({
       footer={
         <>
           <SheetCancel />
-          <SheetSubmit busy={busy} data-create-submit>
+          <SheetSubmit busy={busy} disabled={!booking && !target && !chosen} data-create-submit>
             {!busy && <CalendarClock aria-hidden />} {booking ? "Save" : "Book visit"}
           </SheetSubmit>
         </>
@@ -134,7 +134,7 @@ export function BookingDialog({
           {about.sub && <span className="block break-words text-sm text-muted-foreground">{about.sub}</span>}
         </div>
       ) : (
-        <Field id="book-target" label="Ticket or maintenance plan" required error={v.error("target")}>
+        <Field id="book-target" label="Ticket or maintenance plan" required error={v.error("target")} hint={chosen ? undefined : "Choose the ticket or plan first — then Book visit can be pressed."}>
           <SearchPicker
             items={targetItems}
             value={chosen?.key ?? null}

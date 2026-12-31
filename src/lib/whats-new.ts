@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-17-schedule-polish",
+    date: "2027-01-17",
+    title: "📅 Schedule tidy-up",
+    body: "Needs a slot now says which period it counts and only counts what's already on the board — tap a number to pick those out. Open tickets with no visit are listed under it. Moving between days and views shows Loading… and keeps the board. Today and Tomorrow always have their heading, week cards show the time on its own line and more of the title, and the side panel has a clear Close. Book visit waits until you choose the ticket or plan, and says so.",
+    help: "/help#schedule",
+  },
+  {
     id: "2027-01-16-schedule-board",
     date: "2027-01-16",
     title: "📅 Schedule: one board for the day",

@@ -1,17 +1,18 @@
 "use client";
 
-import { AlertTriangle, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, ListTodo, Palmtree, Ticket, Wrench } from "lucide-react";
+import { AlertTriangle, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, ListTodo, Loader2, Palmtree, Ticket, Wrench, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent } from "@/components/ui/sheet";
 import { ticketRef } from "@/lib/aftersales";
 import {
   BOARD_COOKIE,
   BOARD_TYPES,
   BOARD_VIEWS,
+  SLOT_LABEL,
   agendaDays,
   boardItems,
   boardRange,
@@ -20,11 +21,15 @@ import {
   filterItems,
   gapLabel,
   needsSlot,
+  onBoardSlots,
+  periodLabel,
   rememberedQuery,
+  slotKind,
   sortColumns,
   type BoardItem,
   type BoardKind,
   type BoardView,
+  type SlotKind,
   type TaskLite,
   type TicketNeed,
 } from "@/lib/dispatch";
@@ -142,6 +147,17 @@ export function ScheduleView({
     document.cookie = `${BOARD_COOKIE}=${rememberedQuery({ view: chosen, who, project, type })}; path=/; max-age=31536000; samesite=lax`;
   }, [chosen, who, project, type]);
 
+  // Moving between days, views and filters: the board stays (dimmed, "Loading…") until the new one is ready.
+  const [pending, startTransition] = useTransition();
+  const go = (u: string) => startTransition(() => router.push(u));
+  const nav = (u: string) => ({
+    href: u,
+    onClick: (e: React.MouseEvent) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return; // new tab: let the browser
+      e.preventDefault();
+      go(u);
+    },
+  });
   const view: BoardView = chosen ?? "week"; // what the arrows move by when by screen (computers show the week)
   const href = (p: { view?: BoardView | null; date?: string; who?: string; project?: string; type?: string }) => {
     const v = p.view === undefined ? chosen : p.view;
@@ -176,10 +192,11 @@ export function ScheduleView({
   // Needs a slot (by project and type — and for one person, only what's theirs).
   const tray = useMemo(() => {
     const n = needsSlot(filterItems(all, { who: "all", project, type }, meId), type && type !== "visit" ? [] : project ? [] : tickets, bookings);
-    if (!person) return n;
-    return { nobody: [], tasks: [], maintenance: n.maintenance.filter((m) => !m.people.length || m.people.includes(person)), tickets: n.tickets.filter((t) => t.assigned_to === person) };
+    return { tickets: person ? n.tickets.filter((t) => t.assigned_to === person) : n.tickets };
   }, [all, project, type, meId, tickets, bookings, person]);
   const clashes = clashing(shown);
+  /** Picked out from the rail: matching cards stand out, the rest fade. */
+  const [spot, setSpot] = useState<SlotKind | null>(null);
   const [showClashes, setShowClashes] = useState(false);
   const clashOpen = showClashes || clashes.length <= 1;
   const clashPeople = [...new Set(clashes.flatMap((c) => c.people))].map(nameOf);
@@ -192,11 +209,13 @@ export function ScheduleView({
   };
   const openItem = (i: BoardItem) => (i.bookingId ? setOpen(i.bookingId) : setSheet(i));
 
-  const card = (i: BoardItem, compact = false) => <ItemCard key={i.key} item={i} compact={compact} names={nameOf} focus={!!focus && i.bookingId === focus} onOpen={() => openItem(i)} />;
+  const card = (i: BoardItem, compact = false) => (
+    <ItemCard key={i.key} item={i} compact={compact} names={nameOf} focus={!!focus && i.bookingId === focus} spot={spot ? (slotKind(i) === spot ? "match" : "dim") : undefined} onOpen={() => openItem(i)} />
+  );
 
   const agenda = (from: string, to: string) => (
     <ol className="grid gap-3" data-board-agenda>
-      {agendaDays(shown, from, to).map((row) =>
+      {agendaDays(shown, from, to, [today, addDays(today, 1)]).map((row) =>
         "gap" in row ? (
           <li key={`gap-${row.gap.from}`} className="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground" data-board-gap>
             {row.gap.from === today && row.gap.to === addDays(today, 1) ? "Nothing on today or tomorrow" : `Nothing on ${row.gap.from === today ? "today" : row.gap.from === addDays(today, 1) ? "tomorrow" : gapLabel(row.gap.from, row.gap.to)}`}
@@ -206,9 +225,15 @@ export function ScheduleView({
             <h3 className={cn("flex items-center gap-2 text-sm font-semibold", row.day === today ? "text-primary" : row.day < today && "text-muted-foreground")}>
               {row.day === today ? "Today" : row.day === addDays(today, 1) ? "Tomorrow" : fmt(row.day, { weekday: "long" })}
               <span className="font-normal text-muted-foreground">{fmt(row.day, { day: "numeric", month: "short" })}</span>
-              <span className="ml-auto text-xs font-normal text-muted-foreground">{row.items.length}</span>
+              {row.items.length > 0 && <span className="ml-auto text-xs font-normal text-muted-foreground">{row.items.length}</span>}
             </h3>
-            <ul className="grid gap-2">{row.items.map((i) => <li key={i.key}>{card(i)}</li>)}</ul>
+            {row.items.length ? (
+              <ul className="grid gap-2">{row.items.map((i) => <li key={i.key}>{card(i)}</li>)}</ul>
+            ) : (
+              <p className="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground" data-board-empty-day>
+                Nothing on.
+              </p>
+            )}
           </li>
         ),
       )}
@@ -224,7 +249,7 @@ export function ScheduleView({
           const ordered = agendaDays(list, d, d)[0];
           return (
             <section key={d} aria-label={fmt(d, { weekday: "long", day: "numeric", month: "long" })} className={cn("grid min-h-40 min-w-0 content-start gap-1.5 rounded-xl border bg-card p-1.5", d === today && "border-primary/60 bg-primary/5", d < today && "bg-muted/30")}>
-              <Link href={href({ view: "day", date: d })} className={cn("flex h-9 items-center gap-1 rounded-md px-1 text-sm font-semibold hover:bg-accent", d === today ? "text-primary" : d < today && "text-muted-foreground")}>
+              <Link {...nav(href({ view: "day", date: d }))} className={cn("flex h-9 items-center gap-1 rounded-md px-1 text-sm font-semibold hover:bg-accent", d === today ? "text-primary" : d < today && "text-muted-foreground")}>
                 {fmt(d, { weekday: "short", day: "numeric" })}
                 {d === today && <span className="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground">Today</span>}
                 {list.length > 0 && <span className="ml-auto text-xs font-normal text-muted-foreground">{list.length}</span>}
@@ -289,13 +314,15 @@ export function ScheduleView({
         due={due.filter((d) => keys.has(`m:${d.key}:${d.day}`))}
         leave={leave.filter((l) => keys.has(`l:${l.user_id}:${l.day}:${l.part}`))}
         tasks={shown.filter((i) => i.kind === "task")}
-        dayHref={(d) => href({ view: "day", date: d })}
+        dayLink={(d) => nav(href({ view: "day", date: d }))}
       />
     );
   })();
 
-  const trayCount = tray.nobody.length + tray.maintenance.length + tray.tickets.length + tray.tasks.length;
   const { from, to } = boardRange(view, date, today);
+  const showRail = aftersales || who !== "me";
+  // By screen: phones count Today & tomorrow, computers the week (what each one shows).
+  const periods: { v: BoardView; cls: string }[] = chosen === null ? [{ v: "next", cls: "md:hidden" }, { v: "week", cls: "hidden md:grid" }] : [{ v: view, cls: "" }];
 
   return (
     <div className="grid gap-4">
@@ -305,9 +332,16 @@ export function ScheduleView({
           <p className="text-sm text-muted-foreground">{aftersales ? "Visits, maintenance due, tasks with a date and who is off — in time order." : "Your tasks with a date and who is off."}</p>
         </div>
         {canWork && (
-          <Button onClick={() => setBook({ date: view === "day" ? date : today })} data-primary-action>
-            <CalendarPlus aria-hidden /> Add visit
-          </Button>
+          <div className="grid justify-items-end gap-1">
+            <Button onClick={() => setBook({ date: view === "day" ? date : today })} disabled={!targets.length} aria-describedby={targets.length ? undefined : "add-visit-hint"} data-primary-action>
+              <CalendarPlus aria-hidden /> Add visit
+            </Button>
+            {!targets.length && (
+              <p id="add-visit-hint" className="max-w-56 text-right text-xs text-muted-foreground">
+                Nothing open to book a visit for — open a ticket first.
+              </p>
+            )}
+          </div>
         )}
       </div>
 
@@ -321,7 +355,7 @@ export function ScheduleView({
               return (
                 <Link
                   key={v.value}
-                  href={href({ view: v.value })}
+                  {...nav(href({ view: v.value }))}
                   aria-current={on ? "page" : undefined}
                   data-board-view={v.value}
                   className={cn("flex h-10 items-center whitespace-nowrap rounded-md px-2.5 text-sm font-medium sm:px-3", on ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground", auto)}
@@ -334,15 +368,15 @@ export function ScheduleView({
         </div>
         <div className={cn("flex items-center gap-1", (view === "next" || chosen === null) && "max-md:hidden", view === "next" && "hidden")}>
           <Button variant="outline" size="icon" asChild>
-            <Link href={href({ date: shiftDate(view === "next" ? "day" : view, date, -1) })} aria-label="Earlier">
+            <Link {...nav(href({ date: shiftDate(view === "next" ? "day" : view, date, -1) }))} aria-label="Earlier">
               <ChevronLeft aria-hidden />
             </Link>
           </Button>
           <Button variant="outline" asChild>
-            <Link href={href({ date: today })}>Today</Link>
+            <Link {...nav(href({ date: today }))}>Today</Link>
           </Button>
           <Button variant="outline" size="icon" asChild>
-            <Link href={href({ date: shiftDate(view === "next" ? "day" : view, date, 1) })} aria-label="Later">
+            <Link {...nav(href({ date: shiftDate(view === "next" ? "day" : view, date, 1) }))} aria-label="Later">
               <ChevronRight aria-hidden />
             </Link>
           </Button>
@@ -352,7 +386,7 @@ export function ScheduleView({
 
       {/* Filters — kept in the address and remembered on this device, the same in every view. */}
       <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap" data-board-filters>
-        <NativeSelect aria-label="Whose schedule" value={who} onChange={(e) => router.push(href({ who: e.target.value }))} className="md:w-48">
+        <NativeSelect aria-label="Whose schedule" value={who} onChange={(e) => go(href({ who: e.target.value }))} className="md:w-48">
           <option value="me">My schedule</option>
           <option value="all">Everyone</option>
           {people
@@ -363,7 +397,7 @@ export function ScheduleView({
               </option>
             ))}
         </NativeSelect>
-        <NativeSelect aria-label="Type" value={type} onChange={(e) => router.push(href({ type: e.target.value }))} className="md:w-48">
+        <NativeSelect aria-label="Type" value={type} onChange={(e) => go(href({ type: e.target.value }))} className="md:w-48">
           <option value="">Everything</option>
           {BOARD_TYPES.filter((t) => aftersales || t.value === "task" || t.value === "leave").map((t) => (
             <option key={t.value} value={t.value}>
@@ -372,7 +406,7 @@ export function ScheduleView({
           ))}
         </NativeSelect>
         {projects.length > 0 && (
-          <NativeSelect aria-label="Project" value={project} onChange={(e) => router.push(href({ project: e.target.value }))} className="col-span-2 md:w-56">
+          <NativeSelect aria-label="Project" value={project} onChange={(e) => go(href({ project: e.target.value }))} className="col-span-2 md:w-56">
             <option value="">All projects</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
@@ -383,7 +417,7 @@ export function ScheduleView({
         )}
         {(project || type) && (
           <Button variant="ghost" asChild className="col-span-2 md:col-auto">
-            <Link href={href({ project: "", type: "" })}>Clear filters</Link>
+            <Link {...nav(href({ project: "", type: "" }))}>Clear filters</Link>
           </Button>
         )}
       </div>
@@ -419,51 +453,88 @@ export function ScheduleView({
         </div>
       )}
 
-      <div className={cn("grid gap-4", trayCount > 0 && "lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start")}>
-        <div className="min-w-0" data-board>
-          {board}
+      <div className={cn("grid gap-4", showRail && "lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start")}>
+        <div className="relative min-w-0">
+          {pending && (
+            <p role="status" className="sticky top-16 z-10 mx-auto mb-2 flex w-fit items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-sm font-medium shadow-sm" data-board-pending>
+              <Loader2 className="size-4 animate-spin" aria-hidden /> Loading…
+            </p>
+          )}
+          <div className={cn("transition-opacity", pending && "pointer-events-none opacity-50")} aria-busy={pending} data-board>
+            {board}
+          </div>
         </div>
 
-        {trayCount > 0 && (
-          <aside className="grid gap-3 rounded-xl border bg-card p-3 lg:sticky lg:top-20" aria-label="Needs a slot" data-board-tray>
-            <h2 className="text-base font-semibold">
-              Needs a slot <span className="font-normal text-muted-foreground">({trayCount})</span>
-            </h2>
-            <TraySection title="Visits with nobody on them" items={tray.nobody}>
-              {(i) => (
-                <TrayRow key={i.key} icon={CalendarClock} title={i.title} sub={`${fmt(i.day, { weekday: "short", day: "numeric", month: "short" })} ${i.start ?? ""}`} onOpen={() => openItem(i)} />
-              )}
-            </TraySection>
-            <TraySection title="Maintenance due, no visit booked" items={tray.maintenance} more={{ href: "/aftersales/maintenance", label: "All maintenance" }}>
-              {(i) => (
-                <TrayRow
-                  key={i.key}
-                  icon={Wrench}
-                  title={i.title}
-                  sub={[i.day < today ? `Overdue · was due ${fmt(i.day, { day: "numeric", month: "short" })}` : `Due ${fmt(i.day, { weekday: "short", day: "numeric", month: "short" })}`, i.people[0] ? nameOf(i.people[0]) : "Not given to anyone"].join(" · ")}
-                  onOpen={() => openItem(i)}
-                  action={canWork ? { label: "Book", onClick: () => bookItem(i) } : undefined}
-                />
-              )}
-            </TraySection>
-            <TraySection title="Tickets with no visit" items={tray.tickets} more={{ href: "/aftersales", label: "All tickets" }}>
-              {(t) => {
-                const target = targets.find((x) => x.ticket_id === t.id && x.kind === "ticket");
-                return (
-                  <TrayRow
-                    key={t.id}
-                    icon={Ticket}
-                    title={`${ticketRef(t.number)} · ${t.subject}`}
-                    sub={[t.customer, t.assigned_to ? nameOf(t.assigned_to) : "Not given to anyone"].filter(Boolean).join(" · ")}
-                    href={`/aftersales/tickets/${t.number}`}
-                    action={canWork && target ? { label: "Book", onClick: () => setBook({ target, date: today }) } : undefined}
-                  />
-                );
-              }}
-            </TraySection>
-            <TraySection title="Tasks nobody has" items={tray.tasks}>
-              {(i) => <TrayRow key={i.key} icon={ListTodo} title={i.title} sub={[`Due ${fmt(i.day, { weekday: "short", day: "numeric", month: "short" })}`, i.sub].filter(Boolean).join(" · ")} onOpen={() => openItem(i)} />}
-            </TraySection>
+        {showRail && (
+          <aside className="grid content-start gap-4 rounded-xl border bg-card p-3 lg:sticky lg:top-20" aria-label="Needs a slot" data-board-tray>
+            <h2 className="text-base font-semibold">Needs a slot</h2>
+            {/* What's on the board already: counted from the board (same filters, same period), never listed twice. */}
+            {periods.map(({ v, cls }) => {
+              const r = boardRange(v, date, today);
+              const counts = onBoardSlots(shown, r.from, r.to);
+              const kinds = (Object.keys(counts) as SlotKind[]).filter((k) => counts[k] > 0);
+              return (
+                <section key={v} className={cn("grid gap-1.5", cls)} data-tray-onboard={v}>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">On the board · {periodLabel(v, date, today)}</h3>
+                  {kinds.length ? (
+                    <>
+                      <ul className="grid gap-1.5">
+                        {kinds.map((k) => (
+                          <li key={k}>
+                            <button
+                              type="button"
+                              aria-pressed={spot === k}
+                              disabled={v === "month"}
+                              onClick={() => setSpot((s) => (s === k ? null : k))}
+                              className={cn("flex min-h-11 w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-sm hover:bg-accent disabled:hover:bg-transparent", spot === k && "border-amber-500 bg-amber-500/10")}
+                              data-tray-count={k}
+                            >
+                              <span className="w-8 shrink-0 text-right text-base font-semibold tabular-nums">{counts[k]}</span>
+                              <span className="min-w-0 flex-1">{SLOT_LABEL[k][counts[k] === 1 ? 0 : 1]}</span>
+                              {v !== "month" && <span className="shrink-0 text-xs font-medium text-primary">{spot === k ? "Showing" : "Show"}</span>}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                      {v !== "month" && <p className="text-xs text-muted-foreground">Tap one to pick them out on the board.</p>}
+                    </>
+                  ) : (
+                    <p className="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground" data-tray-empty>
+                      Nothing waiting for someone{v === "next" ? " today or tomorrow" : v === "day" ? " that day" : v === "month" ? " this month" : " this week"}.
+                    </p>
+                  )}
+                </section>
+              );
+            })}
+            {/* Not on the board: open tickets with no visit at all (whatever the period). */}
+            {aftersales && canWork && (
+              <section className="grid gap-1.5" data-tray-tickets>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Not on the board · open tickets with no visit{tray.tickets.length > 0 && ` (${tray.tickets.length})`}
+                </h3>
+                {tray.tickets.length ? (
+                  <TraySection items={tray.tickets} more={{ href: "/aftersales", label: "All tickets" }}>
+                    {(t) => {
+                      const target = targets.find((x) => x.ticket_id === t.id && x.kind === "ticket");
+                      return (
+                        <TrayRow
+                          key={t.id}
+                          icon={Ticket}
+                          title={`${ticketRef(t.number)} · ${t.subject}`}
+                          sub={[t.customer, t.assigned_to ? nameOf(t.assigned_to) : "Not given to anyone"].filter(Boolean).join(" · ")}
+                          href={`/aftersales/tickets/${t.number}`}
+                          action={target ? { label: "Book", onClick: () => setBook({ target, date: today }) } : undefined}
+                        />
+                      );
+                    }}
+                  </TraySection>
+                ) : (
+                  <p className="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground" data-tray-empty>
+                    {project || (type && type !== "visit") ? "Tickets aren't shown with this filter." : person ? "None of their open tickets is waiting for a visit." : "Every open ticket has a visit."}
+                  </p>
+                )}
+              </section>
+            )}
           </aside>
         )}
       </div>
@@ -522,15 +593,19 @@ export function ScheduleView({
 }
 
 /** One thing on the board: time (or "All day"), what, where, who — and why it clashes. */
-function ItemCard({ item: i, compact, names, focus, onOpen }: { item: BoardItem; compact: boolean; names: (id: string) => string; focus: boolean; onOpen: () => void }) {
+function ItemCard({ item: i, compact, names, focus, spot, onOpen }: { item: BoardItem; compact: boolean; names: (id: string) => string; focus: boolean; /** Picked out from the rail. */ spot?: "match" | "dim"; onOpen: () => void }) {
   const k = KIND[i.kind];
   const Icon = k.icon;
   const clash = i.clashes.length > 0;
   const when = i.start ? `${i.start}–${i.end}` : i.kind === "leave" ? "Off" : "Due";
+  const who = i.people.length ? i.people.map(names).join(", ") : "Nobody yet";
   return (
     <button
       type="button"
       onClick={onOpen}
+      // The whole thing on hover, however narrow the column.
+      title={[compact ? when : null, i.title, i.sub, i.kind === "leave" ? null : who].filter(Boolean).join("\n")}
+      data-spot={spot}
       data-board-item={i.kind}
       data-clash={clash ? "" : undefined}
       className={cn(
@@ -541,17 +616,24 @@ function ItemCard({ item: i, compact, names, focus, onOpen }: { item: BoardItem;
         i.done && "opacity-60",
         clash && "border-destructive ring-1 ring-destructive",
         focus && "ring-2 ring-primary",
+        spot === "match" && "border-amber-500 ring-2 ring-amber-500",
+        spot === "dim" && "opacity-35",
       )}
     >
       {!compact && <span className="w-[4.5rem] shrink-0 pt-0.5 text-sm font-semibold tabular-nums">{when}</span>}
       <span className="min-w-0 flex-1">
-        <span className="flex items-start gap-1.5">
-          <Icon className={cn("mt-0.5 size-4 shrink-0", k.tone)} aria-label={k.label} />
-          <span className={cn("break-words font-medium [overflow-wrap:anywhere]", compact ? "line-clamp-2 text-xs" : "line-clamp-2 text-sm")}>
-            {compact && i.start && <span className="tabular-nums">{i.start} </span>}
-            {i.title}
+        {compact && (
+          // Week and Day columns: the time on its own line, then up to three lines of title (words kept whole).
+          <span className="flex items-center gap-1 text-[11px] font-semibold tabular-nums text-muted-foreground">
+            <Icon className={cn("size-3.5 shrink-0", k.tone)} aria-label={k.label} />
+            {i.start ? `${i.start}–${i.end}` : i.kind === "leave" ? "Off" : "Due"}
           </span>
+        )}
+        <span className="flex items-start gap-1.5">
+          {!compact && <Icon className={cn("mt-0.5 size-4 shrink-0", k.tone)} aria-label={k.label} />}
+          <span className={cn("break-words font-medium", compact ? "line-clamp-3 text-xs leading-snug" : "line-clamp-2 text-sm")}>{i.title}</span>
         </span>
+        {compact && i.sub && <span className="line-clamp-1 break-words text-[11px] text-muted-foreground">{i.sub}</span>}
         {!compact && i.sub && <span className="block break-words text-sm text-muted-foreground">{i.sub}</span>}
         {i.kind !== "leave" && (
           <span className={cn("block truncate text-muted-foreground", compact ? "text-[11px]" : "text-xs")}>
@@ -569,15 +651,17 @@ function ItemCard({ item: i, compact, names, focus, onOpen }: { item: BoardItem;
   );
 }
 
-function TraySection<T>({ title, items, children, more }: { title: string; items: T[]; children: (x: T) => React.ReactNode; more?: { href: string; label: string } }) {
+function TraySection<T>({ title, items, children, more }: { title?: string; items: T[]; children: (x: T) => React.ReactNode; more?: { href: string; label: string } }) {
   const [all, setAll] = useState(false);
   if (!items.length) return null;
   const list = all ? items : items.slice(0, 6);
   return (
     <section className="grid gap-1.5">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {title} ({items.length})
-      </h3>
+      {title && (
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {title} ({items.length})
+        </h3>
+      )}
       <ul className="grid gap-1.5">{list.map((x, n) => <li key={n}>{children(x)}</li>)}</ul>
       {items.length > list.length && (
         <Button variant="ghost" size="sm" className="h-11 justify-start" onClick={() => setAll(true)}>
@@ -630,14 +714,20 @@ function ItemSheet({ item: i, names, today, canBook, onBook, onClose }: { item: 
   const Icon = k.icon;
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent title={i.title} description={k.label} className="md:h-auto md:max-h-dvh" data-board-sheet>
-        <div className="grid gap-4 overflow-y-auto p-5 pt-6">
-          <div className="flex items-start gap-2 pr-10">
+      {/* Phones: as tall as it needs (not the whole screen). Its own Close, plain to see, top and bottom. */}
+      <SheetContent title={i.title} description={k.label} hideClose className="max-md:h-auto max-md:max-h-[92dvh]" data-board-sheet>
+        <div className="grid gap-4 overflow-y-auto p-5 pt-4">
+          <div className="flex items-start gap-2">
             <Icon className={cn("mt-1 size-5 shrink-0", k.tone)} aria-hidden />
             <div className="min-w-0">
               <p className="text-xs font-medium text-muted-foreground">{k.label}</p>
               <h2 className="break-words text-lg font-semibold">{i.title}</h2>
             </div>
+            <SheetClose asChild>
+              <Button variant="outline" size="icon" className="ml-auto size-11 shrink-0" aria-label="Close" data-sheet-close>
+                <X className="size-5" aria-hidden />
+              </Button>
+            </SheetClose>
           </div>
           <dl className="grid gap-2 text-sm">
             <div>
@@ -677,6 +767,11 @@ function ItemSheet({ item: i, names, today, canBook, onBook, onClose }: { item: 
                 <Link href={i.href}>{i.kind === "task" ? "Open task" : "Open plan"}</Link>
               </Button>
             )}
+            <SheetClose asChild>
+              <Button variant="ghost" className="h-11 sm:ml-auto">
+                Close
+              </Button>
+            </SheetClose>
           </div>
         </div>
       </SheetContent>
@@ -684,7 +779,7 @@ function ItemSheet({ item: i, names, today, canBook, onBook, onClose }: { item: 
   );
 }
 
-function MonthGrid({ date, today, bookings, due, leave, tasks, dayHref }: { date: string; today: string; bookings: Booking[]; due: MaintDue[]; leave: LeaveMark[]; tasks: BoardItem[]; dayHref: (d: string) => string }) {
+function MonthGrid({ date, today, bookings, due, leave, tasks, dayLink }: { date: string; today: string; bookings: Booking[]; due: MaintDue[]; leave: LeaveMark[]; tasks: BoardItem[]; dayLink: (d: string) => { href: string; onClick: (e: React.MouseEvent) => void } }) {
   const { from } = viewRange("month", date);
   const days = Array.from({ length: 42 }, (_, i) => addDays(from, i));
   const month = date.slice(0, 7);
@@ -703,7 +798,7 @@ function MonthGrid({ date, today, bookings, due, leave, tasks, dayHref }: { date
         return (
           <Link
             key={d}
-            href={dayHref(d)}
+            {...dayLink(d)}
             aria-label={`${fmt(d, { weekday: "long", day: "numeric", month: "long" })}: ${list.length} booked`}
             className={cn("min-h-16 border-b border-r p-1 hover:bg-accent md:min-h-24", !d.startsWith(month) && "bg-muted/30 text-muted-foreground", d === today && "bg-primary/5")}
           >

@@ -139,12 +139,15 @@ export function dayOrder(items: BoardItem[]): BoardItem[] {
 
 export type AgendaRow = { day: string; items: BoardItem[] } | { gap: { from: string; to: string } };
 
-/** Days with something on, in order; a run of empty days becomes one "nothing" line. */
-export function agendaDays(items: BoardItem[], from: string, to: string): AgendaRow[] {
+/**
+ * Days with something on, in order; a run of empty days becomes one "nothing" line. Days in `keep`
+ * (today and tomorrow) always get their own heading, even when nothing is on.
+ */
+export function agendaDays(items: BoardItem[], from: string, to: string, keep: string[] = []): AgendaRow[] {
   const rows: AgendaRow[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) {
     const list = dayOrder(items.filter((i) => i.day === d));
-    if (list.length) rows.push({ day: d, items: list });
+    if (list.length || keep.includes(d)) rows.push({ day: d, items: list });
     else {
       const last = rows[rows.length - 1];
       if (last && "gap" in last) last.gap.to = d;
@@ -188,6 +191,45 @@ export function needsSlot(items: BoardItem[], tickets: TicketNeed[], bookings: P
     tickets: tickets.filter((t) => !bookedTickets.has(t.id)),
     tasks: items.filter((i) => i.kind === "task" && !i.people.length),
   };
+}
+
+export type SlotKind = "nobody" | "maintenance" | "tasks";
+export const SLOT_LABEL: Record<SlotKind, [string, string]> = {
+  nobody: ["visit with nobody on it", "visits with nobody on them"],
+  maintenance: ["maintenance due, no visit booked", "maintenance due, no visit booked"],
+  tasks: ["task nobody has", "tasks nobody has"],
+};
+
+/** Does this board item need someone or a booking (the rail's "On the board" kinds)? */
+export function slotKind(i: BoardItem): SlotKind | null {
+  if (i.kind === "visit" && !i.done && !i.people.length) return "nobody";
+  if (i.kind === "maintenance" && !i.booked) return "maintenance";
+  if (i.kind === "task" && !i.people.length) return "tasks";
+  return null;
+}
+
+/**
+ * The rail's summary of what's ON the board in the period shown (so its counts always match the board):
+ * visits nobody is on, maintenance with no visit, tasks nobody has. The board's own filters apply.
+ */
+export function onBoardSlots(shown: BoardItem[], from: string, to: string): Record<SlotKind, number> {
+  const out: Record<SlotKind, number> = { nobody: 0, maintenance: 0, tasks: 0 };
+  for (const i of shown) {
+    const k = i.day >= from && i.day <= to ? slotKind(i) : null;
+    if (k) out[k]++;
+  }
+  return out;
+}
+
+/** The period the board shows, for the rail's heading: "Today & tomorrow", "This week · 11 – 17 Jan", … */
+export function periodLabel(view: BoardView, date: string, today: string) {
+  const f = (d: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { ...o, timeZone: "UTC" }).format(new Date(`${d}T12:00:00Z`));
+  if (view === "next") return "Today & tomorrow";
+  if (view === "day") return date === today ? "Today" : f(date, { weekday: "long", day: "numeric", month: "short" });
+  if (view === "month") return f(date, { month: "long", year: "numeric" });
+  const { from, to } = viewRange("week", date);
+  const which = from <= today && today <= to ? "This week" : "Week";
+  return `${which} · ${f(from, { day: "numeric", month: "short" })} – ${f(to, { day: "numeric", month: "short" })}`;
 }
 
 /** Visits that clash (a technician double-booked, or booked while off). */
