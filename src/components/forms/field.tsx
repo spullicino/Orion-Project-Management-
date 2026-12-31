@@ -72,10 +72,10 @@ export function Field({
         if (e.currentTarget.contains(next)) return; // still inside this field
         // Leaving a text box you typed in: check it now.
         if (typed.current) return afterClick(onTouched);
-        // Leaving a required text box empty, for another field of the same form: say it's needed. Not
-        // when leaving to Cancel / ✕ (you're going), nor for picker buttons (focus moves to their list).
+        // Leaving a required box or picker empty, for another field of the same form: say it's needed.
+        // Not when leaving to Cancel / ✕ (you're going), nor when a picker opens its list (focus goes there).
         const box = e.target as HTMLElement;
-        const isText = box.tagName === "INPUT" || box.tagName === "TEXTAREA";
+        const isText = box.tagName === "INPUT" || box.tagName === "TEXTAREA" || box.tagName === "BUTTON";
         const sameForm = !!next && !!box.closest("form") && (next.closest("form") === box.closest("form") || next.closest("[data-form-sheet]") === box.closest("[data-form-sheet]"));
         if (required && isText && sameForm && !next!.closest("[data-sheet-cancel], [data-sheet-close]")) afterClick(onTouched);
       }}

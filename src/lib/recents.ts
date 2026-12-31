@@ -1,3 +1,5 @@
+import { matchesWords, normalizeSearch, searchWords } from "@/lib/text-search";
+
 /**
  * "Recent first" for pickers: the ids someone picked lately, kept on this device (localStorage).
  * Nothing is sent anywhere; an id that no longer exists is just skipped.
@@ -38,16 +40,18 @@ export type Searchable = { id: string; label: string; sub?: string | null; keywo
  * search come first. No search: recent ones first (in the order picked), then the rest A–Z.
  */
 export function searchItems<T extends Searchable>(items: T[], query: string, recent: string[] = []): { recent: T[]; rest: T[] } {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const words = searchWords(query);
   if (!words.length) {
     const byId = new Map(items.map((i) => [i.id, i]));
     const rec = recent.map((id) => byId.get(id)).filter((x): x is T => !!x);
     const recIds = new Set(rec.map((r) => r.id));
     return { recent: rec, rest: items.filter((i) => !recIds.has(i.id)).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })) };
   }
-  const hay = (i: T) => `${i.label} ${i.sub ?? ""} ${i.keywords ?? ""}`.toLowerCase();
-  const hits = items.filter((i) => words.every((w) => hay(i).includes(w)));
+  const hits = items.filter((i) => matchesWords(`${i.label} ${i.sub ?? ""} ${i.keywords ?? ""}`, words));
   const first = words[0];
-  const rank = (i: T) => (i.label.toLowerCase().startsWith(first) ? 0 : i.label.toLowerCase().split(/\s+/).some((p) => p.startsWith(first)) ? 1 : 2);
+  const rank = (i: T) => {
+    const label = normalizeSearch(i.label);
+    return label.startsWith(first) ? 0 : label.split(" ").some((p) => p.startsWith(first)) ? 1 : 2;
+  };
   return { recent: [], rest: hits.sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label, undefined, { numeric: true })) };
 }

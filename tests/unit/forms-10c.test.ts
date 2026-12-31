@@ -11,17 +11,12 @@ const field = src("src/components/forms/field.tsx");
 const picker = src("src/components/forms/search-picker.tsx");
 
 describe("material item text", () => {
-  it("the box shows exactly what was typed; the form's value only replaces it when it changes elsewhere", () => {
-    expect(product).toContain("const [text, setText] = useState(value);");
-    expect(product).toContain("value={text}");
-    expect(product).toContain("if (value !== synced) {");
-    // While typing nothing is trimmed: the raw text goes to the form.
-    expect(product).toContain("onChange({ name: typed, product: null });");
-    // Ends tidied only when leaving the box (inner spaces stay).
-    expect(product).toContain("const tidy = text.trim();");
+  it("the box shows exactly what was typed (10D: uncontrolled — see forms-10d)", () => {
+    expect(product).toContain("defaultValue={value}");
+    expect(product).toContain("onChange({ name: now, product: null });");
   });
   it("multi-word search still matches every word", () => {
-    expect(product).toContain("const words = text.trim().toLowerCase().split(/\\s+/).filter(Boolean);");
+    expect(product).toContain("const words = searchWords(text);");
   });
   it("Send trims the ends but keeps inner spaces; multi-word names pass validation", () => {
     expect(materialFormErrors({ needProject: false, projectId: "", items: [{ name: "Retest item - discard", quantity: "2" }] })).toEqual({});

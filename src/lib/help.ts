@@ -120,6 +120,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "Pick a person, customer or project",
         steps: [
           "Tap the field and start typing a name — the list narrows as you type. Arrow keys and Enter work on a computer.",
+          "Type any words, in any order — part of a word is enough: **twin cable** finds “Twin & earth cable 2.5mm”.",
           "The ones you picked lately are listed first, under **Recent** (remembered on this device only). On a phone the search box is always at the top and the list stops above the keyboard.",
           "Esc or ✕ closes just the list — the form underneath stays as it was.",
           "For a project's team, tick everyone you need and tap **Done**; remove someone with the × on their name.",

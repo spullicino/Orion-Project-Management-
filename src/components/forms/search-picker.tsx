@@ -40,6 +40,8 @@ type Common = {
   emptyText?: string;
   /** Always at the top (e.g. "Other job (not a project)"), before Recent. */
   pinned?: PickItem[];
+  /** The list was closed without choosing anything (✕, Esc) — e.g. to say a required field is still empty. */
+  onDismiss?: () => void;
   className?: string;
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
@@ -84,7 +86,10 @@ export function SearchPicker({
             onChange(item.id, item);
             setOpen(false);
           }}
-          onClose={() => setOpen(false)}
+          onClose={() => {
+            setOpen(false);
+            if (!value) p.onDismiss?.();
+          }}
         />
       )}
     </>

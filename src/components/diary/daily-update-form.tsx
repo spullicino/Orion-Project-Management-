@@ -193,7 +193,7 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
         </p>
       )}
       <div className="grid gap-5 sm:grid-cols-[1fr_200px]">
-        <Field id="d-project" label="Project" required error={v.error("project")}>
+        <Field id="d-project" label="Project" required error={v.error("project")} onTouched={() => v.touch("project")}>
           <SearchPicker
             items={projects.map((p) => ({ id: p.id, label: p.name, icon: FolderKanban }))}
             pinned={[{ id: OTHER, label: "Other job (not a project)", sub: "A call-out, visit or small job", icon: Briefcase }]}
@@ -205,6 +205,7 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
             recentKey="projects"
             icon={FolderKanban}
             clearable={false}
+            onDismiss={() => afterClick(() => v.touch("project"))}
           />
         </Field>
         <Field id="d-date" label="Date" required error={v.error("date")}>

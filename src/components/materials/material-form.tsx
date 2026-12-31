@@ -49,7 +49,12 @@ export type MaterialFormItem = {
   /** The worker's suggestion: "" = let the manager decide. */
   suggested_source?: "" | "stores" | "supplier";
   suggested_supplier?: string;
+  /** This screen only: keeps each row's boxes attached to their row when one is removed. */
+  rowKey?: string;
 };
+
+let rowSeq = 0;
+const withRowKey = (it: MaterialFormItem): MaterialFormItem => (it.rowKey ? it : { ...it, rowKey: `row-${++rowSeq}` });
 
 const SUPPLIERS_CACHE = "orion:suppliers";
 /** Supplier names used before (kept on the phone so suggestions work without signal). */
@@ -92,7 +97,7 @@ export type MaterialFormStart = {
 };
 type Project = { id: string; name: string };
 
-const blank = (): MaterialFormItem => ({ name: "", quantity: "", unit: "pcs", note: "", product_id: null, suggested_source: "", suggested_supplier: "" });
+const blank = (): MaterialFormItem => withRowKey({ name: "", quantity: "", unit: "pcs", note: "", product_id: null, suggested_source: "", suggested_supplier: "" });
 
 /** New / reorder / edit a material request. New requests go through the phone's outbox (works offline). */
 export function MaterialForm({
@@ -117,7 +122,7 @@ export function MaterialForm({
   const { enqueueMaterial } = useOutbox();
   const [catalogue] = useState<Product[]>(() => (productList?.length ? productList : typeof window === "undefined" ? [] : cachedProducts()));
   const [projectId, setProjectId] = useState(fixedProject ?? (projects?.length === 1 ? projects[0].id : ""));
-  const [items, setItems] = useState<MaterialFormItem[]>(start.items?.length ? start.items : [blank()]);
+  const [items, setItems] = useState<MaterialFormItem[]>(() => (start.items?.length ? start.items.map(withRowKey) : [blank()]));
   const [neededBy, setNeededBy] = useState(start.needed_by ?? "");
   const [urgent, setUrgent] = useState(start.urgent ?? false);
   const [note, setNote] = useState(start.delivery_note ?? "");
@@ -258,7 +263,7 @@ export function MaterialForm({
       }
     >
           {!fixedProject && (
-            <Field id="mf-project" label="Project" required error={err("project")}>
+            <Field id="mf-project" label="Project" required error={err("project")} onTouched={() => v.touch("project")}>
               <SearchPicker
                 items={(projects ?? []).map((p) => ({ id: p.id, label: p.name, icon: FolderKanban }))}
                 value={projectId || null}
@@ -270,6 +275,7 @@ export function MaterialForm({
                 icon={FolderKanban}
                 clearable={false}
                 disabled={editing}
+                onDismiss={() => afterClick(() => v.touch("project"))}
               />
             </Field>
           )}
@@ -290,11 +296,16 @@ export function MaterialForm({
             )}
             {items.map((it, i) => (
               <div
-                key={i}
+                key={it.rowKey ?? i}
                 // Leaving a row you filled in part of: say what's missing now, not only on Send.
                 onBlur={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null) && (it.name.trim() || it.quantity.trim())) afterClick(() => v.touch(`items.${i}.name`, `items.${i}.quantity`));
+                  const next = e.relatedTarget as HTMLElement | null;
+                  if (e.currentTarget.contains(next)) return; // still in this row
+                  if (it.name.trim() || it.quantity.trim()) return afterClick(() => v.touch(`items.${i}.name`, `items.${i}.quantity`));
+                  // An empty row left for another box of the form (not Cancel / ✕): say an item is needed.
+                  if (next?.closest("[data-form-sheet]") && !next.closest("[data-sheet-cancel], [data-sheet-close]")) afterClick(() => v.touch("items"));
                 }}
+                data-item-row={i}
                 className={cn("grid gap-2 rounded-xl border p-3", (err(`items.${i}.name`) || err(`items.${i}.quantity`)) && "border-destructive")} data-invalid={err(`items.${i}.name`) || err(`items.${i}.quantity`) ? "" : undefined}>
                 <div className="flex gap-2">
                   <ProductPicker
@@ -303,7 +314,12 @@ export function MaterialForm({
                     productId={it.product_id ?? null}
                     label={`Item ${i + 1}`}
                     onChange={({ name, product }) => setItem(i, product ? { name, product_id: product.id, unit: product.unit } : { name, product_id: null })}
-                    invalid={!!err(`items.${i}.name`)}
+                    invalid={!!err(`items.${i}.name`) || (i === 0 && !!err("items"))}
+                    onLeaveEmpty={(next) => {
+                      // Name left empty in a row with a quantity: say what's missing now (empty rows: see the row).
+                      if (!next || next.closest(`[data-item-row="${i}"]`) || !next.closest("[data-form-sheet]") || next.closest("[data-sheet-cancel], [data-sheet-close]")) return;
+                      if (it.quantity.trim()) afterClick(() => v.touch(`items.${i}.name`));
+                    }}
                   />
                   {items.length > 1 && (
                     <Button type="button" variant="ghost" size="icon" onClick={() => setItems((xs) => xs.filter((_, j) => j !== i))} aria-label={`Remove item ${i + 1}`}>

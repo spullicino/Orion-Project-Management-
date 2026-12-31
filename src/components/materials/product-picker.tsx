@@ -1,9 +1,10 @@
 "use client";
 
 import { Check, PackageSearch, X } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { pushRecent, readRecent } from "@/lib/recents";
+import { matchesWords, searchWords } from "@/lib/text-search";
 import { cn } from "@/lib/utils";
 import type { Product } from "@/types/materials";
 
@@ -18,8 +19,11 @@ export function ProductPicker({
   onChange,
   label,
   invalid = false,
+  onLeaveEmpty,
 }: {
   invalid?: boolean;
+  /** Focus left the box with nothing in it (for "say what you need" straight away). */
+  onLeaveEmpty?: (next: HTMLElement | null) => void;
   products: Product[];
   value: string;
   productId: string | null;
@@ -28,17 +32,21 @@ export function ProductPicker({
 }) {
   const [open, setOpen] = useState(false);
   /**
-   * What's in the box is exactly what was typed — spaces included. The form gets every change, but
-   * never writes back into the box while typing (a rewrite mid-word can make a phone's keyboard drop
-   * the space it just added). It only takes the form's value when that changes from elsewhere: a
-   * product picked, or the next request after Send & add another.
+   * The box is the phone's, not React's (an uncontrolled input): what's in it is exactly what was
+   * typed, spaces and all. React never writes into it while someone types — on an iPhone a rewrite
+   * (or a trim) between a space and the next letter loses the space ("cable twin" → "cabletwin").
+   * The form hears every change; the box only takes the form's value when that changes from elsewhere
+   * (a product picked from the list).
    */
+  const box = useRef<HTMLInputElement>(null);
+  const typed = useRef(value);
   const [text, setText] = useState(value);
-  const [synced, setSynced] = useState(value);
-  if (value !== synced) {
-    setSynced(value);
-    if (value !== text) setText(value);
-  }
+  useLayoutEffect(() => {
+    if (value === typed.current) return; // our own typing coming back: leave the box alone
+    typed.current = value;
+    if (box.current && box.current.value !== value) box.current.value = value;
+    setText(value);
+  }, [value]);
   const [active, setActive] = useState(0);
   const listId = useId();
   const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -46,24 +54,22 @@ export function ProductPicker({
   // Nothing typed yet: the products this phone asked for lately come first.
   const [recent] = useState(() => readRecent("products"));
   const matches = useMemo(() => {
-    const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const words = searchWords(text);
     if (!words.length && recent.length) {
       const byId = new Map(products.map((p) => [p.id, p]));
       const rec = recent.map((id) => byId.get(id)).filter((p): p is Product => !!p);
       return [...rec, ...products.filter((p) => !recent.includes(p.id))].slice(0, 30);
     }
-    const list = products.filter((p) => {
-      const hay = `${p.name} ${p.category ?? ""} ${p.code ?? ""}`.toLowerCase();
-      return words.every((w) => hay.includes(w));
-    });
+    const list = products.filter((p) => matchesWords(`${p.name} ${p.category ?? ""} ${p.code ?? ""}`, words));
     return list.slice(0, 30);
   }, [products, text, recent]);
   const recentCount = text.trim() ? 0 : matches.filter((p) => recent.includes(p.id)).length;
 
   const pick = (p: Product) => {
     pushRecent("products", p.id);
+    typed.current = p.name;
+    if (box.current) box.current.value = p.name;
     setText(p.name);
-    setSynced(p.name);
     onChange({ name: p.name, product: p });
     setOpen(false);
   };
@@ -72,25 +78,21 @@ export function ProductPicker({
   return (
     <div className="relative flex-1">
       <Input
-        value={text}
+        ref={box}
+        defaultValue={value}
         onChange={(e) => {
-          const typed = e.target.value;
-          setText(typed);
-          setSynced(typed);
-          onChange({ name: typed, product: null });
+          const now = e.target.value;
+          typed.current = now;
+          setText(now);
+          onChange({ name: now, product: null });
           setOpen(true);
           setActive(0);
         }}
         onFocus={() => setOpen(true)}
-        onBlur={() => {
+        // Nothing is trimmed here — Send trims the ends.
+        onBlur={(e) => {
           blurTimer.current = setTimeout(() => setOpen(false), 150);
-          // Leaving the box: tidy the ends (inner spaces stay as typed).
-          const tidy = text.trim();
-          if (tidy !== text && !productId) {
-            setText(tidy);
-            setSynced(tidy);
-            onChange({ name: tidy, product: null });
-          }
+          if (!e.currentTarget.value.trim()) onLeaveEmpty?.(e.relatedTarget as HTMLElement | null);
         }}
         onKeyDown={(e) => {
           // Esc closes this list only (the form around it notices the open list and stays open).
@@ -119,6 +121,10 @@ export function ProductPicker({
         aria-autocomplete="list"
         aria-activedescendant={showList && matches[active] ? `${listId}-${active}` : undefined}
         maxLength={200}
+        // Product names aren't sentences: no autocorrect swapping words (and the space after them).
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
         className={cn(productId && "border-emerald-600/60 pr-9")}
       />
       {productId && <Check className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-emerald-700 dark:text-emerald-400" aria-label="From the product list" />}

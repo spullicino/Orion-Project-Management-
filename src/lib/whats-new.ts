@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-07-product-search",
+    date: "2027-01-07",
+    title: "🔎 Product search finds words in any order",
+    body: "In a material request, “cable twin”, “twin cable” or just “twin” all find “Twin & earth cable 2.5mm” — and the same goes for every search list (projects, people, customers). Item names keep every space you type, on every row, and a Project or Item left empty tells you straight away.",
+    help: "/help#forms",
+  },
+  {
     id: "2027-01-06-forms-small-fixes",
     date: "2027-01-06",
     title: "✍️ Material items keep their spaces",
