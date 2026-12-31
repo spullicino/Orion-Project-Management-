@@ -58,9 +58,9 @@ describe("+ Create", () => {
 
 describe("More", () => {
   it("daily work first; same names as the sidebar; permission-filtered", () => {
-    expect(moreNav(TECH).map((i) => i.label)).toEqual(["My Tasks", "Schedule", "Material requests", "Daily Update", "Chats", "Personal", "Help", "Profile"]);
-    expect(moreNav(MANAGER).map((i) => i.label)).toEqual(["My Tasks", "Schedule", "Material requests", "Daily Update", "Chats", "Time & Attendance", PROJECT_CUSTOMERS, "Personal", "Products", "Help", "Profile"]);
-    expect(moreNav(ADMIN).map((i) => i.label)).toEqual(["My Tasks", "Schedule", "Material requests", "Daily Update", "Chats", "Time & Attendance", CUSTOMERS_AND_SITES, "Personal", "Products", "Help", "Profile", "Admin"]);
+    expect(moreNav(TECH).map((i) => i.label)).toEqual(["Inbox", "My Work", "Needs attention", "Schedule", "Material requests", "Daily Update", "Chats", "Personal", "Help", "Profile"]);
+    expect(moreNav(MANAGER).map((i) => i.label)).toEqual(["Inbox", "My Work", "Needs attention", "Schedule", "Material requests", "Daily Update", "Chats", "Time & Attendance", PROJECT_CUSTOMERS, "Personal", "Products", "Help", "Profile"]);
+    expect(moreNav(ADMIN).map((i) => i.label)).toEqual(["Inbox", "My Work", "Needs attention", "Schedule", "Material requests", "Daily Update", "Chats", "Time & Attendance", CUSTOMERS_AND_SITES, "Personal", "Products", "Help", "Profile", "Admin"]);
     for (const role of ROLES)
       for (const aftersales of [false, true]) {
         const sidebar = new Map(sidebarGroups({ role, aftersales, attendance: true }).flatMap((g) => g.items).map((i) => [i.href, i.label]));
@@ -68,8 +68,9 @@ describe("More", () => {
         for (const item of moreNav({ role, aftersales, attendance: true })) if (item.href !== "/profile") expect(item.label, `${role} ${item.href}`).toBe(sidebar.get(item.href));
       }
   });
-  it("a technician reaches My Tasks, Schedule, Material requests and Daily Update in two taps (More → item)", () => {
-    for (const a of [TECH, TECH_AS]) expect(hrefs(moreNav(a))).toEqual(expect.arrayContaining(["/my-tasks", "/schedule", "/materials", "/daily-update"]));
+  it("a technician reaches My Work, Schedule, Material requests and Daily Update in two taps (More → item)", () => {
+    // Prompt 7: My Work (all their work, tasks included) replaces the My Tasks row; My Tasks opens from it.
+    for (const a of [TECH, TECH_AS]) expect(hrefs(moreNav(a))).toEqual(expect.arrayContaining(["/work", "/schedule", "/materials", "/daily-update"]));
   });
   it("Activity and the audit log stay off the phone menu", () => {
     expect(hrefs(moreNav(ADMIN))).not.toContain("/admin/activity");
@@ -116,28 +117,28 @@ describe("desktop sidebar groups", () => {
   const groups = (a: Access) => sidebarGroups(a).map((g) => `${g.label}: ${g.items.map((i) => i.label).join(", ")}`);
   it("technician, manager and admin, with and without the modules", () => {
     expect(groups(TECH)).toEqual([
-      "Today: Today, Notifications, My Tasks, Daily Update",
+      "Today: Today, Inbox, My Work, Needs attention, Notifications, Daily Update",
       "Work: Projects, Schedule, Chats",
       "Operations: Material requests",
       "People & clients: Personal",
       "Support: Help",
     ]);
     expect(groups({ role: "technician", aftersales: true, attendance: true })).toEqual([
-      "Today: Today, Notifications, My Tasks, Daily Update",
+      "Today: Today, Inbox, My Work, Needs attention, Notifications, Daily Update",
       "Work: Projects, Aftersales, Schedule, Chats",
       "Operations: Time & Attendance, Material requests, Maintenance",
       "People & clients: Personal",
       "Support: Help",
     ]);
     expect(groups(MANAGER)).toEqual([
-      "Today: Today, Notifications, My Tasks, Daily Update",
+      "Today: Today, Inbox, My Work, Needs attention, Notifications, Daily Update",
       "Work: Projects, Schedule, Chats",
       "Operations: Time & Attendance, Material requests, Products",
       `People & clients: ${PROJECT_CUSTOMERS}, Personal`,
       "Support: Help",
     ]);
     expect(groups(ADMIN)).toEqual([
-      "Today: Today, Notifications, My Tasks, Daily Update",
+      "Today: Today, Inbox, My Work, Needs attention, Notifications, Daily Update",
       "Work: Projects, Aftersales, Schedule, Chats",
       "Operations: Time & Attendance, Material requests, Maintenance, Products",
       `People & clients: ${CUSTOMERS_AND_SITES}, Personal`,
@@ -163,16 +164,18 @@ describe("desktop sidebar groups", () => {
       for (const aftersales of [false, true])
         for (const attendance of [false, true]) {
           const now = sidebarGroups({ role, aftersales, attendance }).flatMap((g) => g.items.map((i) => i.href));
-          expect(now, `${role} aftersales=${aftersales} attendance=${attendance}`).toEqual(expect.arrayContaining(previousSidebar(role, aftersales, attendance)));
-          // New: Maintenance, only with Aftersales. Nothing else was added.
-          expect(now.filter((h) => !previousSidebar(role, aftersales, attendance).includes(h))).toEqual(aftersales ? ["/aftersales/maintenance"] : []);
+          // My Tasks has no row of its own any more: My Work lights up on its pages and links to it.
+          expect(now, `${role} aftersales=${aftersales} attendance=${attendance}`).toEqual(expect.arrayContaining(previousSidebar(role, aftersales, attendance).filter((h) => h !== "/my-tasks")));
+          expect(activeHref("/my-tasks", now)).toBe("/work");
+          // New: the three queues (Prompt 7) and Maintenance (only with Aftersales). Nothing else was added.
+          expect(now.filter((h) => !previousSidebar(role, aftersales, attendance).includes(h))).toEqual(["/inbox", "/work", "/attention", ...(aftersales ? ["/aftersales/maintenance"] : [])]);
           expect(new Set(now).size).toBe(now.length);
         }
   });
-  it("My Tasks, Schedule and Material requests are in the first three groups, near the top", () => {
+  it("My Work, Schedule and Material requests are in the first three groups, near the top", () => {
     for (const a of [TECH, TECH_AS, MANAGER, ADMIN]) {
       const flat = sidebarGroups(a).slice(0, 3).flatMap((g) => g.items.map((i) => i.href));
-      expect(flat).toEqual(expect.arrayContaining(["/my-tasks", "/schedule", "/materials"]));
+      expect(flat).toEqual(expect.arrayContaining(["/work", "/schedule", "/materials"]));
     }
   });
   it("one item lit at a time (Maintenance, not Aftersales too)", () => {

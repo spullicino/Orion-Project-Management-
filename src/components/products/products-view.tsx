@@ -1,5 +1,6 @@
 "use client";
 
+import { todayISO } from "@/lib/board";
 import {
   Archive,
   ArchiveRestore,
@@ -243,7 +244,7 @@ async function exportProducts(products: Product[], includeRetired: boolean) {
         ...(includeRetired ? [p.active ? "Active" : "Retired"] : []),
       ].map((value) => ({ value })),
     );
-    const day = new Date().toLocaleDateString("en-CA");
+    const day = todayISO();
     await writeXlsxFile([head, ...rows], {
       sheet: "Products",
       columns: [

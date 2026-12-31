@@ -7,14 +7,15 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { slaInfo, TICKET_PRIORITIES, TICKET_PRIORITY, TICKET_VIEWS, ticketRef, type TicketView } from "@/lib/aftersales";
+import { todayISO } from "@/lib/board";
 import { cn } from "@/lib/utils";
 import type { AsCategory, TicketRow } from "@/types/aftersales";
 import { PriorityPill, SlaPill, StatusPill } from "./pills";
 
 const when = (iso: string) => {
   const d = new Date(iso);
-  const today = new Date();
-  const same = d.toDateString() === today.toDateString();
+  // Same Malta day (not the server's or the browser's own day).
+  const same = todayISO(d) === todayISO();
   return new Intl.DateTimeFormat("en-GB", same ? { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Malta" } : { day: "numeric", month: "short", timeZone: "Europe/Malta" }).format(d);
 };
 

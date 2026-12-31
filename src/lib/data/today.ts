@@ -69,7 +69,8 @@ export async function loadMyDay(supabase: Db, profile: Pick<Profile, "id" | "rol
       : null;
 
   const items: TodayItem[] = [...(tickets?.today ?? [])];
-  const openTasks = tasks.filter((t) => !t.completed_at);
+  // A task in a "done" column is done, even before it's ticked complete (same rule as My Work).
+  const openTasks = tasks.filter((t) => !t.completed_at && !t.status?.is_done);
   for (const t of openTasks)
     if (t.due_date && t.due_date <= today)
       items.push({ key: `task:${t.id}`, kind: "task", title: t.title, start: null, end: null, project: t.project, href: `/projects/${t.project_id}/board?task=${t.id}`, overdue: t.due_date < today });

@@ -67,7 +67,7 @@ const scheduleRows = (b: NonNullable<TeamDay["bookings"]>): AttentionRow[] => [
 
 const materialRows = (m: TeamDay["materials"]) => ({
   waiting: { key: "materials-new", label: "Material requests waiting", detail: "Nobody has acted on them yet", count: m.waiting, href: "/materials?show=new", tone: "warn" } as AttentionRow,
-  late: { key: "materials-late", label: "Materials late (waiting for parts)", count: m.late, href: "/materials?show=late", tone: "warn" } as AttentionRow,
+  late: { key: "materials-late", label: "Materials overdue (waiting for parts)", detail: "Past the needed-by date", count: m.late, href: "/materials?show=late", tone: "warn" } as AttentionRow,
 });
 
 type Block = { id: string; title: string; icon: LucideIcon; rows: AttentionRow[]; extra?: React.ReactNode; empty: string; aside?: React.ReactNode; limit?: number };

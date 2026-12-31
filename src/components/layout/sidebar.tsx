@@ -19,7 +19,7 @@ import { CountBadge } from "./bottom-tabs";
 import { RefreshButton } from "@/components/pwa/refresh";
 import { SearchButton } from "./search";
 
-export type Badges = { newRequests: number; ticketCount: number; punchedIn: boolean };
+export type Badges = { newRequests: number; ticketCount: number; punchedIn: boolean; inboxActions: number; workOverdue: number };
 
 /** What an item's badge counts, from data the app already loads (0: no badge). */
 function badgeFor(href: string, badges: Badges, notifications: number, unread: number): { count: number; label: string } | null {
@@ -27,6 +27,8 @@ function badgeFor(href: string, badges: Badges, notifications: number, unread: n
   if (href === "/chats") return { count: unread, label: "unread messages" };
   if (href === "/materials") return { count: badges.newRequests, label: "new material requests" };
   if (href === "/aftersales") return { count: badges.ticketCount, label: "tickets for you" };
+  if (href === "/inbox") return { count: badges.inboxActions, label: "decisions waiting for you" };
+  if (href === "/work") return { count: badges.workOverdue, label: "overdue" };
   return null;
 }
 
@@ -50,13 +52,14 @@ export function ItemBadge({ href, badges, notifications, unread, collapsed }: { 
   return <CountBadge count={b.count} label={b.label} />;
 }
 
-function NavLink({ item, active, badges, notifications, unread, collapsed, source }: { item: NavItem; active: boolean; badges: Badges; notifications: number; unread: number; collapsed: boolean; source?: string }) {
+function NavLink({ item, active, badges, notifications, unread, collapsed, source, onGo }: { item: NavItem; active: boolean; badges: Badges; notifications: number; unread: number; collapsed: boolean; source?: string; onGo?: (e: React.MouseEvent) => void }) {
   const Icon = item.icon;
   const b = badgeFor(item.href, badges, notifications, unread);
   const count = b && badgeText(b.count) ? ` (${badgeText(b.count)})` : "";
   return (
     <Link
       href={item.href}
+      onClick={onGo}
       aria-current={active ? "page" : undefined}
       title={collapsed ? item.label + count : undefined}
       data-count={b ? b.count : undefined}
@@ -81,6 +84,12 @@ function NavLink({ item, active, badges, notifications, unread, collapsed, sourc
   );
 }
 
+/** The one lit menu item: the page being opened (while it loads), otherwise the current page's. */
+export function litHref(pathname: string, hrefs: string[], going: { href: string; from: string } | null) {
+  if (going && going.from === pathname && hrefs.includes(going.href)) return going.href;
+  return activeHref(pathname, hrefs);
+}
+
 /** A menu link that kept focus from before a page change (and isn't the current page) loses it. */
 export function releaseStaleFocus(menu: Pick<HTMLElement, "contains"> | null, focused: Element | null) {
   if (!menu || !focused || !menu.contains(focused)) return false;
@@ -97,6 +106,8 @@ export function Sidebar({
   attendance = false,
   ticketCount = null,
   punchedIn = null,
+  inboxActions = null,
+  workOverdue = null,
   initialCollapsed = false,
 }: {
   profile: Profile;
@@ -109,13 +120,26 @@ export function Sidebar({
   attendance?: boolean;
   ticketCount?: number | null;
   punchedIn?: boolean | null;
+  inboxActions?: number | null;
+  workOverdue?: number | null;
   /** From the cookie: the menu was collapsed last time on this device. */
   initialCollapsed?: boolean;
 }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const groups = sidebarGroups({ role: profile.role, aftersales, attendance });
-  const current = activeHref(pathname, groups.flatMap((g) => g.items.map((i) => i.href)));
+  // While a clicked page loads, only it is lit (not it and the page you're leaving).
+  const [going, setGoing] = useState<{ href: string; from: string } | null>(null);
+  const current = litHref(pathname, groups.flatMap((g) => g.items.map((i) => i.href)), going);
+  // Once a page arrives the click is spent (so Back to the page it was clicked on doesn't relight it).
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the router moved: forget the pending click
+  useEffect(() => setGoing(null), [pathname]);
+  // A page that never arrives (offline, an error) doesn't keep its item lit.
+  useEffect(() => {
+    if (!going) return;
+    const t = setTimeout(() => setGoing(null), 8000);
+    return () => clearTimeout(t);
+  }, [going]);
   const { count: notifications, source: notificationsSource, refresh: refreshNotifications } = useNotifications();
   const { unread, refresh: refreshUnread } = useUnread();
   const asideRef = useRef<HTMLElement>(null);
@@ -132,14 +156,14 @@ export function Sidebar({
   // on open, on every page change and on coming back to the window — at most every 10 seconds, and
   // only on computers (on phones this menu is hidden; the phone badges are left as they were).
   // Only a proven number replaces a count; an unknown (failed or empty answer) keeps what is shown.
-  const [live, setLive] = useState<Badges>(() => mergeBadges<Badges>({ newRequests: 0, ticketCount: 0, punchedIn: false }, { newRequests, ticketCount, punchedIn }));
+  const [live, setLive] = useState<Badges>(() => mergeBadges<Badges>({ newRequests: 0, ticketCount: 0, punchedIn: false, inboxActions: 0, workOverdue: 0 }, { newRequests, ticketCount, punchedIn, inboxActions, workOverdue }));
   // eslint-disable-next-line react-hooks/set-state-in-effect -- newer proven counts from the server (Refresh) replace ours
-  useEffect(() => setLive((shown) => mergeBadges(shown, { newRequests, ticketCount, punchedIn })), [newRequests, ticketCount, punchedIn]);
+  useEffect(() => setLive((shown) => mergeBadges(shown, { newRequests, ticketCount, punchedIn, inboxActions, workOverdue })), [newRequests, ticketCount, punchedIn, inboxActions, workOverdue]);
   // Unknown from the server after a reload: the last proven counts in this tab; proven ones are saved.
   useEffect(() => {
     const m = recallBadges(profile.id);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage is only readable after mount
-    setLive((shown) => mergeBadges(shown, { newRequests: newRequests ?? (m.newRequests as number | undefined), ticketCount: ticketCount ?? (m.ticketCount as number | undefined), punchedIn: punchedIn ?? (m.punchedIn as boolean | undefined) }));
+    setLive((shown) => mergeBadges(shown, { newRequests: newRequests ?? (m.newRequests as number | undefined), ticketCount: ticketCount ?? (m.ticketCount as number | undefined), punchedIn: punchedIn ?? (m.punchedIn as boolean | undefined), inboxActions: inboxActions ?? (m.inboxActions as number | undefined), workOverdue: workOverdue ?? (m.workOverdue as number | undefined) }));
     // Only on mount: later props are merged by the effect above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile.id]);
@@ -157,7 +181,7 @@ export function Sidebar({
       const res = await refreshBadges(shown).catch(() => null);
       if (!res?.ok || !res.data) return;
       const c = res.data;
-      setLive((now) => mergeBadges(now, { newRequests: c.newRequests, ticketCount: c.ticketCount, punchedIn: c.punchedIn }));
+      setLive((now) => mergeBadges(now, { newRequests: c.newRequests, ticketCount: c.ticketCount, punchedIn: c.punchedIn, inboxActions: c.inboxActions, workOverdue: c.workOverdue }));
       // Notifications and Chats live in their providers: they ask again and take only a proven number.
       if (c.notifications !== null && c.notifications !== shown.notifications) refreshNotifications();
       if (c.unread !== null && c.unread !== shown.unread) refreshUnread();
@@ -219,7 +243,21 @@ export function Sidebar({
             </p>
             {collapsed && n > 0 && <div className="mx-2 mb-2 h-px bg-border" aria-hidden />}
             {g.items.map((item) => (
-              <NavLink key={item.href} item={item} active={item.href === current} badges={badges} notifications={notifications} unread={unread} collapsed={collapsed} source={notificationsSource} />
+              <NavLink
+                key={item.href}
+                item={item}
+                active={item.href === current}
+                badges={badges}
+                notifications={notifications}
+                unread={unread}
+                collapsed={collapsed}
+                source={notificationsSource}
+                onGo={(e) => {
+                  // A new tab / window (Ctrl, ⌘, Shift, middle click) doesn't leave this page.
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  setGoing({ href: item.href, from: pathname });
+                }}
+              />
             ))}
           </div>
         ))}

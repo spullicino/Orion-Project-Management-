@@ -273,7 +273,7 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
                 setQ(e.target.value);
                 setActive(0);
               }}
-              placeholder="Search, or type a command (e.g. ticket, daily update)…"
+              placeholder={SEARCH_PLACEHOLDER}
               aria-label="Search or type a command"
               role="combobox"
               aria-expanded
@@ -302,7 +302,7 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
                 )}
               </section>
             ))}
-            {text && !busy && !tooShort && doneFor === text && !flat.length && <p className="p-3 text-sm text-muted-foreground">Nothing found for “{text}”.</p>}
+            {text && !flat.length && <NoMatch state={noMatchState({ tooShort, busy, answered: doneFor === text })} text={text} />}
           </div>
           <p className="hidden shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t px-4 py-2.5 text-xs leading-5 text-muted-foreground md:flex">
             <span><kbd className="rounded border px-1">↑</kbd> <kbd className="rounded border px-1">↓</kbd> move</span>
@@ -314,3 +314,31 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
     </D.Root>
   );
 }
+
+/** Short enough not to be cut off on a phone (the examples are in the empty state instead). */
+export const SEARCH_PLACEHOLDER = "Search or type a command…";
+
+/** What an empty result list means right now. */
+export function noMatchState(o: { tooShort: boolean; busy: boolean; answered: boolean }): "short" | "searching" | "none" {
+  if (o.tooShort) return "short";
+  return o.busy || !o.answered ? "searching" : "none";
+}
+
+/** Nothing to show for what was typed: say why, and what to try. */
+function NoMatch({ state, text }: { state: ReturnType<typeof noMatchState>; text: string }) {
+  if (state === "searching")
+    return (
+      <p role="status" className="flex items-center gap-2 p-3 text-sm text-muted-foreground" data-no-match="searching">
+        <Loader2 className="size-4 animate-spin" aria-hidden /> Searching…
+      </p>
+    );
+  return (
+    <div role="status" className="grid gap-1 px-3 py-6 text-center" data-no-match={state}>
+      <p className="font-medium">{state === "short" ? "Keep typing…" : <>Nothing matches “{text}”</>}</p>
+      <p className="text-sm text-muted-foreground">
+        {state === "short" ? "Type 2 or more letters, or a ticket number." : "Try a ticket number, a customer, site or project name, or a command like “ticket” or “daily update”."}
+      </p>
+    </div>
+  );
+}
+

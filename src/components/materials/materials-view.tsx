@@ -182,7 +182,7 @@ export function MaterialsView({
         <StatusPill status={r.status} />
         {r.urgent && <UrgentBadge />}
         {r.late && (
-          <span className="text-sm font-medium text-destructive">Late</span>
+          <span className="text-sm font-medium text-destructive">Overdue</span>
         )}
         {showProject && (
           <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -315,7 +315,7 @@ export function MaterialsView({
               >
                 <option value="open">Open requests</option>
                 <option value="new">New – nobody has acted yet</option>
-                <option value="late">Late</option>
+                <option value="late">Overdue – past the needed-by date</option>
                 <option value="mine">My requests</option>
                 <option value="all">All requests</option>
                 {manageable.length > 0 && (
@@ -422,7 +422,7 @@ export function MaterialsView({
                           )}
                           {g.late > 0 && (
                             <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-destructive">
-                              {g.late} late
+                              {g.late} overdue
                             </span>
                           )}
                         </span>

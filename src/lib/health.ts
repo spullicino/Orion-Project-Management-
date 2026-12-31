@@ -54,7 +54,8 @@ export { HEALTH_LABEL } from "@/lib/status";
 export function healthSummary(h: ProjectHealth) {
   const parts: string[] = [];
   if (h.past_end) parts.push("planned end date has passed");
-  if (h.red) parts.push(`${h.red} late`);
+  // "Overdue or held up": red counts overdue tasks and tasks waiting for an overdue one.
+  if (h.red) parts.push(`${h.red} overdue or held up`);
   if (h.amber) parts.push(`${h.amber} need attention`);
   return parts.length ? parts.join(" · ") : "No late or risky tasks";
 }

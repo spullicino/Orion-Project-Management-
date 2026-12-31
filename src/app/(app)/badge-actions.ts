@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 const count = z.number().int().min(0).max(100_000);
 /** What the menu shows now — only used to log a count that drops to 0. */
 const shownSchema = z
-  .object({ unread: count, notifications: count, newRequests: count, ticketCount: count, punchedIn: z.boolean() })
+  .object({ unread: count, notifications: count, newRequests: count, ticketCount: count, punchedIn: z.boolean(), inboxActions: count, workOverdue: count })
   .partial()
   .optional();
 
@@ -26,7 +26,7 @@ export async function refreshBadges(shown?: z.input<typeof shownSchema>): Promis
   const c = await loadBadgeCounts(await createClient(), me, "refresh");
   // Evidence for the logs: the server says 0 where the menu was showing a number.
   if (before.success && before.data) {
-    for (const k of ["unread", "notifications", "newRequests", "ticketCount"] as const) {
+    for (const k of ["unread", "notifications", "newRequests", "ticketCount", "inboxActions", "workOverdue"] as const) {
       const was = before.data[k];
       if (was && c[k] === 0) logBadge(k, "refresh", me.id, `dropped from ${was} to a proven 0`);
     }

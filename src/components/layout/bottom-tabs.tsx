@@ -8,7 +8,7 @@ import { UnreadBadge, useUnread } from "@/components/chat/unread-provider";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import type { AppRole } from "@/types/database";
-import { createActions, isActive, moreNav, phoneTabs, type Access, type NavItem, badgeText } from "./nav-items";
+import { activeHref, createActions, moreNav, phoneActiveTab, phoneTabs, type Access, type NavItem, badgeText } from "./nav-items";
 
 /**
  * Phone bottom bar (hidden on computers): Today · Projects · + Create · Aftersales (or Schedule) · More.
@@ -21,6 +21,8 @@ export function BottomTabs({
   attendance = false,
   punchedIn = false,
   ticketCount = 0,
+  inboxActions = 0,
+  workOverdue = 0,
 }: {
   role: AppRole;
   /** New material requests (managers): shown on Material requests in More. */
@@ -31,6 +33,10 @@ export function BottomTabs({
   punchedIn?: boolean;
   /** Open tickets assigned to me + open ones nobody has. */
   ticketCount?: number;
+  /** Inbox: decisions waiting for me (Action required). */
+  inboxActions?: number;
+  /** My Work: my overdue rows. */
+  workOverdue?: number;
 }) {
   const pathname = usePathname();
   const access: Access = { role, aftersales, attendance };
@@ -40,8 +46,10 @@ export function BottomTabs({
   const { unread } = useUnread();
   const showsMaterials = more.some((i) => i.href === "/materials");
   // More is "open" when you're on one of its pages (not on a tab's).
-  const tabHrefs = tabs.flatMap((t) => (t.href ? [t.href] : []));
-  const onMorePage = !tabHrefs.some((h) => isActive(pathname, h)) && more.some((i) => isActive(pathname, i.href));
+  // The one lit item in More (Admin → Activity / Audit log light Admin, which opens them).
+  const moreCurrent = activeHref(pathname, more.map((i) => i.href)) ?? (pathname.startsWith("/admin/") ? "/admin" : undefined);
+  const lit = phoneActiveTab(pathname, access);
+  const onMorePage = lit === "more";
 
   const tabClass = (active: boolean) =>
     cn(
@@ -71,7 +79,7 @@ export function BottomTabs({
                   <button type="button" onClick={() => setSheet("more")} className={tabClass(onMorePage)} aria-haspopup="dialog">
                     <span className="relative flex h-8 items-center">
                       <Menu className={cn("size-6", onMorePage && "stroke-[2.4]")} aria-hidden />
-                      {(unread > 0 || (showsMaterials && newRequests > 0)) && (
+                      {(unread > 0 || (showsMaterials && newRequests > 0) || inboxActions > 0 || workOverdue > 0) && (
                         <span className="absolute -right-1 top-0.5 size-2.5 rounded-full bg-destructive ring-2 ring-card" role="img" aria-label="Something new in More" />
                       )}
                     </span>
@@ -79,7 +87,7 @@ export function BottomTabs({
                   </button>
                 </li>
               );
-            const active = isActive(pathname, t.href!);
+            const active = lit === t.key;
             const Icon = t.icon!;
             return (
               <li key={t.key}>
@@ -127,7 +135,7 @@ export function BottomTabs({
             <ul className="grid gap-1">
               {more.map((item) => (
                 <li key={item.href}>
-                  <MoreLink item={item} active={isActive(pathname, item.href)} onGo={() => setSheet(null)} newRequests={newRequests} punchedIn={punchedIn} />
+                  <MoreLink item={item} active={item.href === moreCurrent} onGo={() => setSheet(null)} newRequests={newRequests} punchedIn={punchedIn} inboxActions={inboxActions} workOverdue={workOverdue} />
                 </li>
               ))}
             </ul>
@@ -138,7 +146,7 @@ export function BottomTabs({
   );
 }
 
-function MoreLink({ item, active, onGo, newRequests, punchedIn }: { item: NavItem; active: boolean; onGo: () => void; newRequests: number; punchedIn: boolean }) {
+function MoreLink({ item, active, onGo, newRequests, punchedIn, inboxActions, workOverdue }: { item: NavItem; active: boolean; onGo: () => void; newRequests: number; punchedIn: boolean; inboxActions: number; workOverdue: number }) {
   const Icon = item.icon;
   return (
     <Link
@@ -157,6 +165,8 @@ function MoreLink({ item, active, onGo, newRequests, punchedIn }: { item: NavIte
       </span>
       {item.href === "/chats" && <UnreadBadge />}
       {item.href === "/materials" && <CountBadge count={newRequests} label="new material requests" />}
+      {item.href === "/inbox" && <CountBadge count={inboxActions} label="decisions waiting for you" />}
+      {item.href === "/work" && <CountBadge count={workOverdue} label="overdue" />}
       {item.href === "/attendance" && punchedIn && <span className="size-2.5 rounded-full bg-success" role="img" aria-label="punched in" />}
     </Link>
   );

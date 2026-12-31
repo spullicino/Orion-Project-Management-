@@ -1,4 +1,4 @@
-import { Activity, Bell, Boxes, CalendarDays, CalendarPlus, Clock, Headset, History, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, FolderPlus, House, ListChecks, MessagesSquare, ShieldCheck, SquareCheckBig, Ticket, UserRound, Wrench, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Inbox, ListTodo, TriangleAlert, Boxes, CalendarDays, CalendarPlus, Clock, Headset, History, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, FolderPlus, House, ListChecks, MessagesSquare, ShieldCheck, SquareCheckBig, Ticket, UserRound, Wrench, type LucideIcon } from "lucide-react";
 import { hasRole } from "@/lib/auth/roles";
 import type { AppRole } from "@/types/database";
 
@@ -66,6 +66,11 @@ export const AFTERSALES_ITEM: NavItem = { href: "/aftersales", label: "Aftersale
 export const ATTENDANCE_ITEM: NavItem = { href: "/attendance", label: "Time & Attendance", icon: Clock };
 /** Aftersales → Maintenance (the page only needs the Aftersales module). */
 export const MAINTENANCE_ITEM: NavItem = { href: "/aftersales/maintenance", label: "Maintenance", icon: Wrench };
+/** The three queues (Prompt 7): decisions & mentions, everything I own, and what's blocked. */
+export const INBOX_ITEM: NavItem = { href: "/inbox", label: "Inbox", icon: Inbox, description: "Decisions waiting for you, mentions, updates" };
+export const WORK_ITEM: NavItem = { href: "/work", label: "My Work", icon: ListTodo, description: "Everything you own, by due date" };
+export const ATTENTION_ITEM: NavItem = { href: "/attention", label: "Needs attention", icon: TriangleAlert, description: "What's blocked or slipping" };
+export const QUEUE_ITEMS = [INBOX_ITEM, WORK_ITEM, ATTENTION_ITEM];
 /** Your notifications (on phones: the 🔔 in the top bar). */
 export const NOTIFICATIONS_ITEM: NavItem = { href: "/notifications", label: "Notifications", icon: Bell };
 
@@ -78,7 +83,8 @@ export type SidebarGroup = { key: "today" | "work" | "operations" | "people" | "
 
 /** Which places go in which sidebar group, in order. Anything the person can't open is left out. */
 const SIDEBAR_LAYOUT: { key: SidebarGroup["key"]; label: string; hrefs: string[] }[] = [
-  { key: "today", label: "Today", hrefs: ["/home", "/notifications", "/my-tasks", "/daily-update"] },
+  // My Tasks (where tasks are edited) opens from My Work and Ctrl K; its pages light up My Work.
+  { key: "today", label: "Today", hrefs: ["/home", "/inbox", "/work", "/attention", "/notifications", "/daily-update"] },
   { key: "work", label: "Work", hrefs: ["/projects", "/aftersales", "/schedule", "/chats"] },
   { key: "operations", label: "Operations", hrefs: ["/attendance", "/materials", "/aftersales/maintenance", "/products"] },
   { key: "people", label: "People & clients", hrefs: ["/clients", "/personal"] },
@@ -94,6 +100,7 @@ const SIDEBAR_LAYOUT: { key: SidebarGroup["key"]; label: string; hrefs: string[]
 export function sidebarGroups(a: Access): SidebarGroup[] {
   const pool: NavItem[] = [
     ...PRIMARY_NAV,
+    ...QUEUE_ITEMS,
     NOTIFICATIONS_ITEM,
     ...(a.aftersales ? [AFTERSALES_ITEM, MAINTENANCE_ITEM] : []),
     ...(a.attendance ? [ATTENDANCE_ITEM] : []),
@@ -119,6 +126,18 @@ export function badgeText(count: number): string | null {
 }
 
 // ------------------------------------------------------------------ Phones
+
+/**
+ * Which bottom tab is lit: a tab's own pages light that tab; Notifications (the 🔔 in the top bar)
+ * lights none; every other page — More's items and their sub-pages (Admin → Activity, a leave
+ * request…) — lights More.
+ */
+export function phoneActiveTab(pathname: string, a: Access): PhoneTab["key"] | null {
+  const tab = phoneTabs(a).find((t) => t.href && isActive(pathname, t.href));
+  if (tab) return tab.key;
+  if (under(pathname, "/notifications")) return null;
+  return "more";
+}
 
 
 /** A bottom-bar tab: a link, or a button that opens the Create or More sheet. */
@@ -150,8 +169,8 @@ export function phoneTabs(a: Access): PhoneTab[] {
  * same names as the sidebar. Activity (top-bar icon) and the audit log (from Admin) aren't listed.
  */
 export function moreNav(a: Access): NavItem[] {
-  const byHref = new Map([...PRIMARY_NAV, ATTENDANCE_ITEM, ...secondaryNav(a.role, a.aftersales)].map((i) => [i.href, i]));
-  const order = ["/my-tasks", "/schedule", "/materials", "/daily-update", "/chats", "/attendance", "/clients", "/personal", "/products", "/help", "/profile", "/admin"];
+  const byHref = new Map([...PRIMARY_NAV, ...QUEUE_ITEMS, ATTENDANCE_ITEM, ...secondaryNav(a.role, a.aftersales)].map((i) => [i.href, i]));
+  const order = ["/inbox", "/work", "/attention", "/schedule", "/materials", "/daily-update", "/chats", "/attendance", "/clients", "/personal", "/products", "/help", "/profile", "/admin"];
   return order
     .map((h) => byHref.get(h))
     .filter((i): i is NavItem => !!i && (!i.minRole || hasRole(a.role, i.minRole)) && (i.href !== "/attendance" || !!a.attendance));
@@ -212,6 +231,8 @@ export function createActions(a: Access, opts: { pathname?: string; desktop?: bo
 }
 
 export function isActive(pathname: string, href: string) {
+  // My Tasks is where My Work's tasks are edited: it lights up My Work (it has no menu item of its own).
+  if (href === "/work" && under(pathname, "/my-tasks")) return true;
   // Activity and Audit log have their own menu items, so Admin isn't highlighted there too.
   if (href === "/admin" && (pathname.startsWith("/admin/activity") || pathname.startsWith("/admin/audit"))) return false;
   return pathname === href || pathname.startsWith(`${href}/`);

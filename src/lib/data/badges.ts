@@ -1,6 +1,8 @@
 import "server-only";
 import { hasRole } from "@/lib/auth/roles";
 import { getModuleLevel } from "@/lib/modules";
+import { loadInboxActions, loadMyWork } from "@/lib/data/work";
+import { overdueCount } from "@/lib/work";
 import type { createClient } from "@/lib/supabase/server";
 import type { Profile } from "@/types/database";
 
@@ -12,7 +14,17 @@ type Db = Awaited<ReturnType<typeof createClient>>;
  * database didn't see the person as signed in). Only a number is proof: the
  * menu keeps what it already shows rather than replace it with an unknown.
  */
-export type BadgeCounts = { unread: number | null; notifications: number | null; newRequests: number | null; ticketCount: number | null; punchedIn: boolean | null };
+export type BadgeCounts = {
+  unread: number | null;
+  notifications: number | null;
+  newRequests: number | null;
+  ticketCount: number | null;
+  punchedIn: boolean | null;
+  /** Inbox: Action required rows (the same loader as the page). */
+  inboxActions: number | null;
+  /** My Work: my overdue rows (the same loader and rules as the page's Overdue group). */
+  workOverdue: number | null;
+};
 
 /** Where the counts were asked for (in the logs). */
 export type BadgeWhere = "layout" | "refresh" | "notifications-refresh";
@@ -69,12 +81,19 @@ export async function signedInAs(supabase: Db, userId: string): Promise<string |
  * is `null` and logged with where it ran and why.
  */
 export async function loadBadgeCounts(supabase: Db, profile: Pick<Profile, "id" | "role" | "status">, where: BadgeWhere = "layout"): Promise<BadgeCounts> {
-  const unknown: BadgeCounts = { unread: null, notifications: null, newRequests: null, ticketCount: null, punchedIn: null };
+  const unknown: BadgeCounts = { unread: null, notifications: null, newRequests: null, ticketCount: null, punchedIn: null, inboxActions: null, workOverdue: null };
   const note = <T,>(what: string, r: { count: T | null; problem: string | null }) => {
     if (r.problem) logBadge(what, where, profile.id, r.problem);
     return r.count;
   };
-  const [session, unread, notifications, newRequests, ticketCount, punchedIn] = await Promise.all([
+  const levels = Promise.all([getModuleLevel(profile, "aftersales"), getModuleLevel(profile, "attendance")]).then(([aftersales, attendance]) => ({ aftersales, attendance }));
+  // A queue that couldn't read every source is unknown (null), never a smaller number.
+  const queue = <T,>(what: string, run: () => Promise<{ failed: string[] } & T>, count: (r: T) => number) =>
+    run().then(
+      (r) => note(what, r.failed.length ? { count: null, problem: `couldn't read ${r.failed.join(", ")}` } : { count: count(r), problem: null }),
+      (e: unknown) => note(what, { count: null, problem: `failed: ${e instanceof Error ? e.message : String(e)}` }),
+    );
+  const [session, unread, notifications, newRequests, ticketCount, punchedIn, inboxActions, workOverdue] = await Promise.all([
     signedInAs(supabase, profile.id),
     // Badges work once the related database updates have been run; until then they show nothing.
     supabase.rpc("get_unread_total").then((r) =>
@@ -117,11 +136,13 @@ export async function loadBadgeCounts(supabase: Db, profile: Pick<Profile, "id" 
             )
         : false,
     ),
+    queue("inbox actions", async () => loadInboxActions(supabase, profile, await levels), (r) => r.items.length),
+    queue("my work overdue", async () => loadMyWork(supabase, profile, await levels, Date.now(), "mine", { lite: true }), (r) => overdueCount(r.items, r.today)),
   ]);
   // Counts made without the database seeing the person prove nothing: all unknown.
   if (session) {
     logBadge("all counts", where, profile.id, session);
     return unknown;
   }
-  return { unread, notifications, newRequests, ticketCount, punchedIn };
+  return { unread, notifications, newRequests, ticketCount, punchedIn, inboxActions, workOverdue };
 }

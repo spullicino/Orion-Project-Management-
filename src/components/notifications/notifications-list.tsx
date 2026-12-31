@@ -116,7 +116,7 @@ export function NotificationsList({ initial }: { initial: Notification[] }) {
   );
 }
 
-function NotificationRow({ n, onOpen, onRead }: { n: Notification; onOpen: () => void; onRead: () => void }) {
+export function NotificationRow({ n, onOpen, onRead }: { n: Notification; onOpen: () => void; onRead: () => void }) {
   const Icon = ICONS[n.type] ?? Bell;
   const project = projectLabel(n.title, n.project?.name);
   const bodyRef = useRef<HTMLSpanElement>(null);

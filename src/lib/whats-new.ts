@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-01-queues",
+    date: "2027-01-01",
+    title: "📥 Inbox, My Work and Needs attention",
+    body: "Three lists in the menu (on phones: More). Inbox: decisions waiting for you — they clear when done, not when read — then mentions and updates. My Work: everything you own across projects, Aftersales, materials and approvals, by Overdue / Today / Next 7 days / No date. Needs attention: what's blocked or slipping, worst and oldest first, with how long it's been waiting. Red numbers on Inbox (decisions) and My Work (overdue). “Late” is now “Overdue” everywhere it means past its date.",
+    help: "/help#queues",
+  },
+  {
     id: "2026-12-31-today-tidy",
     date: "2026-12-31",
     title: "🧭 Today: exceptions first, links land filtered",

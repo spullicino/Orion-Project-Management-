@@ -1,5 +1,6 @@
 "use server";
 
+import { addDays, todayISO } from "@/lib/board";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Result } from "@/app/(app)/projects/actions";
@@ -50,8 +51,8 @@ export async function createDailyUpdate(input: unknown): Promise<Result<{ id: st
   const parsed = dailyUpdateSchema.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Please check the form");
   const v = parsed.data;
-  // Allow a day of slack for time zones; never a date in the future beyond that.
-  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  // Malta's tomorrow (a day of slack); never a date in the future beyond that.
+  const tomorrow = addDays(todayISO(), 1);
   if (v.work_date > tomorrow) return fail("The date can't be in the future.");
 
   const supabase = await createClient();

@@ -131,7 +131,8 @@ describe("Profile photo (5G)", () => {
 
 describe("Smaller fixes (5G)", () => {
   it("search says Nothing found only once that exact search has answered; sheets clear the home bar", () => {
-    expect(readFileSync("src/components/layout/search.tsx", "utf8")).toContain("doneFor === text && !flat.length");
+    // Prompt 7: an empty state that says why (still typing / searching / nothing matches).
+    expect(readFileSync("src/components/layout/search.tsx", "utf8")).toContain("noMatchState({ tooShort, busy, answered: doneFor === text })");
     expect(readFileSync("src/components/layout/bottom-tabs.tsx", "utf8").match(/pb-\[calc\(1rem\+env\(safe-area-inset-bottom\)\)\]/g)).toHaveLength(2);
   });
 });

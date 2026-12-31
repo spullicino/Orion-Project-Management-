@@ -100,6 +100,42 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "queues",
+    title: "Inbox, My Work and Needs attention",
+    icon: "Inbox",
+    summary: "Three lists: what needs your decision, everything you own, and what is blocked.",
+    where: "Menu → Inbox / My Work / Needs attention (phones: More)",
+    guides: [
+      {
+        title: "Inbox — what needs your decision",
+        steps: [
+          "**Action required** lists the decisions waiting for you — leave and punch corrections to approve, new users, material requests to order, tickets assigned to you that you haven't started. Each opens the screen where you decide.",
+          "These rows **clear when it's done** (approved, ordered, started) — reading them doesn't tick them off. The red number on Inbox counts them.",
+          "**Mentions** and **Updates** are your notifications: open one or tap ✓ to mark it read, or **Mark all as read** for a section.",
+          "Use the chips to show one type only (Tickets & visits, Tasks, Materials, Leave & punches…).",
+        ],
+      },
+      {
+        title: "My Work — everything you own",
+        steps: [
+          "One list of your open tasks, tickets, visits, maintenance, material requests, approvals and to-dos, grouped **Overdue**, **Today**, **Next 7 days**, **No date** (and **Later**).",
+          "Each row shows what it is, where (project, customer · site), when it's due, its status and one next step — tap it to open the record.",
+          "Managers can switch to **My crew** (people on your projects and in the modules you manage) or **All I can see**.",
+          "The red number on My Work is how many of yours are overdue. **Overdue** always means past its own due date (a ticket: past its response or resolve time).",
+          "Tasks are still edited in **My Tasks** (button at the top).",
+        ],
+      },
+      {
+        title: "Needs attention — what is blocked or slipping",
+        steps: [
+          "Unassigned and overdue tickets, overdue tasks, materials waiting for parts or to be ordered, missed punch-outs, missing Daily Updates and anything not sent from this phone.",
+          "Worst first, then the oldest; every row says how long it has been waiting or overdue.",
+          "Managers see the work they look after; everyone else sees their own. Tap a chip to see one kind only — its number is the list it opens.",
+        ],
+      },
+    ],
+  },
+  {
     id: "home",
     title: "Today",
     icon: "House",
