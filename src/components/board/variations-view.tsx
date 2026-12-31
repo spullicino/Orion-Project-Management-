@@ -79,7 +79,7 @@ export function VariationsView() {
           <FileDiff className="size-8" aria-hidden />
           <p>No variations yet.</p>
           <p className="max-w-md text-sm">
-            When the client changes something that&apos;s already done, open that task and tap <strong>Client change → Variation</strong>. The original stays Done and the extra work becomes VO-001 here.
+            When the client changes something that&apos;s already done, open that task and press <strong>Client change → Variation</strong>. The original stays Done and the extra work becomes VO-001 here.
           </p>
         </div>
       ) : list.length === 0 ? (

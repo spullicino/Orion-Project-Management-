@@ -1,7 +1,8 @@
 "use client";
 
 import { StatusBadge } from "@/components/ui/status-badge";
-import { Briefcase, Check, MessageSquare, Plus } from "lucide-react";
+import { Briefcase, Check, CheckCircle2, MessageSquare, Plus, SearchX, X } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -170,7 +171,7 @@ export function MyTasksView({
                 role="tab"
                 aria-selected={tab === t.v}
                 data-tasks-tab={t.v}
-                className={cn("inline-flex h-10 items-center rounded-md px-3 text-sm font-medium", tab === t.v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+                className={cn("inline-flex h-11 items-center rounded-md px-3 text-sm font-medium md:h-10", tab === t.v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
               >
                 {t.label}
               </Link>
@@ -186,7 +187,13 @@ export function MyTasksView({
 
       {tab === "mine" ? (
         items.length === 0 ? (
-          <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">Nothing assigned to you right now. 🎉</p>
+          <EmptyState
+            icon={CheckCircle2}
+            title="Nothing assigned to you right now 🎉"
+            description="Project tasks and general tasks given to you show here, soonest due first. Your project boards show everything else."
+            action={{ label: "Open your projects", icon: Briefcase, href: "/projects" }}
+            secondaryAction={isManagerPlus && general !== null ? { label: "New task", icon: Plus, onClick: () => setOpen("new") } : undefined}
+          />
         ) : (
           <>
           <ViewTabs label="Which tasks" tabs={TASK_VIEWS.map((v) => ({ key: v.key, label: v.label, count: counts[v.key] }))} current={view} onPick={(k) => setParams({ view: k === "mine" ? null : k })} />
@@ -200,9 +207,22 @@ export function MyTasksView({
           <ActiveFilters count={inView.length} noun={inView.length === 1 ? "task" : "tasks"} chips={chips} onClearAll={() => setParams({ project: null, kind: null, sort: null })} />
           {view === "blocked" && <p className="-mt-2 text-sm text-muted-foreground">Blocked = a project task set to “Stuck”, or a general task set to “Waiting”.</p>}
           {inView.length === 0 && (
-            <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground" data-empty-view>
-              {view === "overdue" ? "Nothing overdue. 👍" : view === "today" ? "Nothing due today." : view === "blocked" ? "Nothing is blocked." : view === "nodate" ? "Every task has a date." : "Nothing here."}
-            </p>
+            chips.some((c) => c.key !== "sort") && !filtered.some((it) => inTaskView(facts(it), view, today)) && items.some((it) => inTaskView(facts(it), view, today)) ? (
+              <EmptyState
+                kind="filtered"
+                icon={SearchX}
+                title="No tasks match these filters"
+                description={`You have tasks in “${TASK_VIEWS.find((v) => v.key === view)?.label}”, but not with ${chips.filter((c) => c.key !== "sort").map((c) => c.label).join(" and ")}.`}
+                action={{ label: "Clear filters", icon: X, onClick: () => setParams({ project: null, kind: null }) }}
+              />
+            ) : (
+              <EmptyState
+                icon={CheckCircle2}
+                title={view === "overdue" ? "Nothing overdue 👍" : view === "today" ? "Nothing due today" : view === "blocked" ? "Nothing is blocked" : view === "nodate" ? "Every task has a date" : "Nothing in this list"}
+                description={view === "blocked" ? "Tasks set to Stuck (projects) or Waiting (general) show here." : view === "nodate" ? "Tasks without a due date show here, so they don't get forgotten." : `Your other open ${counts.mine === 1 ? "task is" : "tasks are"} in “Mine (open)”.`}
+                action={view !== "mine" ? { label: `View assigned (${counts.mine})`, onClick: () => setParams({ view: null }) } : undefined}
+              />
+            )
           )}
           {buckets.map((b) => (
             <section key={b.key} aria-labelledby={`bucket-${b.key}`}>
@@ -225,7 +245,13 @@ export function MyTasksView({
       ) : (
         <div className="grid gap-5">
           {gave.length === 0 ? (
-            <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">You haven&apos;t given any general tasks yet. Tap “New task”.</p>
+            <EmptyState
+              icon={Plus}
+              title="You haven't given any general tasks yet"
+              description="General tasks are jobs for a colleague that aren't on a project board — a quote, an errand, a call. You'll follow their progress here."
+              action={isManagerPlus && general !== null ? { label: "New task", icon: Plus, onClick: () => setOpen("new") } : undefined}
+              secondaryAction={{ label: "View tasks assigned to me", href: "/my-tasks" }}
+            />
           ) : (
             <>
               <ViewTabs label="Which tasks you gave" tabs={GAVE_VIEWS.map((v) => ({ key: v.key, label: v.label, count: v.key === "open" ? gaveOpen.length : v.key === "done" ? gaveDone.length : gave.length }))} current={gaveView} onPick={(k) => setParams({ given: k === "open" ? null : k })} />
@@ -235,9 +261,11 @@ export function MyTasksView({
               </FilterBar>
               <ActiveFilters count={gaveShown.length} noun={gaveShown.length === 1 ? "task" : "tasks"} chips={gaveChips} onClearAll={() => setParams({ to: null, gsort: null })} />
               {gaveShown.length === 0 && (
-                <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground" data-empty-view>
-                  {gaveWho ? "None for this person here." : gaveView === "open" ? "Nothing still open — everything you gave is done. 👍" : gaveView === "done" ? "Nothing done in the last 30 days." : "No tasks."}
-                </p>
+                gaveWho ? (
+                  <EmptyState kind="filtered" size="sm" icon={SearchX} title="None for this person here" description="Tasks you gave to other people are still in this list." action={{ label: "Clear filters", icon: X, onClick: () => setParams({ to: null }) }} />
+                ) : (
+                  <EmptyState size="sm" icon={CheckCircle2} title={gaveView === "open" ? "Nothing still open — everything you gave is done 👍" : gaveView === "done" ? "Nothing done in the last 30 days" : "No tasks"} action={gaveView !== "all" ? { label: "See all you gave", onClick: () => setParams({ given: "all" }) } : undefined} />
+                )
               )}
             </>
           )}

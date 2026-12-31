@@ -169,7 +169,7 @@ export function InboxView({
                 <div className="flex min-w-0 gap-3">
                   <CircleAlert className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden />
                   <div className="min-w-0">
-                    <Link href={a.href} onClick={() => markSeen(a.key)} className="-my-2 line-clamp-2 break-words py-2 font-medium hover:underline md:my-0 md:line-clamp-1 md:py-0">
+                    <Link href={a.href} onClick={() => markSeen(a.key)} className="-my-2.5 line-clamp-2 break-words py-2.5 font-medium hover:underline md:my-0 md:line-clamp-1 md:py-0">
                       {a.title}
                     </Link>
                     <span className="block text-sm text-muted-foreground">

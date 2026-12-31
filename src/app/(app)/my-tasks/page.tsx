@@ -62,7 +62,7 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader
         title="My Tasks"
-        description={gaveTab ? "General tasks you gave to colleagues — not linked to a project. Tap one to see progress and comments." : `Everything assigned to you — project tasks and general tasks${myTickets.length ? ", and your Aftersales tickets" : ""}.`}
+        description={gaveTab ? "General tasks you gave to colleagues — not linked to a project. Select one to see progress and comments." : `Everything assigned to you — project tasks and general tasks${myTickets.length ? ", and your Aftersales tickets" : ""}.`}
       />
       {!gaveTab && <MyTickets tickets={myTickets} nowMs={nowMs()} className="mb-5" />}
       <MyTasksView

@@ -25,7 +25,7 @@ export default async function DiaryPage({ params, searchParams }: { params: Prom
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-diary-intro>
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">
           <span className="font-semibold text-foreground">Diary</span> — everyone&apos;s past daily updates for this project, newest first.
-          {canPost && " To post today's, tap + Update at the top of the project."}
+          {canPost && " To post today's, press + Update at the top of the project."}
         </p>
       </div>
       {date && (

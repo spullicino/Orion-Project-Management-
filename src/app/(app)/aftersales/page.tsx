@@ -12,18 +12,19 @@ import { createClient } from "@/lib/supabase/server";
 export const metadata: Metadata = { title: "Aftersales" };
 const nowMs = () => Date.now();
 
-const EMPTY: Record<TicketView, string> = {
-  open: "No open tickets. 🎉",
-  new: "No new tickets — everything has been picked up.",
-  mine: "Nothing assigned to you right now.",
-  unassigned: "Every open ticket has someone on it.",
-  today: "Nothing booked or due today.",
-  unscheduled: "Every ticket someone has is booked in. 👍",
-  due_soon: "Nothing due in the next few hours.",
-  waiting: "No tickets are waiting for a customer.",
-  overdue: "Nothing overdue. 👍",
-  done: "No resolved or closed tickets yet.",
-  all: "No tickets yet. Tap New ticket to open one.",
+/** What's empty, and why (the browser adds what to do next). */
+const EMPTY: Record<TicketView, { title: string; why: string }> = {
+  open: { title: "No open tickets 🎉", why: "Every ticket is resolved or closed. A new one appears here as soon as a client reports something." },
+  new: { title: "No new tickets", why: "Everything has been picked up by someone." },
+  mine: { title: "Nothing assigned to you right now", why: "Tickets given to you show here. Unassigned ones are waiting for someone to take them." },
+  unassigned: { title: "Every open ticket has someone on it", why: "New tickets nobody has taken yet show here." },
+  today: { title: "Nothing booked or due today", why: "Visits booked for today and tickets due today show here." },
+  unscheduled: { title: "Every ticket someone has is booked in 👍", why: "Assigned tickets without a visit show here." },
+  due_soon: { title: "Nothing due in the next few hours", why: "Tickets close to their reply or fix time show here." },
+  waiting: { title: "No tickets waiting for a client", why: "Tickets set to Waiting for customer show here." },
+  overdue: { title: "Nothing overdue 👍", why: "Tickets past their reply or fix time show here." },
+  done: { title: "No resolved or closed tickets yet", why: "Tickets move here once they're resolved or closed." },
+  all: { title: "No tickets yet", why: "Aftersales tickets are requests from clients — a fault, a service, a question." },
 };
 /** The tabs that always show a number (the extras are opened from Today and show their list's length). */
 const COUNTED = TICKET_VIEWS.filter((v) => !v.extra).map((v) => v.value);

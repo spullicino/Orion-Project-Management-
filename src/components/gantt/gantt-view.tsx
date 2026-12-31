@@ -111,7 +111,7 @@ export function GanttView() {
             <span className="md:hidden">Tap a bar to change its dates. </span>
           </>
         ) : null}
-        Tap a task to open it.{undated ? ` ${undated} ${undated === 1 ? "task has" : "tasks have"} no dates yet.` : ""}
+        Select a task to open it.{undated ? ` ${undated} ${undated === 1 ? "task has" : "tasks have"} no dates yet.` : ""}
       </p>
 
       <GanttChart

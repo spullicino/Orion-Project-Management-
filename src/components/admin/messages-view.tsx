@@ -159,7 +159,7 @@ export function MessagesView({
               <option value="8">Every 8 hours</option>
               <option value="">Don&apos;t send again</option>
             </NativeSelect>
-            <span className="text-xs font-normal text-muted-foreground">Until they tap &ldquo;I&apos;ve read this&rdquo;.</span>
+            <span className="text-xs font-normal text-muted-foreground">Until they press &ldquo;I&apos;ve read this&rdquo;.</span>
           </label>
 
           {remind && win && (

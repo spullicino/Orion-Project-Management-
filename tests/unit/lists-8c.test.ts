@@ -35,7 +35,7 @@ describe("2. Tasks I gave: the count and list are the chosen view", () => {
     const v = src("src/components/my-tasks/my-tasks-view.tsx");
     expect(v).toContain('(gaveView === "all" || (gaveView === "done" ? !!t.completed_at : !t.completed_at))');
     expect(v).toContain("{gaveShown.length === 0 && (");
-    expect(v).toContain("Nothing still open — everything you gave is done.");
+    expect(v).toContain("Nothing still open — everything you gave is done");
   });
 });
 

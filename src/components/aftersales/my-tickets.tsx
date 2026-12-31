@@ -13,7 +13,7 @@ export function MyTickets({ tickets, nowMs, limit, className }: { tickets: MyTic
   return (
     <Card className={className}>
       <CardContent className="grid gap-3 p-4 md:p-5">
-        <Link href="/aftersales?view=mine" className="flex items-center gap-3 rounded-lg">
+        <Link href="/aftersales?view=mine" className="flex min-h-11 items-center gap-3 rounded-lg">
           <Headset className="size-6 shrink-0 text-primary" aria-hidden />
           <span className="min-w-0 flex-1">
             <span className="block text-lg font-semibold leading-tight">My tickets</span>

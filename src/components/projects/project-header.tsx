@@ -65,7 +65,7 @@ export function ProjectHeader({ canPost }: { canPost: boolean }) {
           {p.is_template && <Badge variant="secondary">Template</Badge>}
           {p.status !== "active" && <StatusBadge status={PROJECT_STATUS[p.status]} srPrefix="Project status" />}
           {health && (
-            <Link href={`/projects/${p.id}/dashboard`} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Link href={`/projects/${p.id}/dashboard`} className="-my-2.5 inline-flex min-h-11 items-center rounded-full focus-visible:outline-none md:my-0 md:min-h-0 focus-visible:ring-2 focus-visible:ring-ring">
               <HealthBadge level={health.level} title={healthSummary(health)} />
             </Link>
           )}

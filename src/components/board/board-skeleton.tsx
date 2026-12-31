@@ -43,7 +43,7 @@ function FilterBarSkeleton() {
 /** Board: filters, then groups of task rows (name + a few columns), like the real table. */
 export function BoardSkeleton({ withHeader = false }: { withHeader?: boolean }) {
   return (
-    <LoadingArea label="Loading the board">
+    <LoadingArea label="Loading the board" kind="board">
       <div data-skeleton="board">
         {withHeader && <ProjectHeaderSkeleton />}
         <LoadingLine text="Loading the board…" />
@@ -81,7 +81,7 @@ export function BoardSkeleton({ withHeader = false }: { withHeader?: boolean }) 
 /** Kanban: filters, then status columns with a few cards each. */
 export function KanbanSkeleton({ withHeader = false }: { withHeader?: boolean }) {
   return (
-    <LoadingArea label="Loading Kanban">
+    <LoadingArea label="Loading Kanban" kind="kanban">
       <div data-skeleton="kanban">
         {withHeader && <ProjectHeaderSkeleton />}
         <LoadingLine text="Loading Kanban…" />

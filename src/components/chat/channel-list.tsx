@@ -99,7 +99,7 @@ export function ChannelList({ channels, activeId, canCreate }: { channels: Chann
               ))}
               {!items.length && (
                 <li className="px-2 py-2 text-sm text-muted-foreground">
-                  {s.type === "direct" ? "Tap New message to chat privately with someone." : "No chats yet."}
+                  {s.type === "direct" ? "Press New message to chat privately with someone." : "No chats yet."}
                 </li>
               )}
             </ul>

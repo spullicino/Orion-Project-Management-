@@ -115,7 +115,7 @@ function LocationDialog({ location, projects, onClose }: { location: TaLocation 
           className="grid gap-4"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (!parsed) return void toast.error("Set the location: tap “Use my current location”, or paste a Google Maps link or the numbers.");
+            if (!parsed) return void toast.error("Set the location: press “Use my current location”, or paste a Google Maps link or the numbers.");
             setBusy("save");
             if (busy === "link") return;
             const res = await saveLocation({ id: location?.id, name, lat: parsed.lat, lng: parsed.lng, radius_m: radius, project_id: project || null, active });
@@ -133,7 +133,7 @@ function LocationDialog({ location, projects, onClose }: { location: TaLocation 
             <FormField
               id="loc-coords"
               label="Location"
-              hint="Paste a Google Maps link (Share → Copy link) or the numbers (press and hold the spot in Google Maps) — or stand there and tap the button."
+              hint="Paste a Google Maps link (Share → Copy link) or the numbers (press and hold the spot in Google Maps) — or stand there and press the button."
             >
               <Input value={coords} onChange={(e) => void applyText(e.target.value)} placeholder="Google Maps link, or 35.8989, 14.5146" autoComplete="off" />
             </FormField>

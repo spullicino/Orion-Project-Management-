@@ -161,7 +161,7 @@ export function DocumentsSection({
         )}
       </div>
       {documents.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No delivery note or invoice yet. When it arrives, tap <strong>Add</strong> and take a photo of it.</p>
+        <p className="text-sm text-muted-foreground">No delivery note or invoice yet. When it arrives, press <strong>Add</strong> and take a photo of it.</p>
       ) : (
         <ul className="grid gap-1.5">
           {documents.map((d) => (

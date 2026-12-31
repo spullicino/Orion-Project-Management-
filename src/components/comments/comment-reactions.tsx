@@ -48,7 +48,7 @@ export function CommentReactions({
             type="button"
             disabled={!canReact || busy}
             title={who}
-            aria-label={`${g.emoji} ${g.count}: ${who}${canReact ? (g.mine ? ". Tap to take yours back" : ". Tap to add yours") : ""}`}
+            aria-label={`${g.emoji} ${g.count}: ${who}${canReact ? (g.mine ? ". Press to take yours back" : ". Press to add yours") : ""}`}
             aria-pressed={g.mine}
             onClick={() => void toggle(g.emoji)}
             className={cn(

@@ -31,7 +31,7 @@ export default async function EmployeesPage() {
     <>
       <PageHeader
         title="Employees"
-        description={`Everyone with Time & Attendance. ${isHr ? "Tap a person to fill in or change their details." : "Only administrators and HR can change details."}`}
+        description={`Everyone with Time & Attendance. ${isHr ? "Select a person to fill in or change their details." : "Only administrators and HR can change details."}`}
         actions={
           isHr ? (
             <Button variant="outline" asChild>

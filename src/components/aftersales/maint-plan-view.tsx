@@ -300,7 +300,7 @@ export function MaintPlanView({
             ))}
           </ol>
         ) : (
-          <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">Nothing done yet. Tap Mark done after each service{plan.kind === "renewal" ? " or renewal" : ""}.</p>
+          <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">Nothing done yet. Press Mark done after each service{plan.kind === "renewal" ? " or renewal" : ""}.</p>
         )}
       </section>
 

@@ -11,12 +11,13 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
     console.error(error);
   }, [error]);
   return (
-    <Card>
+    // Never confused with "no records" (dashed box) or loading (pulsing shapes): a red-edged card that says so.
+    <Card role="alert" className="border-destructive/40" data-error-state>
       <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
         <TriangleAlert className="size-10 text-destructive" aria-hidden />
         <h2 className="text-lg font-semibold">Sorry, this page couldn&apos;t load</h2>
         <p className="max-w-md text-muted-foreground">
-          Please try again. If it keeps happening, tell your administrator
+          Something went wrong on our side or with the connection — this doesn&apos;t mean there&apos;s nothing here. Please try again. If it keeps happening, tell your administrator
           {error.digest ? (
             <>
               {" "}and mention code <code className="rounded bg-muted px-1">{error.digest}</code>

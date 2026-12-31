@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertTriangle, ChevronRight, LayoutGrid, List, Search, X } from "lucide-react";
+import { AlertTriangle, ChevronRight, LayoutGrid, List, Search, SearchX, X } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
 import Link from "next/link";
 import { useMemo, useSyncExternalStore } from "react";
 import { HealthBadge } from "@/components/health-badge";
@@ -173,7 +174,7 @@ export function ProjectsBrowser({ projects, templateList = null, empty }: { proj
                     aria-label={label}
                     title={label}
                     onClick={() => saveLayout(value)}
-                    className={cn("flex h-10 items-center gap-1.5 rounded-md px-3 text-sm font-medium", layout === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+                    className={cn("flex h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium md:h-10", layout === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
                   >
                     <Icon className="size-4" aria-hidden /> <span className="hidden sm:inline">{label}</span>
                   </button>
@@ -203,7 +204,25 @@ export function ProjectsBrowser({ projects, templateList = null, empty }: { proj
           />
 
           {!shown.length ? (
-            <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{search.text ? `No project matches “${search.text}” here.` : templates ? "No templates yet. Open a project, go to Settings and choose “Save as template”." : view === "risk" ? "No project needs attention right now. 👍" : "No projects in this list."}</p>
+            search.text ? (
+              <EmptyState
+                kind="filtered"
+                icon={SearchX}
+                title={`No project matches “${search.text}” here`}
+                description={`Searching names, codes and clients in “${tabs.find((t) => t.key === view)?.label ?? "this list"}”.${view !== "all" && !templates ? " Other lists may have it." : ""}`}
+                action={{ label: "Clear search", icon: X, onClick: () => search.clear() }}
+                secondaryAction={view !== "all" && !templates ? { label: "Search all projects", onClick: () => set({ view: "all" }) } : undefined}
+              />
+            ) : templates ? (
+              <EmptyState icon={LayoutGrid} title="No templates yet" description="A template copies a project's groups and tasks into a new one. Open a project, go to Settings and choose “Save as template”." />
+            ) : (
+              <EmptyState
+                icon={view === "risk" ? AlertTriangle : LayoutGrid}
+                title={view === "risk" ? "No project needs attention right now 👍" : `No projects in “${tabs.find((t) => t.key === view)?.label ?? "this list"}”`}
+                description={view === "risk" ? "Projects with overdue or stuck tasks show here." : "Your other projects are in the other lists."}
+                action={view !== "active" ? { label: `See active projects (${counts.active ?? 0})`, onClick: () => set({ view: null }) } : { label: `See all projects (${counts.all ?? 0})`, onClick: () => set({ view: "all" }) }}
+              />
+            )
           ) : layout === "list" ? (
             <ul className="grid divide-y overflow-hidden rounded-xl border bg-card">
               {shown.map((p) => (

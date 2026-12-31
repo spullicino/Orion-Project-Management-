@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowDown, ArrowUp, BarChart3, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, List, Plus, Search, Wrench } from "lucide-react";
+import { ArrowDown, ArrowUp, BarChart3, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, List, Plus, Search, SearchX, Wrench, X } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -83,6 +84,20 @@ export function MaintenanceView({
     // The chip and the dropdown say the direction too (a reversed column: "Client Z–A").
     ...sortChip(sortOptions, sort, "due", () => setUrl({ sort: null, dir: null }), dir === "desc"),
   ];
+
+  // Nothing in this list: with filters on, say so and offer to clear them (Prompt 15).
+  const filtersOn = chips.some((c) => c.key !== "sort");
+  const listEmpty = filtersOn && !active.length && plans.some((p) => inMaintView(p, view, today)) ? (
+    <EmptyState
+      kind="filtered"
+      icon={SearchX}
+      title="No plans match these filters"
+      description={`There are plans in this list, but not with ${chips.filter((c) => c.key !== "sort").map((c) => c.label).join(" and ")}.`}
+      action={{ label: "Clear filters", icon: X, onClick: () => (search.reset(), setUrl({ q: null, type: null, who: null })) }}
+    />
+  ) : (
+    <EmptyState size="sm" icon={Wrench} title="No plans in this list" description="Other lists have plans — or add a new one." action={canManage ? { label: "New plan", icon: Plus, onClick: () => setAdding(true) } : undefined} />
+  );
 
   const modeButtons = (["list", "calendar"] as const).map((m) => (
     <button
@@ -172,18 +187,18 @@ export function MaintenanceView({
       </div>
 
       {!plans.length ? (
-        <div className="rounded-xl border border-dashed p-8 text-center">
-          <Wrench className="mx-auto mb-2 size-8 text-muted-foreground" aria-hidden />
-          <p className="font-medium">No maintenance plans yet</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {canManage ? "Tap New plan to add a service visit, equipment (e.g. fire extinguishers) or a renewal (e.g. PBX subscription)." : "Administrators and managers add the plans."}
-          </p>
-        </div>
+        <EmptyState
+          icon={Wrench}
+          title="No maintenance plans yet"
+          description={canManage ? "A plan repeats on its own: a service visit, equipment (e.g. fire extinguishers) or a renewal (e.g. PBX subscription). Each one shows here when it's due." : "Administrators and managers add the plans. When one is due it shows here and on the Schedule."}
+          action={canManage ? { label: "New plan", icon: Plus, onClick: () => setAdding(true) } : { label: "Open the Schedule", icon: CalendarDays, href: "/schedule" }}
+        />
       ) : mode === "list" ? (
         <>
         {/* Computers: one sortable table (Due, Client & site, Frequency, Book visit). Phones: the cards below. */}
         <div className="hidden lg:block">
           <MaintTable
+            empty={listEmpty}
             rows={active}
             today={today}
             sort={sort}
@@ -214,7 +229,7 @@ export function MaintenanceView({
                 ))}
               </ul>
             ) : (
-              <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">No plans in this list.</p>
+              listEmpty
             )
           ) : (
             DUE_GROUPS.filter((g) => view === "all" || (view === "upcoming" ? g.key === "soon" || g.key === "later" : g.key === view)).map((g) => {
@@ -284,9 +299,9 @@ const columnSort = (k: MaintSortKey): MaintSort => (k === "client" ? "customer" 
  * Plans as a table on computers: click a column to sort (again to reverse). Overdue rows are marked;
  * Book visit opens the Schedule's booking form for that plan. Nothing about the plans changes here.
  */
-function MaintTable({ rows, today, sort, dir, canBook, back, onSort, muted = false }: { rows: MaintListItem[]; today: string; sort: MaintSort; dir: "asc" | "desc"; canBook: boolean; /** This list's address, for Cancel to come back to. */ back?: string; onSort?: (k: MaintSortKey) => void; muted?: boolean }) {
+function MaintTable({ rows, today, sort, dir, canBook, back, onSort, muted = false, empty }: { empty?: React.ReactNode; rows: MaintListItem[]; today: string; sort: MaintSort; dir: "asc" | "desc"; canBook: boolean; /** This list's address, for Cancel to come back to. */ back?: string; onSort?: (k: MaintSortKey) => void; muted?: boolean }) {
   const shown = orderPlans(rows, sort, dir).map((p) => ({ p, due: p.next_due ? p.due : null }));
-  if (!rows.length) return <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">No plans in this list.</p>;
+  if (!rows.length) return <>{empty ?? <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">No plans in this list.</p>}</>;
   return (
     <div className={cn("overflow-hidden rounded-xl border bg-card", muted && "mt-2 opacity-80")}>
       <table className="w-full text-sm" data-maint-table>
@@ -425,13 +440,15 @@ function MaintCalendar({ plans, today }: { plans: MaintListItem[]; today: string
   return (
     <div className="grid gap-4">
       <div className="flex items-center justify-between gap-2">
-        <Button variant="outline" size="icon" onClick={() => move(-1)} aria-label="Previous month">
+        <Button variant="outline" size="icon" className="md:w-auto md:px-3" onClick={() => move(-1)} aria-label="Previous month" title="Previous month">
           <ChevronLeft aria-hidden />
+          <span className="hidden md:inline">Previous</span>
         </Button>
         <h2 className="text-lg font-semibold">
           {MONTHS[ym.m - 1]} {ym.y}
         </h2>
-        <Button variant="outline" size="icon" onClick={() => move(1)} aria-label="Next month">
+        <Button variant="outline" size="icon" className="md:w-auto md:px-3" onClick={() => move(1)} aria-label="Next month" title="Next month">
+          <span className="hidden md:inline">Next</span>
           <ChevronRight aria-hidden />
         </Button>
       </div>

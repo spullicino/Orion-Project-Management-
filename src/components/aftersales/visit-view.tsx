@@ -356,7 +356,7 @@ export function VisitView({
             </ol>
           ) : (
             <p className="text-sm text-muted-foreground">
-              {remote ? "Tap Start timer when the call or session begins — or Add time afterwards if it's already done." : "Tap On my way when you leave, and Start job when you arrive."}
+              {remote ? "Press Start timer when the call or session begins — or Add time afterwards if it's already done." : "Press On my way when you leave, and Start job when you arrive."}
             </p>
           )}
         </CardContent>
@@ -626,7 +626,7 @@ function SignDialog({
           className="h-12"
           disabled={busy || !techSig || (absent ? reason.trim().length < 3 : !name.trim() || !customerSig)}
           onClick={async () => {
-            if (!navigator.onLine) return void toast.error("Signing needs signal. Keep this screen open and tap again when you're back online.");
+            if (!navigator.onLine) return void toast.error("Signing needs signal. Keep this screen open and try again when you're back online.");
             setBusy(true);
             const pos = await position();
             const res = await signVisit({

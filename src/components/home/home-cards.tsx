@@ -102,7 +102,7 @@ export function HomeCards({
         <h2 className="text-base font-semibold">Arrange your Home</h2>
         <p className="text-sm text-muted-foreground">
           Drag the cards with ⋮⋮ (or use the arrows) to put them in the order
-          you want. Tap the eye to hide a card. Saved to your account, on all
+          you want. Press the eye to hide a card. Saved to your account, on all
           your devices.
         </p>
       </div>

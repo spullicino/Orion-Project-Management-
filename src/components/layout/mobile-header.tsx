@@ -10,7 +10,7 @@ import type { Profile } from "@/types/database";
 export function MobileHeader({ profile, avatarUrl }: { profile: Profile; avatarUrl: string | null }) {
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-card px-4 pt-safe md:hidden">
-      <Link href="/home" aria-label="Orion Projects home">
+      <Link href="/home" aria-label="Orion Projects home" className="-m-1.5 flex size-11 items-center justify-center rounded-lg">
         <Logo showText={false} />
       </Link>
       {/* On the narrowest phones (e.g. iPhone SE) the buttons are a little narrower so they all fit. */}

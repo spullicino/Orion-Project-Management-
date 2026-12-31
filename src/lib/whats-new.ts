@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-20-polish",
+    date: "2027-01-20",
+    title: "✨ Clearer loading, empty lists and bigger buttons",
+    body: "Pages show their own layout and a Loading… label while they load, so loading never looks like an empty list. Empty lists say why and give the next step (New ticket, Add visit, Request material, View assigned), and filtered lists offer Clear filters. Small details are darker and larger for sunlight, every control on a phone is at least 44px, keyboard focus has a thick outline, and status always has a word or symbol as well as a colour.",
+    help: "/help#lists",
+  },
+  {
     id: "2027-01-19-notifications-consistent",
     date: "2027-01-19",
     title: "🔔 Notifications: the same words and numbers everywhere",

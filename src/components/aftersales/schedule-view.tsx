@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, ListTodo, Loader2, Palmtree, Ticket, Wrench, X } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -358,7 +359,7 @@ export function ScheduleView({
                   {...nav(href({ view: v.value }))}
                   aria-current={on ? "page" : undefined}
                   data-board-view={v.value}
-                  className={cn("flex h-10 items-center whitespace-nowrap rounded-md px-2.5 text-sm font-medium sm:px-3", on ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground", auto)}
+                  className={cn("flex h-11 items-center whitespace-nowrap rounded-md px-2.5 text-sm font-medium sm:px-3 md:h-10", on ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground", auto)}
                 >
                   {v.label}
                 </Link>
@@ -367,16 +368,18 @@ export function ScheduleView({
           </div>
         </div>
         <div className={cn("flex items-center gap-1", (view === "next" || chosen === null) && "max-md:hidden", view === "next" && "hidden")}>
-          <Button variant="outline" size="icon" asChild>
-            <Link {...nav(href({ date: shiftDate(view === "next" ? "day" : view, date, -1) }))} aria-label="Earlier">
+          <Button variant="outline" size="icon" className="lg:w-auto lg:px-3" asChild>
+            <Link {...nav(href({ date: shiftDate(view === "next" ? "day" : view, date, -1) }))} aria-label="Earlier" title="Earlier">
               <ChevronLeft aria-hidden />
+              <span className="hidden lg:inline">Earlier</span>
             </Link>
           </Button>
           <Button variant="outline" asChild>
             <Link {...nav(href({ date: today }))}>Today</Link>
           </Button>
-          <Button variant="outline" size="icon" asChild>
-            <Link {...nav(href({ date: shiftDate(view === "next" ? "day" : view, date, 1) }))} aria-label="Later">
+          <Button variant="outline" size="icon" className="lg:w-auto lg:px-3" asChild>
+            <Link {...nav(href({ date: shiftDate(view === "next" ? "day" : view, date, 1) }))} aria-label="Later" title="Later">
+              <span className="hidden lg:inline">Later</span>
               <ChevronRight aria-hidden />
             </Link>
           </Button>
@@ -460,6 +463,29 @@ export function ScheduleView({
               <Loader2 className="size-4 animate-spin" aria-hidden /> Loading…
             </p>
           )}
+          {/* Nothing in the whole period: say what, why, and what next (the empty days stay below, to book into). */}
+          {!pending && !shown.some((i) => i.day >= from && i.day <= to) &&
+            (project || type ? (
+              <EmptyState
+                kind="filtered"
+                size="sm"
+                className="mb-3"
+                icon={CalendarClock}
+                title={`Nothing on with these filters — ${periodLabel(view, date, today)}`}
+                description="Other projects or types may have visits, tasks or leave in this period."
+                action={{ label: "Clear filters", icon: X, onClick: () => go(href({ project: "", type: "" })) }}
+              />
+            ) : (
+              <EmptyState
+                size="sm"
+                className="mb-3"
+                icon={CalendarClock}
+                title={`Nothing on — ${periodLabel(view, date, today)}`}
+                description={who === "me" ? "Your visits, tasks with a date and leave show here." : "Visits, maintenance due, tasks with a date and who is off show here."}
+                action={canWork && targets.length ? { label: "Add visit", icon: CalendarPlus, onClick: () => setBook({ date: view === "day" ? date : today }) } : undefined}
+                secondaryAction={who === "me" && aftersales ? { label: "See everyone", onClick: () => go(href({ who: "all" })) } : undefined}
+              />
+            ))}
           <div className={cn("transition-opacity", pending && "pointer-events-none opacity-50")} aria-busy={pending} data-board>
             {board}
           </div>
@@ -496,7 +522,7 @@ export function ScheduleView({
                           </li>
                         ))}
                       </ul>
-                      {v !== "month" && <p className="text-xs text-muted-foreground">Tap one to pick them out on the board.</p>}
+                      {v !== "month" && <p className="text-xs text-muted-foreground">Select one to pick them out on the board.</p>}
                     </>
                   ) : (
                     <p className="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground" data-tray-empty>
@@ -624,7 +650,7 @@ function ItemCard({ item: i, compact, names, focus, spot, onOpen }: { item: Boar
       <span className="min-w-0 flex-1">
         {compact && (
           // Week and Day columns: the time on its own line, then up to three lines of title (words kept whole).
-          <span className="flex items-center gap-1 text-[11px] font-semibold tabular-nums text-muted-foreground">
+          <span className="flex items-center gap-1 text-xs font-semibold tabular-nums text-muted-foreground">
             <Icon className={cn("size-3.5 shrink-0", k.tone)} aria-label={k.label} />
             {i.start ? `${i.start}–${i.end}` : i.kind === "leave" ? "Off" : "Due"}
           </span>
@@ -633,16 +659,16 @@ function ItemCard({ item: i, compact, names, focus, spot, onOpen }: { item: Boar
           {!compact && <Icon className={cn("mt-0.5 size-4 shrink-0", k.tone)} aria-label={k.label} />}
           <span className={cn("break-words font-medium", compact ? "line-clamp-3 text-xs leading-snug" : "line-clamp-2 text-sm")}>{i.title}</span>
         </span>
-        {compact && i.sub && <span className="line-clamp-1 break-words text-[11px] text-muted-foreground">{i.sub}</span>}
+        {compact && i.sub && <span className="line-clamp-1 break-words text-xs text-muted-foreground">{i.sub}</span>}
         {!compact && i.sub && <span className="block break-words text-sm text-muted-foreground">{i.sub}</span>}
         {i.kind !== "leave" && (
-          <span className={cn("block truncate text-muted-foreground", compact ? "text-[11px]" : "text-xs")}>
+          <span className="block truncate text-xs text-muted-foreground">
             {i.people.length ? i.people.map(names).join(", ") : <span className="text-amber-700 dark:text-amber-400">Nobody yet</span>}
             {i.kind === "maintenance" && (i.booked ? " · Booked" : " · Not booked")}
           </span>
         )}
         {clash && (
-          <span className={cn("mt-0.5 flex items-start gap-1 font-medium text-destructive", compact ? "text-[11px]" : "text-xs")}>
+          <span className="mt-0.5 flex items-start gap-1 text-xs font-medium text-destructive">
             <AlertTriangle className="mt-px size-3 shrink-0" aria-hidden /> {compact ? "Clash" : i.clashes.join(" · ")}
           </span>
         )}
@@ -700,7 +726,7 @@ function TrayRow({ icon: Icon, title, sub, onOpen, href, action }: { icon: typeo
         </button>
       )}
       {action && (
-        <Button size="sm" variant="outline" className="mr-1 h-9 shrink-0" onClick={action.onClick} data-tray-book>
+        <Button size="sm" variant="outline" className="mr-1 shrink-0" onClick={action.onClick} data-tray-book>
           {action.label}
         </Button>
       )}
@@ -799,20 +825,16 @@ function MonthGrid({ date, today, bookings, due, leave, tasks, dayLink }: { date
           <Link
             key={d}
             {...dayLink(d)}
-            aria-label={`${fmt(d, { weekday: "long", day: "numeric", month: "long" })}: ${list.length} booked`}
+            aria-label={[`${fmt(d, { weekday: "long", day: "numeric", month: "long" })}: ${list.length} booked`, plans.length && `${plans.length} maintenance due`, dueTasks.length && `${dueTasks.length} task${dueTasks.length > 1 ? "s" : ""} due`, offs.length && `${offs.length} off`].filter(Boolean).join(", ")}
             className={cn("min-h-16 border-b border-r p-1 hover:bg-accent md:min-h-24", !d.startsWith(month) && "bg-muted/30 text-muted-foreground", d === today && "bg-primary/5")}
           >
             <div className={cn("mb-0.5 text-right", d === today && "font-bold text-primary")}>{Number(d.slice(8))}</div>
-            {/* Phones: dots. Wider screens: times and names. */}
-            <div className="flex flex-wrap gap-0.5 md:hidden">
-              {list.slice(0, 6).map((b) => (
-                <span key={b.id} className={cn("size-2 rounded-full", b.plan ? "bg-amber-500" : "bg-primary")} />
-              ))}
-              {plans.slice(0, 3).map((p) => (
-                <span key={p.key} className="size-2 rounded-full border border-amber-600" />
-              ))}
-              {dueTasks.length > 0 && <span className="size-2 rounded-full bg-emerald-500" />}
-              {offs.length > 0 && <span className="size-2 rounded-full bg-violet-500" />}
+            {/* Phones: a symbol and a number for each kind (never colour alone). Wider screens: times and names. */}
+            <div className="flex flex-wrap gap-x-1 text-xs font-semibold leading-tight md:hidden" aria-hidden>
+              {list.length > 0 && <span className="text-primary">●{list.length}</span>}
+              {plans.length > 0 && <span className="text-amber-700 dark:text-amber-400">🔧{plans.length}</span>}
+              {dueTasks.length > 0 && <span className="text-emerald-700 dark:text-emerald-400">✓{dueTasks.length}</span>}
+              {offs.length > 0 && <span className="text-violet-700 dark:text-violet-300">Off{offs.length > 1 ? ` ${offs.length}` : ""}</span>}
             </div>
             <div className="hidden gap-0.5 md:grid">
               {list.slice(0, 3).map((b) => (

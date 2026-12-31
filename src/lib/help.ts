@@ -195,6 +195,24 @@ export const HELP_TOPICS: HelpTopic[] = [
           "You can also change one ticket's status, priority or assignee right in its row.",
         ],
       },
+      {
+        title: "Loading, empty or a problem — how to tell",
+        steps: [
+          "**Loading:** grey shapes in the layout of the page, with a **Loading…** label at the top. Switching tabs or filters keeps the list you had (a little faded) until the new one is ready.",
+          "**Empty:** a dashed box that says what's missing, why, and a button for the next step — e.g. **New ticket**, **Add visit**, **Request material** or **View assigned**.",
+          "**Nothing matches your filters:** the box says so and has **Clear filters** — the records are still there.",
+          "**A problem:** a red-edged card, “Sorry, this page couldn't load”, with **Try again**. It never means there are no records.",
+        ],
+      },
+      {
+        title: "Easier to see and to hit",
+        steps: [
+          "Dates, addresses, owners and other small details are darker and at least 12px, so they read in bright sunlight.",
+          "On phones, buttons, tabs, chips, tick boxes and switches are at least 44px — big enough for gloves.",
+          "Using a keyboard? **Tab** moves between controls and the one you're on has a thick blue outline — different from the page you're on in the menu (tinted, with a bar).",
+          "Status is never shown by colour alone: there's always a word or a symbol (e.g. ✓, 🔧, ⚠).",
+        ],
+      },
     ],
   },
   {

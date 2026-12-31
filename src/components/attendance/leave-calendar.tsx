@@ -129,7 +129,7 @@ export function LeaveCalendar({
                     {initials(names[e.user_id] ?? "?")}
                   </span>
                 ))}
-                {(byDay.get(d) ?? []).length > 4 && <span className="text-[10px] text-muted-foreground">+{(byDay.get(d) ?? []).length - 4}</span>}
+                {(byDay.get(d) ?? []).length > 4 && <span className="text-[11px] font-medium text-muted-foreground">+{(byDay.get(d) ?? []).length - 4}</span>}
               </span>
             </button>
           ) : (

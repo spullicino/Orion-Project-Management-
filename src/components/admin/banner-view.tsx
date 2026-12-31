@@ -152,7 +152,7 @@ function BannerForm({
               on={tap === "notify"}
               onClick={() => {
                 setTap("notify");
-                if (!body.trim()) setBody("Turn on notifications so you don't miss tasks and messages — tap here");
+                if (!body.trim()) setBody("Turn on notifications so you don't miss tasks and messages — click or tap here");
               }}
             >
               Turn on notifications
@@ -336,7 +336,7 @@ export function BannerView({ banners, people, projects }: { banners: AdminBanner
         <span className={cn("inline-flex h-6 items-center rounded-full px-2 text-xs font-semibold", STATE_LABEL[b.state].tone)}>{STATE_LABEL[b.state].label}</span>
         <span className="text-muted-foreground">{timing(b)}</span>
         <span className="min-w-0 text-muted-foreground">· {who(b)}</span>
-        {b.link && <span className="min-w-0 truncate text-muted-foreground">· {isNotifyBanner(b.link) ? "Tap turns on notifications (hidden for people who have them on)" : `Link: ${b.link}`}</span>}
+        {b.link && <span className="min-w-0 truncate text-muted-foreground">· {isNotifyBanner(b.link) ? "Selecting it turns on notifications (hidden for people who have them on)" : `Link: ${b.link}`}</span>}
         <span className="text-xs text-muted-foreground">· by {b.author}</span>
       </div>
       <div className="flex flex-wrap gap-2">

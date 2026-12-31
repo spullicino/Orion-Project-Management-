@@ -63,7 +63,7 @@ export function BalanceCard({ balance, title = "Your annual leave" }: { balance:
             <div key={k as string} className="rounded-lg bg-muted/60 p-2">
               <dt className="text-xs text-muted-foreground">{k}</dt>
               <dd className="font-semibold tabular-nums">{Math.round(Number(v) * 100) / 100} h</dd>
-              {hint && <dd className="text-[11px] leading-tight text-muted-foreground">{hint}</dd>}
+              {hint && <dd className="text-xs leading-tight text-muted-foreground">{hint}</dd>}
             </div>
           ))}
         </dl>
@@ -308,7 +308,7 @@ function ChangeLeaveDialog({ r, name, types, onClose }: { r: LeaveRequest; name?
 
           {mode === "days" ? (
             <fieldset>
-              <legend className="mb-1 text-sm font-medium">Tap the days to cancel</legend>
+              <legend className="mb-1 text-sm font-medium">Select the days to cancel</legend>
               <div className="flex flex-wrap gap-2">
                 {active.map((d) => {
                   const off = drop.includes(d.day);
@@ -643,7 +643,7 @@ export function LeaveView({
             ))}
           </ul>
         ) : (
-          <p className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">No leave yet. Tap Apply for leave.</p>
+          <p className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">No leave yet. Press Apply for leave.</p>
         )}
       </section>
 

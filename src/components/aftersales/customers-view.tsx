@@ -475,7 +475,7 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVis
         </ul>
         </div>
       ) : (
-        <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{q ? `No client matches “${q}”.` : "No clients yet. They're added from tickets, or tap New client."}</p>
+        <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{q ? `No client matches “${q}”.` : "No clients yet. They're added from tickets, or press New client."}</p>
       )}
       {adding && (
         <CustomerDialog

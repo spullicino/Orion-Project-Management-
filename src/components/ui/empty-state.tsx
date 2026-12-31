@@ -18,8 +18,11 @@ export function EmptyState({
   action,
   secondaryAction,
   size = "default",
+  kind = "empty",
   className,
 }: {
+  /** "empty": there's nothing yet; "filtered": there is, but not with these filters (Prompt 15). */
+  kind?: "empty" | "filtered";
   title: string;
   description?: React.ReactNode;
   icon?: LucideIcon;
@@ -31,6 +34,7 @@ export function EmptyState({
 }) {
   return (
     <div
+      data-empty={kind}
       className={cn(
         "flex flex-col items-center gap-2 rounded-xl border border-dashed text-center",
         size === "sm" ? "p-4" : "px-6 py-8",

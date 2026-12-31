@@ -22,6 +22,9 @@ import { CustomerPicker } from "./customer-picker";
 import { uploadTicketFile } from "./ticket-view";
 
 /** Staff open a ticket themselves (e.g. after a phone call). Emails to support@ will open them automatically (stage 2). */
+/** Ask the page's New ticket form to open (from an empty list, for example). */
+export const NEW_TICKET_EVENT = "orion:new-ticket";
+
 export function NewTicketButton({ lookups, presetCustomer, openOnLoad = false }: { lookups: AsLookups; presetCustomer?: { id: string; name: string }; /** Opened from a link (+ Create → Ticket: /aftersales?new=1). */ openOnLoad?: boolean }) {
   const [open, setOpen] = useState(openOnLoad);
   // Drop ?new=1 from the address so going back or refreshing doesn't open it again.
@@ -31,6 +34,12 @@ export function NewTicketButton({ lookups, presetCustomer, openOnLoad = false }:
     url.searchParams.delete("new");
     window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   }, [openOnLoad]);
+  // "New ticket" in an empty list opens this same form (Prompt 15).
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener(NEW_TICKET_EVENT, show);
+    return () => window.removeEventListener(NEW_TICKET_EVENT, show);
+  }, []);
   return (
     <>
       <Button onClick={() => setOpen(true)}>

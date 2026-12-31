@@ -26,7 +26,7 @@ export default function Loading() {
     );
   // The projects list.
   return (
-    <LoadingArea label="Loading projects">
+    <LoadingArea label="Loading projects" kind="projects">
       <Skeleton className="mb-2 h-9 w-40" />
       <Skeleton className="mb-6 h-11 w-full max-w-md" />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

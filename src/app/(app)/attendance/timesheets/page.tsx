@@ -45,7 +45,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
 
   return (
     <>
-      <PageHeader title="Timesheets" description={level === "manager" ? "Hours per person per day. Tap a day to see each punch, correct it or add one that was missed." : "Hours per person per day. Tap a day to see each punch. View only — a Time & Attendance manager can correct punches."} />
+      <PageHeader title="Timesheets" description={level === "manager" ? "Hours per person per day. Select a day to see each punch, correct it or add one that was missed." : "Hours per person per day. Select a day to see each punch. View only — a Time & Attendance manager can correct punches."} />
       <TimesheetView
         rows={rows}
         people={people.map((p) => ({ id: p.id, name: p.name }))}

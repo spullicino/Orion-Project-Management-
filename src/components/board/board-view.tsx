@@ -14,7 +14,8 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, ChevronDown, ChevronRight, CheckSquare, GripVertical, MessageSquare, MoreHorizontal, Paperclip, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, ChevronDown, ChevronRight, CheckSquare, GripVertical, MessageSquare, MoreHorizontal, Paperclip, Pencil, Plus, SearchX, Trash2, X } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { createGroup, createTask, deleteGroup, moveGroup, updateGroup } from "@/app/(app)/projects/actions";
@@ -23,7 +24,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { RiskIcon } from "@/components/health-badge";
-import { DUE_STYLES, dueState, filterTasks, filtersActive, shortDate } from "@/lib/board";
+import { DUE_STYLES, dueState, EMPTY_FILTERS, filterTasks, filtersActive, shortDate } from "@/lib/board";
 import { cn } from "@/lib/utils";
 import type { BoardTask, CustomColumn, Group } from "@/types/board";
 import { useBoard } from "./board-context";
@@ -181,7 +182,7 @@ function DragHandle({
       {...listeners}
       {...attributes}
       aria-label={`Move ${title.startsWith("group ") ? title : `“${title}”`} (drag, or press space then use the arrow keys)`}
-      className="flex h-11 w-7 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted-foreground/70 hover:bg-accent hover:text-foreground active:cursor-grabbing"
+      className="flex h-11 w-11 shrink-0 cursor-grab touch-none md:w-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
     >
       <GripVertical className="size-4" aria-hidden />
     </button>
@@ -393,7 +394,7 @@ function GroupHeader({
         onClick={onToggle}
         aria-expanded={!collapsed}
         aria-label={`${collapsed ? "Show" : "Hide"} ${group.name}`}
-        className="flex size-11 items-center justify-center rounded-lg hover:bg-accent"
+        className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-accent"
         style={{ color: group.color }}
       >
         {collapsed ? <ChevronRight className="size-5" /> : <ChevronDown className="size-5" />}
@@ -426,7 +427,7 @@ function GroupHeader({
       {perms.canManage && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label={`Options for ${group.name}`} className="ml-auto md:ml-1">
+            <Button variant="ghost" size="icon" aria-label={`Options for ${group.name}`} className="ml-auto shrink-0 md:ml-1">
               <MoreHorizontal />
             </Button>
           </DropdownMenuTrigger>
@@ -521,7 +522,7 @@ const dropUnderPointer: CollisionDetection = (args) => {
 };
 
 export function BoardView() {
-  const { board, tasks, filters, perms, moveTask } = useBoard();
+  const { board, tasks, filters, setFilters, perms, moveTask } = useBoard();
   // Mouse: drag after moving 6px. Touch: press and hold the handle briefly, so swiping still scrolls.
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -578,9 +579,12 @@ export function BoardView() {
     <>
       <FilterBar sticky />
       {board.groups.length === 0 && (
-        <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
-          This project has no groups yet.{perms.canManage ? " Add one to start adding tasks." : ""}
-        </p>
+        <EmptyState
+          icon={CheckSquare}
+          title="This project has no groups yet"
+          description={perms.canManage ? "Groups hold the tasks — e.g. one per floor, phase or trade. Add one with “Add group” below to start adding tasks." : "A manager adds the groups and tasks. Tasks given to you will also be in My Tasks."}
+          action={perms.canManage ? undefined : { label: "View assigned tasks", href: "/my-tasks" }}
+        />
       )}
       <DndContext id="board-dnd" sensors={sensors} collisionDetection={dropUnderPointer} onDragEnd={onDragEnd}>
       <div className="grid min-w-0 gap-6">
@@ -653,7 +657,16 @@ export function BoardView() {
         })}
       </div>
       </DndContext>
-      {filtering && visible.length === 0 && <p className="mt-6 text-center text-muted-foreground">No tasks match these filters.</p>}
+      {filtering && visible.length === 0 && tasks.length > 0 && (
+        <EmptyState
+          kind="filtered"
+          className="mt-6"
+          icon={SearchX}
+          title="No tasks match these filters"
+          description={`This board has ${tasks.length} ${tasks.length === 1 ? "task" : "tasks"}, but none with the filters you chose.`}
+          action={{ label: "Clear filters", icon: X, onClick: () => setFilters(EMPTY_FILTERS) }}
+        />
+      )}
       {perms.canManage && (
         <div className="mt-6">
           <AddGroup />

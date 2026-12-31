@@ -102,7 +102,7 @@ export function NotPostedRow({ people }: { people: Missing[] }) {
             <span className="block font-medium">
               {people.length} {people.length === 1 ? "person hasn't" : "people haven't"} posted today&apos;s update
             </span>
-            <span className="block truncate text-sm text-muted-foreground">Tap to see who</span>
+            <span className="block truncate text-sm text-muted-foreground">Open to see who</span>
           </span>
           <span className={cn("inline-flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-sm font-semibold tabular-nums", TONE_COUNT.warn)}>{people.length}</span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />

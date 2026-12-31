@@ -43,7 +43,7 @@ export function VisitsSection({ ticketId, ticketNumber, visits, canWork, embedde
         )}
       </div>
       {visits.length === 0 ? (
-        <p className="text-sm text-muted-foreground">On site now, or helping remotely? Tap Start a visit now to time it and write up the work — on-site visits are signed by the customer.</p>
+        <p className="text-sm text-muted-foreground">On site now, or helping remotely? Press Start a visit now to time it and write up the work — on-site visits are signed by the customer.</p>
       ) : (
         <ul className="grid divide-y rounded-lg border">
           {visits.map((v) => (

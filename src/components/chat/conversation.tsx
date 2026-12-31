@@ -422,7 +422,7 @@ export function Conversation({ channel, initial, people, me }: { channel: Channe
           </PopoverTrigger>
           <PopoverContent align="end" className="w-72 p-1">
             <p className="px-3 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Who can read this chat</p>
-            {channel.type !== "direct" && <p className="px-3 pb-2 text-xs text-muted-foreground">Tap someone to message them privately.</p>}
+            {channel.type !== "direct" && <p className="px-3 pb-2 text-xs text-muted-foreground">Select someone to message them privately.</p>}
             <ul className="max-h-72 overflow-y-auto">
               {people.map((p) => (
                 <li key={p.user_id}>

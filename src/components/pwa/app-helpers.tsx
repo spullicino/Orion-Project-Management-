@@ -142,7 +142,7 @@ export function InstallPrompt() {
 
   return (
     <div role="dialog" aria-label="Install Orion Projects" className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border bg-card p-4 shadow-xl md:inset-x-auto md:bottom-6 md:right-6 md:w-96">
-      <button type="button" onClick={dismiss} className="absolute right-2 top-2 flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent" aria-label="Not now">
+      <button type="button" onClick={dismiss} className="absolute right-1.5 top-1.5 flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent" aria-label="Not now">
         <X className="size-5" />
       </button>
       <div className="mb-3 flex items-center gap-3 pr-8">

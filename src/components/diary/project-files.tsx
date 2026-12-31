@@ -32,7 +32,7 @@ export function ProjectFiles({ projectId, initial, ready }: { projectId: string;
         <FileText className="size-8 text-muted-foreground" aria-hidden />
         <p className="font-medium">No files yet</p>
         <p className="max-w-sm text-sm text-muted-foreground">
-          PDFs, drawings and documents added to this project&apos;s daily updates show here, newest first — tap <span className="font-medium">Add files</span> when posting a{" "}
+          PDFs, drawings and documents added to this project&apos;s daily updates show here, newest first — press <span className="font-medium">Add files</span> when posting a{" "}
           <Link href={`/daily-update?project=${projectId}`} className="text-primary hover:underline">
             daily update
           </Link>
@@ -43,7 +43,7 @@ export function ProjectFiles({ projectId, initial, ready }: { projectId: string;
 
   return (
     <div className="grid gap-3">
-      <p className="text-sm text-muted-foreground">Files from the project&apos;s daily updates, newest first. Tap a file to open it.</p>
+      <p className="text-sm text-muted-foreground">Files from the project&apos;s daily updates, newest first. Select a file to open it.</p>
       <ul className="grid gap-1.5">
         {files.map((f) => (
           <DailyFileRow

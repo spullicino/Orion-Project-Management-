@@ -23,7 +23,7 @@ export default async function CheckEmailPage({ searchParams }: { searchParams: P
           We sent a confirmation link to {email ? <strong className="break-all">{email}</strong> : "your email address"}.
         </p>
         <p className="text-sm text-muted-foreground">
-          Tap the link in that email to confirm your account. It can take a minute to arrive. Check your spam folder too.
+          Open the link in that email to confirm your account. It can take a minute to arrive. Check your spam folder too.
         </p>
       </div>
       {email && <ResendConfirmationForm email={email} />}

@@ -163,7 +163,7 @@ export function PunchPanel({
     <Dialog open={askNotice} onOpenChange={setAskNotice}>
       <DialogContent title="Before your first punch" description="How Time & Attendance uses your location">
         <ul className="grid list-disc gap-2 pl-5 text-sm">
-          <li>When you tap <b>Punch in</b> or <b>Punch out</b>, the app records the time and where your phone is at that moment.</li>
+          <li>When you press <b>Punch in</b> or <b>Punch out</b>, the app records the time and where your phone is at that moment.</li>
           <li>It is <b>never</b> taken in the background or between punches.</li>
           <li>It&apos;s used to check you punched at a work location. Only you, your Time &amp; Attendance managers and administrators can see it.</li>
           <li>If you don&apos;t allow location, your punch is still saved, marked “no location”.</li>
@@ -259,7 +259,7 @@ export function PunchPanel({
 
       <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
         <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-        Your location is taken only when you tap the button — never in the background.
+        Your location is taken only when you press the button — never in the background.
       </p>
       {queued > 0 && (
         <p className="flex items-center gap-2 rounded-lg bg-warning/15 px-3 py-2 text-sm">

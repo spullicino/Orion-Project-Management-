@@ -232,7 +232,7 @@ export function MessageItem({
 
         {/* Thread link */}
         {!inThread && m.reply_count > 0 && actions.onReply && (
-          <button type="button" onClick={() => actions.onReply!(m)} className="mt-1 inline-flex h-10 items-center gap-1 rounded-md pr-2 text-sm font-semibold text-primary hover:underline">
+          <button type="button" onClick={() => actions.onReply!(m)} className="mt-1 inline-flex h-11 items-center gap-1 rounded-md pr-2 text-sm font-semibold text-primary hover:underline">
             <MessageSquareReply className="size-4" aria-hidden />
             {m.reply_count} {m.reply_count === 1 ? "reply" : "replies"}
           </button>

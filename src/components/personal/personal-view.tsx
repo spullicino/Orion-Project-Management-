@@ -302,7 +302,7 @@ function NoteEditor({ note, onSaved, onDeleted, onClose }: { note: PersonalNote 
                 const end = el?.selectionEnd ?? draft.body.length;
                 applyEdit(toggleBullets(draft.body, start, end));
               }}
-              className="flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-medium hover:bg-slate-900/5"
+              className="flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium hover:bg-slate-900/5"
             >
               <List className="size-4" aria-hidden /> Bullet list
             </button>
@@ -345,7 +345,7 @@ function NoteEditor({ note, onSaved, onDeleted, onClose }: { note: PersonalNote 
                 />
               ))}
             </div>
-            <button type="button" onClick={() => update({ pinned: !draft.pinned })} aria-pressed={draft.pinned} className="flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-medium hover:bg-slate-900/5">
+            <button type="button" onClick={() => update({ pinned: !draft.pinned })} aria-pressed={draft.pinned} className="flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium hover:bg-slate-900/5">
               {draft.pinned ? <PinOff className="size-4" aria-hidden /> : <Pin className="size-4" aria-hidden />}
               {draft.pinned ? "Unpin" : "Pin to top"}
             </button>
@@ -360,7 +360,7 @@ function NoteEditor({ note, onSaved, onDeleted, onClose }: { note: PersonalNote 
                   onDeleted(id);
                   onClose();
                 }}
-                className="flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-red-700 hover:bg-red-500/10"
+                className="flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-red-700 hover:bg-red-500/10"
               >
                 <Trash2 className="size-4" aria-hidden /> Delete
               </button>
@@ -403,7 +403,7 @@ function NotesGrid({ initial }: { initial: PersonalNote[] }) {
         </Button>
       </div>
       {shown.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">{q ? "No notes match your search." : "No notes yet. Tap “New note” to write one."}</p>
+        <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">{q ? "No notes match your search." : "No notes yet. Press “New note” to write one."}</p>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map((n) => (

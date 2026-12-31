@@ -218,7 +218,7 @@ export function NotificationSettings({
               </button>
             ))}
           </div>
-          {!preset && <p className="text-sm text-muted-foreground" data-preset-custom>Custom — you&apos;ve changed some below. Tap a preset to start again.</p>}
+          {!preset && <p className="text-sm text-muted-foreground" data-preset-custom>Custom — you&apos;ve changed some below. Choose a preset to start again.</p>}
         </fieldset>
         )}
 

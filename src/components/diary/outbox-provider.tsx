@@ -207,7 +207,7 @@ export function OutboxPanel({ compact = false }: { compact?: boolean }) {
         <span className="flex-1">
           {sending > 0 &&
             `${sending} ${sending === 1 ? "item" : "items"} (daily updates / material requests) waiting to send${online ? "" : " (offline)"}. `}
-          {failed > 0 && `${failed} couldn't be sent — tap to fix.`}
+          {failed > 0 && `${failed} couldn't be sent — open to fix.`}
         </span>
       </a>
     );

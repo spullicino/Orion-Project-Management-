@@ -52,7 +52,7 @@ function WorkRow({ i, today, nowMs, showOwner }: { i: WorkItem; today: string; n
         <span className="text-xs text-muted-foreground md:hidden">{i.status}</span>
       </div>
       <div className="min-w-0">
-        <Link href={i.action.href} className="-my-2 line-clamp-2 break-words py-2 font-medium hover:underline md:my-0 md:line-clamp-1 md:py-0">
+        <Link href={i.action.href} className="-my-2.5 line-clamp-2 break-words py-2.5 font-medium hover:underline md:my-0 md:line-clamp-1 md:py-0">
           {i.title}
         </Link>
         {i.visitAt && (

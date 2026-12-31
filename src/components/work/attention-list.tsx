@@ -26,7 +26,7 @@ export function AttentionRowView({ i, nowMs }: { i: AttentionItem; nowMs: number
         </span>
       </div>
       <div className="min-w-0">
-        <Link href={i.href} className="-my-2 line-clamp-2 break-words py-2 font-medium hover:underline md:my-0 md:line-clamp-1 md:py-0">
+        <Link href={i.href} className="-my-2.5 line-clamp-2 break-words py-2.5 font-medium hover:underline md:my-0 md:line-clamp-1 md:py-0">
           {i.title}
         </Link>
         <span className="mt-0.5 line-clamp-1 block text-sm text-muted-foreground">

@@ -153,10 +153,10 @@ export function TopBanner({ initial }: { initial: BannerItem[] }) {
   const tappable = isNotifyBanner(item.link) && push === "off" && !problem;
   if (isNotifyBanner(item.link)) {
     if (tappable) {
-      if (busy) item = { ...item, body: "Turning on… if your phone asks, tap Allow" };
+      if (busy) item = { ...item, body: "Turning on… if you're asked, choose Allow" };
     } else {
       // Can't be done with one tap here (blocked, iPhone not installed, or it failed): show how.
-      item = { ...item, link: "/help#notifications", body: problem ? "Couldn't turn on notifications — tap to see how to fix it" : item.body };
+      item = { ...item, link: "/help#notifications", body: problem ? "Couldn't turn on notifications — open to see how to fix it" : item.body };
     }
   }
 

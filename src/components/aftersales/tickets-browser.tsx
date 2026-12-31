@@ -1,6 +1,9 @@
 "use client";
 
-import { Globe, Mail, Search, UserRound } from "lucide-react";
+import { NEW_TICKET_EVENT } from "@/components/aftersales/new-ticket-dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { LoadingArea, Skeleton } from "@/components/ui/skeleton";
+import { Globe, Inbox, Mail, Plus, Search, SearchX, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -42,7 +45,7 @@ export function TicketsBrowser({
   lookups: Pick<AsLookups, "people" | "categories" | "customers">;
   meId: string;
   nowMs: number;
-  empty: string;
+  empty: { title: string; why: string };
 }) {
   const router = useRouter();
   const [params, set, pending] = useServerUrlState();
@@ -173,11 +176,41 @@ export function TicketsBrowser({
 
       <div aria-busy={pending} className={cn("grid gap-3 transition-opacity", pending && "pointer-events-none opacity-50")} data-ticket-list>
         {!rows.length ? (
-          <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{shownView !== view ? "Loading…" : filtersOn ? "No tickets match these filters." : empty}</p>
+          shownView !== view ? (
+            // Still loading the tab you chose: say so (never an empty-looking box).
+            <LoadingArea label="Loading tickets" kind="tickets-tab">
+              <Skeleton className="h-40" />
+            </LoadingArea>
+          ) : filtersOn ? (
+            <EmptyState
+              kind="filtered"
+              icon={SearchX}
+              title="No tickets match these filters"
+              description={`${filtersOn === 1 ? "1 filter is" : `${filtersOn} filters are`} on in “${TICKET_VIEWS.find((v) => v.value === view)?.label ?? "this list"}”. Clear them to see every ticket here.`}
+              action={{ label: "Clear filters", icon: X, onClick: () => (search.reset(), set({ q: null, category: null, priority: null, customer: null, who: null })) }}
+            />
+          ) : (
+            <EmptyState
+              icon={Inbox}
+              title={empty.title}
+              description={empty.why}
+              action={
+                view === "mine"
+                  ? { label: "See unassigned tickets", href: "/aftersales?view=unassigned" }
+                  : view === "open" || view === "all" || view === "done"
+                    ? { label: "New ticket", icon: Plus, onClick: () => window.dispatchEvent(new Event(NEW_TICKET_EVENT)) }
+                    : { label: "See open tickets", href: "/aftersales" }
+              }
+              secondaryAction={view === "mine" || (view !== "open" && view !== "all" && view !== "done") ? { label: "New ticket", icon: Plus, onClick: () => window.dispatchEvent(new Event(NEW_TICKET_EVENT)) } : undefined}
+            />
+          )
         ) : (
           <ul className="grid divide-y overflow-hidden rounded-xl border bg-card">
             <li className="hidden items-center gap-3 bg-muted/40 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground md:flex">
-              <input type="checkbox" className="size-4 accent-primary" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(visibleIds))} aria-label={allPicked ? "Untick all" : `Tick all ${rows.length}`} data-pick-all />
+              {/* A 44px box around each tick box: easy to hit, even in gloves (Prompt 15). */}
+              <label className="-my-2 -ml-3 flex size-11 shrink-0 cursor-pointer items-center justify-center">
+                <input type="checkbox" className="size-5 accent-primary" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(visibleIds))} aria-label={allPicked ? "Untick all" : `Tick all ${rows.length}`} data-pick-all />
+              </label>
               <span className="flex-1">Ticket</span>
               <span className="w-40">Status</span>
               <span className="w-28">Priority</span>
@@ -185,7 +218,9 @@ export function TicketsBrowser({
             </li>
             {rows.map((t) => (
               <li key={t.id} className={cn("md:flex md:items-center md:gap-3 md:pl-4 md:pr-3", picked.has(t.id) && "bg-primary/5")} data-ticket-row={t.number}>
-                <input type="checkbox" className="hidden size-4 shrink-0 accent-primary md:block" checked={picked.has(t.id)} onChange={() => toggle(t.id)} aria-label={`Tick ${ticketRef(t.number)}`} data-pick={t.number} />
+                <label className="-ml-3 hidden size-11 shrink-0 cursor-pointer items-center justify-center md:flex">
+                  <input type="checkbox" className="size-5 accent-primary" checked={picked.has(t.id)} onChange={() => toggle(t.id)} aria-label={`Tick ${ticketRef(t.number)}`} data-pick={t.number} />
+                </label>
                 <Link href={`/aftersales/tickets/${t.number}`} className="grid min-w-0 flex-1 gap-1 p-3 hover:bg-accent/50 md:px-1">
                   <span className="flex min-w-0 items-start gap-2">
                     <span className="min-w-0 flex-1">

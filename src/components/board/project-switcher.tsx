@@ -34,7 +34,7 @@ export function ProjectSwitcher({ currentId }: { currentId: string }) {
         }}
         aria-label="Switch to another project"
         title="Switch project"
-        className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border bg-card text-muted-foreground hover:bg-accent hover:text-foreground"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border bg-card md:size-9 text-muted-foreground hover:bg-accent hover:text-foreground"
       >
         <ChevronsUpDown className="size-4" aria-hidden />
       </button>

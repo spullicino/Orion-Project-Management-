@@ -9,8 +9,11 @@ import {
   Paperclip,
   Plus,
   Store,
+  SearchX,
   Truck,
+  X,
 } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { loadMaterialRequests } from "@/app/(app)/materials/actions";
@@ -345,21 +348,33 @@ export function MaterialsView({
           />
 
           {shown.length === 0 ? (
-            <div className="grid justify-items-center gap-2 rounded-xl border border-dashed p-10 text-center text-muted-foreground">
-              <Package className="size-8" aria-hidden />
-              <p>
-                {filter === "pick"
-                  ? "Nothing waiting to be picked from our stores."
-                  : list.length
-                  ? "No requests in this list."
-                  : "No material requests yet."}
-              </p>
-              {canRequest && (
-                <p className="text-sm">
-                  Tap “New request” when you need something delivered to site.
-                </p>
-              )}
-            </div>
+            // What's empty, why, and what to do next (Prompt 15): with filters on, say so and offer to clear
+            // them; an empty list says how requests get here and offers New request.
+            (projectFilter || urgentOnly) && list.length ? (
+              <EmptyState
+                kind="filtered"
+                icon={SearchX}
+                title="No requests match these filters"
+                description={`${[projectFilter && "One project", urgentOnly && "Urgent only"].filter(Boolean).join(" and ")} — in “${viewTabs.find((v) => v.key === filter)?.label ?? "this list"}”. Clear the filters to see every request here.`}
+                action={{ label: "Clear filters", icon: X, onClick: () => setUrl({ project: null, urgent: null }) }}
+              />
+            ) : (
+              <EmptyState
+                icon={Package}
+                title={filter === "pick" ? "Nothing waiting to be picked from our stores" : list.length ? `No requests in “${viewTabs.find((v) => v.key === filter)?.label ?? "this list"}”` : "No material requests yet"}
+                description={
+                  filter === "pick"
+                    ? "Requests to be supplied from our own stores show here once they're approved."
+                    : list.length
+                      ? "Other lists have requests — this one is empty right now."
+                      : canRequest
+                        ? "Ask the office for anything you need delivered to site; you'll see it here, with its status, until it's delivered."
+                        : "Requests for your projects show here. You can request materials on projects you work on."
+                }
+                action={canRequest ? { label: "Request material", icon: Plus, onClick: () => setForm({ start: { mode: "new" }, projectId, key: Date.now() }) } : undefined}
+                secondaryAction={list.length && filter !== "all" ? { label: "See all requests", onClick: () => setUrl({ show: "all" }) } : undefined}
+              />
+            )
           ) : grouped ? (
             <div className="grid gap-4">
               {groups.map((g) => {
