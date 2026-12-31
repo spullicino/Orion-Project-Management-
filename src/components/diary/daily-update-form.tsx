@@ -1,7 +1,7 @@
 "use client";
 
-import { AlertCircle, Briefcase, Camera, ChevronDown, FileText, FolderKanban, ImagePlus, Loader2, Paperclip, Send, Ticket, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { AlertCircle, Briefcase, Camera, FileText, FolderKanban, ImagePlus, Loader2, Package, Paperclip, Plus, Send, Ticket, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { StickyActions } from "@/components/detail/detail-shell";
 import { afterClick, Field, useValidation } from "@/components/forms/field";
@@ -9,6 +9,9 @@ import { SearchPicker } from "@/components/forms/search-picker";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { ProductPicker } from "@/components/materials/product-picker";
+import { cachedProducts, rememberProducts } from "@/components/materials/material-form";
 import { Textarea } from "@/components/ui/textarea";
 import { todayISO } from "@/lib/board";
 import { processPhoto, type ProcessedPhoto } from "@/lib/images/compress";
@@ -16,6 +19,9 @@ import { pushRecent } from "@/lib/recents";
 import { cn } from "@/lib/utils";
 import { DAILY_FILE_MAX_BYTES, DAILY_FILE_TYPES, MAX_FILES_PER_UPDATE, MAX_PHOTOS_PER_UPDATE } from "@/lib/validation/diary";
 import { fileSize } from "@/lib/files";
+import { blankNeed, groupNeeds, isBlankNeed, MAX_NEED_ROWS, needErrors, needSummary, type NeedRow } from "@/lib/diary/materials-needed";
+import { mergeProducts } from "@/lib/product-search";
+import { COMMON_UNITS, type Product } from "@/types/materials";
 import { useOutbox } from "./outbox-provider";
 
 type Project = { id: string; name: string; color: string };
@@ -34,7 +40,39 @@ function safeStorage<T>(fn: () => T, fallback: T): T {
   }
 }
 
-export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { projects: Project[]; initialProject?: string | null; tickets?: TicketChoice[] }) {
+/** A numbered part of the form (Work done, Issues & delays, Materials needed, Photos & files). */
+function Section({ id, title, hint, children, className }: { id: string; title: string; hint?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  return (
+    <section aria-labelledby={`${id}-title`} data-daily-section={id} className={cn("grid gap-3 border-t pt-5", className)}>
+      <div className="grid gap-0.5">
+        <h2 id={`${id}-title`} className="text-base font-semibold">
+          {title}
+        </h2>
+        {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+let needKey = 0;
+const newNeed = () => blankNeed(`n${Date.now().toString(36)}${needKey++}`);
+
+export function DailyUpdateForm({
+  projects,
+  initialProject,
+  tickets = [],
+  products: productList,
+  photoFirst = false,
+}: {
+  projects: Project[];
+  initialProject?: string | null;
+  tickets?: TicketChoice[];
+  /** The product catalogue for "Materials needed" (the item box also searches the server). */
+  products?: Product[];
+  /** Opened with "Photo update": photos come first. */
+  photoFirst?: boolean;
+}) {
   const { enqueue } = useOutbox();
   const today = todayISO();
   const [projectId, setProjectId] = useState(initialProject ?? "");
@@ -45,7 +83,9 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
   const [jobName, setJobName] = useState("");
   const [jobLocation, setJobLocation] = useState("");
   const [ticketId, setTicketId] = useState("");
-  const [showIssues, setShowIssues] = useState(false);
+  const [needs, setNeeds] = useState<NeedRow[]>(() => [newNeed()]);
+  const [catalogue, setCatalogue] = useState<Product[]>(productList ?? []);
+  const keepFound = useCallback((found: Product[]) => rememberProducts(mergeProducts(cachedProducts(), found)), []);
   const [photos, setPhotos] = useState<ProcessedPhoto[]>([]);
   const [processing, setProcessing] = useState(0);
   /** PDFs, drawings, documents — sent as they are. */
@@ -64,19 +104,24 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
       if (last && (last === OTHER || projects.some((p) => p.id === last))) setProjectId(last);
       else if (projects.length === 1) setProjectId(projects[0].id);
     }
-    const draft = safeStorage(() => JSON.parse(localStorage.getItem(DRAFT) ?? "null") as { workDone: string; hours: string; issues: string } | null, null);
+    const draft = safeStorage(() => JSON.parse(localStorage.getItem(DRAFT) ?? "null") as { workDone: string; hours: string; issues: string; needs?: NeedRow[] } | null, null);
     if (draft) {
       setWorkDone(draft.workDone ?? "");
       setHours(draft.hours ?? "");
       setIssues(draft.issues ?? "");
-      if (draft.issues) setShowIssues(true);
+      const saved = Array.isArray(draft.needs) ? draft.needs.filter((r) => r && typeof r.name === "string" && !isBlankNeed(r)).slice(0, MAX_NEED_ROWS) : [];
+      if (saved.length) setNeeds([...saved, newNeed()]);
     }
+    // No catalogue from the server (offline page): the one saved on this phone.
+    if (!productList?.length) setCatalogue(cachedProducts());
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [initialProject, projects]);
+  }, [initialProject, projects, productList]);
 
   useEffect(() => {
-    safeStorage(() => localStorage.setItem(DRAFT, JSON.stringify({ workDone, hours, issues })), undefined);
-  }, [workDone, hours, issues]);
+    safeStorage(() => localStorage.setItem(DRAFT, JSON.stringify({ workDone, hours, issues, needs: needs.filter((r) => !isBlankNeed(r)) })), undefined);
+  }, [workDone, hours, issues, needs]);
+
+  const setNeed = (i: number, patch: Partial<NeedRow>) => setNeeds((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   async function addFiles(files: FileList | null) {
     if (!files?.length) return;
@@ -126,7 +171,13 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
   if (!workDone.trim()) errors.work = "Write what you did today";
   if (h !== null && (!Number.isFinite(h) || h < 0 || h > 24)) errors.hours = "Hours must be between 0 and 24";
   if (date > today) errors.date = "The date can't be in the future";
+  // Materials needed: only for a project (a request belongs to one); a started row must be finished.
+  const canNeed = !!project;
+  if (canNeed) Object.assign(errors, needErrors(needs, today));
+  const groups = canNeed ? groupNeeds(needs) : [];
   const v = useValidation(errors);
+
+  const postSummary = [photos.length ? `${photos.length} ${photos.length === 1 ? "photo" : "photos"}` : "", docs.length ? `${docs.length} ${docs.length === 1 ? "file" : "files"}` : "", groups.length ? `${groups.length} material ${groups.length === 1 ? "request" : "requests"}` : ""].filter(Boolean).join(" · ");
 
   async function submit() {
     setError(null);
@@ -145,6 +196,7 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
         work_done: workDone.trim(),
         hours: h,
         issues: issues.trim() || null,
+        materials: groups.map((g) => ({ id: crypto.randomUUID(), needed_by: g.needed_by, items: g.items })),
         photos: photos.map((p) => ({ id: p.id, full: p.full, thumb: p.thumb, width: p.width, height: p.height, uploaded: false })),
         files: docs.map((d) => ({ id: d.id, blob: d.file, name: d.file.name.slice(0, 255), type: d.file.type, uploaded: false })),
       });
@@ -158,7 +210,7 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
       setWorkDone("");
       setHours("");
       setIssues("");
-      setShowIssues(false);
+      setNeeds([newNeed()]);
       setJobName("");
       setJobLocation("");
       setTicketId("");
@@ -247,7 +299,75 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
         </div>
       )}
 
-      <Field id="d-work" label="What did you do today?" required error={v.error("work")} onTouched={() => v.touch("work")}>
+      {photoFirst && (
+        <>
+      <Section id="photos" title={`Photos${photos.length ? ` (${photos.length})` : ""}`} hint={photoFirst ? "Take the photos first — then say what they show." : "Optional."} className={photoFirst ? "rounded-xl border-primary/40 bg-primary/5 px-3 pb-3" : undefined}>
+        <div className="grid gap-2">
+          <span className="sr-only">Photos {photos.length > 0 && `(${photos.length})`}</span>
+          <div className="grid grid-cols-2 gap-2 sm:flex">
+            <input ref={camera} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-label="Take a photo" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
+            <input ref={gallery} type="file" accept="image/*" multiple className="sr-only" tabIndex={-1} aria-label="Choose photos" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
+            <Button type="button" variant="outline" size="lg" onClick={() => camera.current?.click()}>
+              <Camera aria-hidden /> Take photo
+            </Button>
+            <Button type="button" variant="outline" size="lg" onClick={() => gallery.current?.click()}>
+              <ImagePlus aria-hidden /> From gallery
+            </Button>
+          </div>
+          {(photos.length > 0 || processing > 0) && (
+            <ul className="mt-1 grid grid-cols-3 gap-2 sm:grid-cols-5">
+              {photos.map((p) => (
+                <li key={p.id} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- local preview */}
+                  <img src={p.previewUrl} alt="" className="size-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => removePhoto(p.id)}
+                    aria-label="Remove this photo"
+                    className="absolute right-1 top-1 flex size-9 items-center justify-center rounded-full bg-black/60 text-white"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </li>
+              ))}
+              {Array.from({ length: processing }).map((_, i) => (
+                <li key={`p${i}`} className="flex aspect-square items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                  <Loader2 className="size-6 animate-spin" aria-label="Preparing photo" />
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-xs text-muted-foreground">Photos are made smaller on your phone before sending, to save data.</p>
+        </div>
+  
+        <div className="grid gap-2">
+          <span className="text-sm font-medium">Files (PDF, drawings) {docs.length > 0 && `(${docs.length})`}</span>
+          <input ref={docPicker} type="file" accept={DAILY_FILE_TYPES} multiple className="sr-only" tabIndex={-1} aria-label="Choose files to attach" onChange={(e) => { addDocs(e.target.files); e.target.value = ""; }} />
+          <Button type="button" variant="outline" size="lg" className="sm:justify-self-start" onClick={() => docPicker.current?.click()}>
+            <Paperclip aria-hidden /> Add files
+          </Button>
+          {docs.length > 0 && (
+            <ul className="grid gap-1">
+              {docs.map((d) => (
+                <li key={d.id} className="flex items-center gap-2 rounded-lg border px-3 py-1">
+                  <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate py-2 text-sm">{d.file.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{fileSize(d.file.size)}</span>
+                  <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${d.file.name}`} onClick={() => setDocs((x) => x.filter((y) => y.id !== d.id))}>
+                    <X />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-xs text-muted-foreground">PDFs, drawings and documents are sent as they are (up to 50 MB each) — e.g. a drawing you got on WhatsApp.</p>
+        </div>
+  
+        </Section>
+          </>
+      )}
+      <Section id="work" title="Work done">
+      <Field id="d-work" label="What did you do?" required error={v.error("work")} onTouched={() => v.touch("work")}>
         <Textarea value={workDone} onChange={(e) => setWorkDone(e.target.value)} maxLength={8000} className="min-h-32" placeholder="e.g. Finished boarding meeting room 2, started electrical containment on level 3." />
       </Field>
 
@@ -286,86 +406,184 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
         )}
       </div>
 
-      {showIssues ? (
+      </Section>
+      <Section id="issues" title="Issues & delays" hint="Optional — anything that held the work up.">
         <FormField id="d-issues" label="Issues or delays">
           <Textarea value={issues} onChange={(e) => setIssues(e.target.value)} maxLength={4000} placeholder="e.g. Waiting for the landlord's permit; materials arrived late." />
         </FormField>
-      ) : (
-        <Button type="button" variant="ghost" className="justify-self-start" onClick={() => setShowIssues(true)}>
-          <ChevronDown aria-hidden /> Add issues or delays
-        </Button>
-      )}
-
-      <div className="grid gap-2">
-        <span className="text-sm font-medium">Photos {photos.length > 0 && `(${photos.length})`}</span>
-        <div className="grid grid-cols-2 gap-2 sm:flex">
-          <input ref={camera} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-label="Take a photo" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
-          <input ref={gallery} type="file" accept="image/*" multiple className="sr-only" tabIndex={-1} aria-label="Choose photos" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
-          <Button type="button" variant="outline" size="lg" onClick={() => camera.current?.click()}>
-            <Camera aria-hidden /> Take photo
-          </Button>
-          <Button type="button" variant="outline" size="lg" onClick={() => gallery.current?.click()}>
-            <ImagePlus aria-hidden /> From gallery
-          </Button>
+      </Section>
+      <Section
+        id="materials"
+        title="Materials needed"
+        hint={canNeed ? "Optional. Each item is sent as a material request for this project — the office sees it in Materials." : "Choose a project first — a material request belongs to a project."}
+      >
+        {canNeed && (
+          <>
+            <ul className="grid gap-3">
+              {needs.map((r, i) => {
+                const unitIsCommon = COMMON_UNITS.includes(r.unit);
+                return (
+                  <li key={r.key} data-need-row={i} className="grid gap-2 rounded-xl border p-3">
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        <ProductPicker
+                          products={catalogue}
+                          onFound={keepFound}
+                          value={r.name}
+                          productId={r.product_id}
+                          label={`Material ${i + 1}`}
+                          onChange={({ name, product }) => setNeed(i, product ? { name, product_id: product.id, unit: product.unit } : { name, product_id: null })}
+                          invalid={!!v.error(`needs.${i}.name`)}
+                        />
+                      </div>
+                      {(needs.length > 1 || !isBlankNeed(r)) && (
+                        <Button type="button" variant="ghost" size="icon" aria-label={`Remove material ${i + 1}`} onClick={() => setNeeds((rs) => (rs.length > 1 ? rs.filter((_, j) => j !== i) : [newNeed()]))}>
+                          <Trash2 />
+                        </Button>
+                      )}
+                    </div>
+                    {v.error(`needs.${i}.name`) && (
+                      <p className="flex items-start gap-1.5 text-sm text-destructive" data-field-error>
+                        <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> {v.error(`needs.${i}.name`)}
+                      </p>
+                    )}
+                    <div className="grid grid-cols-[5.5rem_1fr] gap-2 sm:grid-cols-[6rem_9rem_1fr]">
+                      <label className="grid gap-1 text-xs text-muted-foreground">
+                        Qty
+                        <Input
+                          inputMode="decimal"
+                          value={r.quantity}
+                          onChange={(e) => setNeed(i, { quantity: e.target.value })}
+                          onBlur={() => r.name.trim() && afterClick(() => v.touch(`needs.${i}.quantity`))}
+                          aria-label={`Quantity for material ${i + 1}`}
+                          aria-invalid={v.error(`needs.${i}.quantity`) ? true : undefined}
+                          placeholder="0"
+                          data-need-qty
+                        />
+                      </label>
+                      <label className="grid gap-1 text-xs text-muted-foreground">
+                        Unit
+                        <div className="flex gap-2">
+                          <NativeSelect value={unitIsCommon ? r.unit : "other"} onChange={(e) => setNeed(i, { unit: e.target.value === "other" ? "" : e.target.value })} aria-label={`Unit for material ${i + 1}`}>
+                            {COMMON_UNITS.map((u) => (
+                              <option key={u} value={u}>
+                                {u}
+                              </option>
+                            ))}
+                            <option value="other">Other…</option>
+                          </NativeSelect>
+                          {!unitIsCommon && <Input value={r.unit} onChange={(e) => setNeed(i, { unit: e.target.value })} aria-label={`Custom unit for material ${i + 1}`} placeholder="Unit" maxLength={20} className="w-24" />}
+                        </div>
+                      </label>
+                      <label className="col-span-2 grid gap-1 text-xs text-muted-foreground sm:col-span-1">
+                        Needed by (optional)
+                        <Input type="date" min={today} value={r.needed_by} onChange={(e) => setNeed(i, { needed_by: e.target.value })} aria-label={`Needed by for material ${i + 1}`} aria-invalid={v.error(`needs.${i}.needed_by`) ? true : undefined} />
+                      </label>
+                    </div>
+                    {(v.error(`needs.${i}.quantity`) || v.error(`needs.${i}.needed_by`)) && (
+                      <p className="flex items-start gap-1.5 text-sm text-destructive" data-field-error>
+                        <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> {v.error(`needs.${i}.quantity`) ?? v.error(`needs.${i}.needed_by`)}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {needs.length < MAX_NEED_ROWS && (
+              <Button type="button" variant="outline" className="justify-self-start" onClick={() => setNeeds((rs) => [...rs, newNeed()])}>
+                <Plus aria-hidden /> Add another material
+              </Button>
+            )}
+            {groups.length > 0 && (
+              <p className="flex items-center gap-1.5 text-sm text-muted-foreground" data-need-summary>
+                <Package className="size-4" aria-hidden /> {needSummary(groups)} — sent with the update.
+              </p>
+            )}
+          </>
+        )}
+      </Section>
+      {!photoFirst && (
+        <>
+      <Section id="photos" title={`Photos${photos.length ? ` (${photos.length})` : ""}`} hint={photoFirst ? "Take the photos first — then say what they show." : "Optional."} className={photoFirst ? "rounded-xl border-primary/40 bg-primary/5 px-3 pb-3" : undefined}>
+        <div className="grid gap-2">
+          <span className="sr-only">Photos {photos.length > 0 && `(${photos.length})`}</span>
+          <div className="grid grid-cols-2 gap-2 sm:flex">
+            <input ref={camera} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-label="Take a photo" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
+            <input ref={gallery} type="file" accept="image/*" multiple className="sr-only" tabIndex={-1} aria-label="Choose photos" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
+            <Button type="button" variant="outline" size="lg" onClick={() => camera.current?.click()}>
+              <Camera aria-hidden /> Take photo
+            </Button>
+            <Button type="button" variant="outline" size="lg" onClick={() => gallery.current?.click()}>
+              <ImagePlus aria-hidden /> From gallery
+            </Button>
+          </div>
+          {(photos.length > 0 || processing > 0) && (
+            <ul className="mt-1 grid grid-cols-3 gap-2 sm:grid-cols-5">
+              {photos.map((p) => (
+                <li key={p.id} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- local preview */}
+                  <img src={p.previewUrl} alt="" className="size-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => removePhoto(p.id)}
+                    aria-label="Remove this photo"
+                    className="absolute right-1 top-1 flex size-9 items-center justify-center rounded-full bg-black/60 text-white"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </li>
+              ))}
+              {Array.from({ length: processing }).map((_, i) => (
+                <li key={`p${i}`} className="flex aspect-square items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                  <Loader2 className="size-6 animate-spin" aria-label="Preparing photo" />
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-xs text-muted-foreground">Photos are made smaller on your phone before sending, to save data.</p>
         </div>
-        {(photos.length > 0 || processing > 0) && (
-          <ul className="mt-1 grid grid-cols-3 gap-2 sm:grid-cols-5">
-            {photos.map((p) => (
-              <li key={p.id} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
-                {/* eslint-disable-next-line @next/next/no-img-element -- local preview */}
-                <img src={p.previewUrl} alt="" className="size-full object-cover" />
-                <button
-                  type="button"
-                  onClick={() => removePhoto(p.id)}
-                  aria-label="Remove this photo"
-                  className="absolute right-1 top-1 flex size-9 items-center justify-center rounded-full bg-black/60 text-white"
-                >
-                  <X className="size-4" />
-                </button>
-              </li>
-            ))}
-            {Array.from({ length: processing }).map((_, i) => (
-              <li key={`p${i}`} className="flex aspect-square items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                <Loader2 className="size-6 animate-spin" aria-label="Preparing photo" />
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="text-xs text-muted-foreground">Photos are made smaller on your phone before sending, to save data.</p>
-      </div>
-
-      <div className="grid gap-2">
-        <span className="text-sm font-medium">Files {docs.length > 0 && `(${docs.length})`}</span>
-        <input ref={docPicker} type="file" accept={DAILY_FILE_TYPES} multiple className="sr-only" tabIndex={-1} aria-label="Choose files to attach" onChange={(e) => { addDocs(e.target.files); e.target.value = ""; }} />
-        <Button type="button" variant="outline" size="lg" className="sm:justify-self-start" onClick={() => docPicker.current?.click()}>
-          <Paperclip aria-hidden /> Add files
+  
+        <div className="grid gap-2">
+          <span className="text-sm font-medium">Files (PDF, drawings) {docs.length > 0 && `(${docs.length})`}</span>
+          <input ref={docPicker} type="file" accept={DAILY_FILE_TYPES} multiple className="sr-only" tabIndex={-1} aria-label="Choose files to attach" onChange={(e) => { addDocs(e.target.files); e.target.value = ""; }} />
+          <Button type="button" variant="outline" size="lg" className="sm:justify-self-start" onClick={() => docPicker.current?.click()}>
+            <Paperclip aria-hidden /> Add files
+          </Button>
+          {docs.length > 0 && (
+            <ul className="grid gap-1">
+              {docs.map((d) => (
+                <li key={d.id} className="flex items-center gap-2 rounded-lg border px-3 py-1">
+                  <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate py-2 text-sm">{d.file.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{fileSize(d.file.size)}</span>
+                  <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${d.file.name}`} onClick={() => setDocs((x) => x.filter((y) => y.id !== d.id))}>
+                    <X />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-xs text-muted-foreground">PDFs, drawings and documents are sent as they are (up to 50 MB each) — e.g. a drawing you got on WhatsApp.</p>
+        </div>
+  
+        </Section>
+          </>
+      )}
+      {/* Post stays in view while you fill it in: at the bottom of the screen on phones (hidden while typing),
+          and at the bottom of the form on bigger screens. */}
+      <div data-post-bar className="sticky bottom-0 z-20 -mx-6 -mb-6 hidden items-center gap-3 rounded-b-xl border-t bg-card/95 px-6 py-3 backdrop-blur md:flex">
+        <Button type="submit" size="lg" disabled={saving || processing > 0} data-post-update>
+          {saving ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
+          Post update
         </Button>
-        {docs.length > 0 && (
-          <ul className="grid gap-1">
-            {docs.map((d) => (
-              <li key={d.id} className="flex items-center gap-2 rounded-lg border px-3 py-1">
-                <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="min-w-0 flex-1 truncate py-2 text-sm">{d.file.name}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{fileSize(d.file.size)}</span>
-                <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${d.file.name}`} onClick={() => setDocs((x) => x.filter((y) => y.id !== d.id))}>
-                  <X />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="text-xs text-muted-foreground">PDFs, drawings and documents are sent as they are (up to 50 MB each) — e.g. a drawing you got on WhatsApp.</p>
+        <span className="text-sm text-muted-foreground" data-post-summary>
+          {processing > 0 ? "Preparing photos…" : postSummary || "Project and Work done are needed; the rest is optional."}
+        </span>
       </div>
-
-      <Button type="submit" size="lg" disabled={saving || processing > 0} className="hidden md:inline-flex md:justify-self-start">
-        {saving ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
-        Post update
-      </Button>
-      {/* Phones: Post update stays at the bottom while you fill it in (hidden while typing). */}
       <StickyActions label="Post the update">
         <Button type="submit" size="lg" disabled={saving || processing > 0} data-primary-action>
           {saving ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
-          Post update
+          Post update{postSummary ? ` · ${postSummary}` : ""}
         </Button>
       </StickyActions>
     </form>

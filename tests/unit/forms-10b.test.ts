@@ -109,9 +109,12 @@ describe("Visit booking and Maintenance plan use the form pattern", () => {
 describe("Daily Update", () => {
   it("Project and What did you do are marked required; project is searchable with Other job pinned", () => {
     expect(daily).toContain('<Field id="d-project" label="Project" required');
-    expect(daily).toContain('<Field id="d-work" label="What did you do today?" required');
+    expect(daily).toContain('<Field id="d-work" label="What did you do?" required');
     expect(daily).toContain('pinned={[{ id: OTHER, label: "Other job (not a project)"');
-    expect(daily).not.toContain("<NativeSelect");
+    // The project is a searchable picker (units in Materials needed are a short list, a select is fine there).
+    const projectField = daily.slice(daily.indexOf('<Field id="d-project"'), daily.indexOf("</Field>", daily.indexOf('<Field id="d-project"')));
+    expect(projectField).toContain("<SearchPicker");
+    expect(projectField).not.toContain("<NativeSelect");
     expect(picker).toContain("pinned?: PickItem[]");
   });
 });

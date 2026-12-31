@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarX2, CheckCircle2, ChevronRight, ClipboardPenLine, Clock, ListChecks, MapPin, Navigation, Phone, PlayCircle, Wrench } from "lucide-react";
+import { CalendarClock, CalendarX2, Camera, CheckCircle2, ChevronRight, ClipboardPenLine, Clock, ListChecks, MapPin, Navigation, Phone, PlayCircle, Plus, Wrench } from "lucide-react";
 import Link from "next/link";
 import { PunchPanel } from "@/components/attendance/punch-panel";
 import { Button } from "@/components/ui/button";
@@ -172,20 +172,38 @@ export function MyDayView({
                     <span className="block font-semibold">Posted at {maltaTime(day.update.created_at)}</span>
                     <span className="block text-sm text-muted-foreground">Thanks — you can add another if more happened.</span>
                   </p>
-                  <Button asChild variant="outline" className="h-11">
-                    <Link href="/daily-update">Add another</Link>
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button asChild variant="outline" className="h-11">
+                      <Link href="/daily-update?photo=1" aria-label="Photo update">
+                        <Camera aria-hidden /> Photo
+                      </Link>
+                    </Button>
+                    <Button asChild variant="outline" className="h-11">
+                      <Link href="/daily-update" data-today-post>
+                        <Plus aria-hidden /> Update
+                      </Link>
+                    </Button>
+                  </div>
                 </>
               ) : (
                 <>
                   <ClipboardPenLine className="size-6 shrink-0 text-amber-600" aria-hidden />
                   <p className="min-w-0 flex-1">
                     <span className="block font-semibold">Due today</span>
-                    <span className="block text-sm text-muted-foreground">What did you do today? Two minutes, with photos.</span>
+                    <span className="block text-sm text-muted-foreground">Work done, issues, materials needed and photos — two minutes.</span>
                   </p>
-                  <Button asChild className="h-11">
-                    <Link href="/daily-update">Post today&apos;s update</Link>
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button asChild variant="outline" className="h-11">
+                      <Link href="/daily-update?photo=1" aria-label="Photo update">
+                        <Camera aria-hidden /> Photo
+                      </Link>
+                    </Button>
+                    <Button asChild className="h-11">
+                      <Link href="/daily-update" data-today-post>
+                        <Plus aria-hidden /> Update
+                      </Link>
+                    </Button>
+                  </div>
                 </>
               )}
             </CardContent>

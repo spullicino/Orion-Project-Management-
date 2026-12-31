@@ -313,6 +313,58 @@ describe("project & task writes", () => {
 });
 
 // ---------------------------------------------------------------------------
+describe("material requests made from a daily update (0073)", () => {
+  const upd = "75000000-0000-4000-8000-000000000001";
+  const req = "75000000-0000-4000-8000-0000000000a1";
+  const asTech1 = `set local role authenticated; select set_config('request.jwt.claims', '{"sub":"${USERS.tech1}","role":"authenticated"}', true);`;
+  const post = `${asTech1} insert into public.daily_updates (id, project_id, author_id, work_done) values ('${upd}', '${PROJECTS.valletta}', '${USERS.tech1}', 'Second fix'); reset role;`;
+  const fromDaily = (id = req, update = upd, project: string = PROJECTS.valletta) =>
+    `select public.create_material_request_for_daily('${id}', '${project}', '${update}', public.malta_today() + 2, false, '',
+      '[{"name":"Cable, Twin & Earth 2.5mm 100m roll","quantity":2,"unit":"roll"}]'::jsonb) as v`;
+
+  it("the author's update creates a normal request #N, linked to the update; repeating it doesn't duplicate", async () => {
+    await withSetup(post, USERS.tech1, async (db) => {
+      const [{ v }] = await db.query<{ v: { number: number; daily_update_id: string } }>(fromDaily());
+      expect(v).toMatchObject({ number: 1, daily_update_id: upd });
+      await db.query(fromDaily()); // offline retry
+      expect(await count(db, `select 1 from public.material_requests where daily_update_id = '${upd}'`)).toBe(1);
+      expect(await count(db, `select 1 from public.material_request_items where request_id = '${req}' and unit = 'roll'`)).toBe(1);
+    });
+    // Others on the project see the link; the update can be found from the request.
+    await withSetup(`${post} ${asTech1} ${fromDaily()}; reset role;`, USERS.manager, async (db) => {
+      expect(await count(db, `select 1 from public.material_requests r join public.daily_updates d on d.id = r.daily_update_id where r.id = '${req}'`)).toBe(1);
+    });
+  });
+
+  it("can't be linked to someone else's update, or an update on another project", async () => {
+    await withSetup(post, USERS.basic, async (db) => {
+      // basic can't request at all (as before)
+      expect(await db.fails(fromDaily())).toMatch(/row-level security/);
+    });
+    const tech2Post = `set local role authenticated; select set_config('request.jwt.claims', '{"sub":"${USERS.tech2}","role":"authenticated"}', true);
+      insert into public.daily_updates (id, project_id, author_id, work_done) values ('75000000-0000-4000-8000-000000000002', '${PROJECTS.mosta}', '${USERS.tech2}', 'Mosta'); reset role;`;
+    await withSetup(`${post} ${tech2Post}`, USERS.tech1, async (db) => {
+      // tech1's request on Valletta pointing at tech2's Mosta update
+      expect(await db.fails(fromDaily(req, "75000000-0000-4000-8000-000000000002"))).toMatch(/same project|row-level security/);
+      // nor can an existing request be re-pointed at it
+      await db.query(fromDaily());
+      expect(await db.fails(`update public.material_requests set daily_update_id = '75000000-0000-4000-8000-000000000002' where id = '${req}'`)).toMatch(/same project/);
+    });
+  });
+
+  it("deleting the update keeps the request and only clears the link; ordinary requests are unchanged", async () => {
+    await withSetup(`${post} ${asTech1} ${fromDaily()}; reset role;`, USERS.manager, async (db) => {
+      await db.query(`delete from public.daily_updates where id = '${upd}'`);
+      const rows = await db.query<{ daily_update_id: string | null }>(`select daily_update_id from public.material_requests where id = '${req}'`);
+      expect(rows).toEqual([{ daily_update_id: null }]);
+    });
+    await asUser(USERS.tech1, async (db) => {
+      await db.query(`select public.create_material_request('${req}', '${PROJECTS.valletta}', null, false, '', '[{"name":"Screws","quantity":1,"unit":"box"}]'::jsonb)`);
+      expect(await db.query(`select daily_update_id from public.material_requests where id = '${req}'`)).toEqual([{ daily_update_id: null }]);
+    });
+  });
+});
+
 describe("daily updates", () => {
   it("a technician posts only on assigned projects and only as themselves", async () => {
     await asUser(USERS.tech1, async (db) => {

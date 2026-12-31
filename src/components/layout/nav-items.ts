@@ -224,7 +224,7 @@ export function createActions(a: Access, opts: { pathname?: string; desktop?: bo
         ? { key: "ticket", label: "Ticket", description: "For this customer", href: `/aftersales/customers/${ctx.customerId}?new=1`, icon: Ticket }
         : { key: "ticket", label: "Ticket", description: "A new Aftersales ticket", href: "/aftersales?new=1", icon: Ticket },
     );
-  if (tech) out.push({ key: "daily", label: "Daily Update", description: p ? "For this project" : "What you did today", href: p ? `/daily-update?project=${p}` : "/daily-update", icon: ClipboardPenLine });
+  if (tech) out.push({ key: "daily", label: "Daily Update", description: p ? "Post today's update for this project" : "Post what you did today", href: p ? `/daily-update?project=${p}` : "/daily-update", icon: ClipboardPenLine });
   if (tech) out.push({ key: "material", label: "Material request", description: p ? "For this project" : "Get materials delivered to site", href: p ? `/projects/${p}/materials?new=1` : "/materials?new=1", icon: Package });
   if (a.aftersales && tech) out.push({ key: "visit", label: "Visit", description: "Book a visit on the Schedule", href: "/schedule?book=1", icon: CalendarPlus });
   if (opts.desktop && manager) out.push({ key: "project", label: "Project", description: "Start a new project", href: "/projects/new", icon: FolderPlus });

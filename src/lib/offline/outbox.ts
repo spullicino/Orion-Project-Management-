@@ -10,6 +10,14 @@ import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 export type OutboxPhoto = { id: string; full: Blob; thumb: Blob; width: number; height: number; uploaded: boolean };
 /** A file kept as it is (PDF, drawing…), up to 50 MB. */
 export type OutboxFile = { id: string; blob: Blob; name: string; type: string; uploaded: boolean };
+export type OutboxDailyMaterial = {
+  /** The request's id, chosen here so a retry never makes a second one. */
+  id: string;
+  needed_by: string | null;
+  items: { name: string; quantity: number; unit: string; note: string | null; product_id?: string | null }[];
+  number?: number;
+  created?: boolean;
+};
 export type OutboxItem = {
   client_ref: string;
   user_id: string;
@@ -26,6 +34,8 @@ export type OutboxItem = {
   photos: OutboxPhoto[];
   /** Files (0065). Older queued items have none. */
   files?: OutboxFile[];
+  /** "Materials needed": one material request per needed-by date, made right after the update and linked to it. */
+  materials?: OutboxDailyMaterial[];
   update_id?: string;
   created_at: number;
   attempts: number;

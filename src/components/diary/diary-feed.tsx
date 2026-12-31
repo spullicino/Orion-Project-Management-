@@ -8,10 +8,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { fullName } from "@/lib/utils";
-import type { DailyUpdate, FeedQuery } from "@/types/diary";
+import type { DailyUpdate, DiaryKind, FeedQuery } from "@/types/diary";
 import { DiaryDays } from "./diary-card";
 
 const PAGE = 20;
+const KINDS: { value: DiaryKind; label: string }[] = [
+  { value: "photos", label: "With photos" },
+  { value: "materials", label: "With material requests" },
+  { value: "issues", label: "With issues / delays" },
+];
 
 /** Paginated, filterable feed of daily updates (project diary, team view). */
 export function DiaryFeed({
@@ -43,10 +48,11 @@ export function DiaryFeed({
     from: "",
     to: "",
     project: "",
+    kind: "" as DiaryKind | "",
   });
   const [pending, start] = useTransition();
   const filtered = Boolean(
-    filters.author || filters.from || filters.to || filters.project,
+    filters.author || filters.from || filters.to || filters.project || filters.kind,
   );
 
   // New data from the server (after posting, editing or a live update) replaces the first page.
@@ -64,6 +70,7 @@ export function DiaryFeed({
     from: f.from || baseQuery.from || null,
     to: f.to || baseQuery.to || null,
     project: f.project || baseQuery.project || null,
+    kind: f.kind || null,
     limit: PAGE,
   });
 
@@ -126,6 +133,16 @@ export function DiaryFeed({
             </NativeSelect>
           </div>
         )}
+        <div className="lg:w-56">
+          <NativeSelect aria-label="Show" value={filters.kind} onChange={(e) => apply({ ...filters, kind: e.target.value as DiaryKind | "" })} data-diary-kind>
+            <option value="">All updates</option>
+            {KINDS.map((k) => (
+              <option key={k.value} value={k.value}>
+                {k.label}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
         {/* From and To share a row on phones. */}
         <div className="grid grid-cols-2 gap-2 sm:contents">
           <label className="grid min-w-0 gap-1 text-xs text-muted-foreground lg:w-44">
@@ -150,7 +167,7 @@ export function DiaryFeed({
         {filtered && (
           <Button
             variant="ghost"
-            onClick={() => apply({ author: "", from: "", to: "", project: "" })}
+            onClick={() => apply({ author: "", from: "", to: "", project: "", kind: "" })}
             className="justify-self-start"
           >
             <X aria-hidden /> Clear

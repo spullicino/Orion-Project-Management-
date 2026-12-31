@@ -62,6 +62,20 @@ async function sendItem(item: OutboxItem, onProgress: (p: SyncProgress) => void)
   doneBytes += 1;
   report();
 
+  // 1b. Materials needed → material requests linked to the update (each safe to repeat: the id is fixed).
+  for (const m of (item.materials ?? []).filter((x) => !x.created)) {
+    if (!item.project_id) break;
+    const projectId = item.project_id;
+    const made = check(
+      await call(() =>
+        createMaterialRequest({ id: m.id, project_id: projectId, needed_by: m.needed_by, urgent: false, delivery_note: null, items: m.items, copied_from: null, daily_update_id: item.update_id }),
+      ),
+    );
+    m.number = made.number;
+    m.created = true;
+    await outbox.put(item);
+  }
+
   // 2. Photos, a few at a time; each one is marked done as soon as it is safely stored.
   for (let i = 0; i < pending.length; i += PHOTO_BATCH) {
     const batch = pending.slice(i, i + PHOTO_BATCH);

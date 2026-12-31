@@ -11,7 +11,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { queuePush } from "@/lib/notify/queue";
 import { createClient } from "@/lib/supabase/server";
 import { dailyFilesSchema, dailyUpdateEditSchema, dailyUpdateSchema, photoRegisterSchema, photoTicketSchema, exportSchema, reportSchema } from "@/lib/validation/diary";
-import { thumbPath, type DailyStatus, type DailyUpdate, type FeedQuery, type GalleryPhoto, type ProjectFile } from "@/types/diary";
+import { DIARY_KINDS, thumbPath, type DailyStatus, type DailyUpdate, type FeedQuery, type GalleryPhoto, type ProjectFile } from "@/types/diary";
 
 const uuid = z.string().uuid();
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -274,6 +274,7 @@ const feedQuerySchema = z.object({
   from: isoDate.nullable().optional(),
   to: isoDate.nullable().optional(),
   author: uuid.nullable().optional(),
+  kind: z.enum(DIARY_KINDS).nullable().optional(),
   before: z.object({ date: isoDate, created: z.string().max(40) }).nullable().optional(),
   limit: z.number().int().min(1).max(50).optional(),
 });

@@ -1,6 +1,7 @@
 "use client";
 
-import { Ban, CheckCheck, Copy, FileDown, Loader2, Pencil, Plus, RotateCcw, Send, ShoppingCart, Split, Truck, XCircle, PackageCheck } from "lucide-react";
+import { Ban, CheckCheck, Copy, FileDown, Loader2, Pencil, Plus, RotateCcw, Send, ShoppingCart, Split, Truck, XCircle, PackageCheck, NotebookPen } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { addMaterialComment, loadMaterialRequest, updateMaterialStatus } from "@/app/(app)/materials/actions";
@@ -158,6 +159,13 @@ export function MaterialDetail({
                 <p className="text-sm text-muted-foreground">
                   Requested by {r.requester ? fullName(r.requester) : "someone"} · {chatTime(r.created_at)}
                 </p>
+                {r.from_daily && (
+                  <p className="text-sm" data-from-daily>
+                    <Link href={`/projects/${r.project_id}/diary?date=${r.from_daily.work_date}`} className="inline-flex min-h-11 items-center gap-1.5 font-medium text-primary hover:underline">
+                      <NotebookPen className="size-4" aria-hidden /> From {r.from_daily.author}&apos;s daily update of {formatDate(r.from_daily.work_date)}
+                    </Link>
+                  </p>
+                )}
               </header>
 
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-xl border p-3 text-sm">

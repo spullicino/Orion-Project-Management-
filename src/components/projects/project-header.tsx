@@ -27,8 +27,8 @@ export function ProjectHeader({ canPost }: { canPost: boolean }) {
   const lead = managers[0];
   const post = canPost && !p.is_template && (
     <Button asChild data-primary-action>
-      <Link href={`/daily-update?project=${p.id}`}>
-        <Plus aria-hidden /> Post today&apos;s update
+      <Link href={`/daily-update?project=${p.id}`} title="Post today's daily update">
+        <Plus aria-hidden /> Update
       </Link>
     </Button>
   );

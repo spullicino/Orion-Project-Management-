@@ -12,7 +12,7 @@ export function projectTabs(projectId: string, canManage: boolean): SectionTab[]
     { href: at("kanban"), label: "Kanban", icon: Columns3 },
     { href: at("gantt"), label: "Gantt", icon: GanttChartSquare },
     { href: at("calendar"), label: "Calendar", icon: CalendarDays },
-    { href: at("diary"), label: "Daily updates", icon: NotebookPen },
+    { href: at("diary"), label: "Diary", icon: NotebookPen },
     { href: at("photos"), label: "Photos", icon: Images },
     { href: at("files"), label: "Files", icon: FileText },
     { href: at("materials"), label: "Material requests", icon: Package },

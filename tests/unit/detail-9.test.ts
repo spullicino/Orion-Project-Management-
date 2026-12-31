@@ -94,10 +94,10 @@ describe("General task", () => {
 });
 
 describe("Project and Daily Update", () => {
-  it("project header: code, name, status/health, client, dates, managed by (name), crew; Post today's update", () => {
+  it("project header: code, name, status/health, client, dates, managed by (name), crew; + Update (Prompt 11)", () => {
     expect(project).toContain('label: "Managed by"');
     expect(project).toContain("<PersonChip name={fullName(lead)}");
-    expect(project).toContain("Post today&apos;s update");
+    expect(project).toContain("<Plus aria-hidden /> Update");
     expect(src("src/app/(app)/projects/[projectId]/layout.tsx")).toContain("<ProjectHeader canPost={canPost} />");
   });
   it("Daily Update: Post update stays at the bottom on phones", () => {

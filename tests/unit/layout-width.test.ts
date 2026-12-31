@@ -55,7 +55,7 @@ describe("Board columns", () => {
 
 describe("project tabs", () => {
   it("same tabs and names; Settings only for people who manage the project", () => {
-    expect(projectTabs("p1", true).map((t) => t.label)).toEqual(["Dashboard", "Board", "Kanban", "Gantt", "Calendar", "Daily updates", "Photos", "Files", "Material requests", "Variations", "Chat", "Settings"]);
+    expect(projectTabs("p1", true).map((t) => t.label)).toEqual(["Dashboard", "Board", "Kanban", "Gantt", "Calendar", "Diary", "Photos", "Files", "Material requests", "Variations", "Chat", "Settings"]);
     expect(projectTabs("p1", false).map((t) => t.label)).not.toContain("Settings");
     expect(projectTabs("p1", true).at(-2)).toMatchObject({ href: "/projects/p1/chat" });
   });

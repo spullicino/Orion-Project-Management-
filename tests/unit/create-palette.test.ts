@@ -72,7 +72,7 @@ describe("context", () => {
   });
   it("the forms the links rely on accept them", () => {
     const f = (p: string) => readFileSync(p, "utf8");
-    expect(f("src/app/(app)/daily-update/page.tsx")).toContain("searchParams: Promise<{ project?: string }>");
+    expect(f("src/app/(app)/daily-update/page.tsx")).toContain("searchParams: Promise<{ project?: string; photo?: string }>");
     expect(f("src/components/materials/materials-view.tsx")).toContain('params.get("new") === "1"');
     expect(f("src/app/(app)/aftersales/customers/[id]/page.tsx")).toContain('openNewTicket={sp.new === "1"}');
     expect(f("src/app/(app)/aftersales/customers/page.tsx")).toContain('openNew={sp.new === "1"}');

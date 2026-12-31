@@ -4,7 +4,7 @@
 --
 -- Use this ONLY for a brand-new, empty Supabase project. For an existing
 -- installation, run just the new files from supabase/migrations instead.
--- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql, 20270110000060_comment_nudges.sql, 20270111000061_comment_reactions.sql, 20270112000062_maint_date_to_confirm.sql, 20270113000063_remote_visits.sql, 20270114000064_notification_files.sql, 20270115000065_daily_update_files.sql, 20270116000066_aftersales_schedule.sql, 20270117000067_team_schedule_leave.sql, 20270118000068_ticket_visit_clock.sql, 20270119000069_combine_clients_customers.sql, 20270120000070_one_customer_list.sql, 20270121000071_search.sql, 20270122000072_task_status_colours.sql
+-- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql, 20270110000060_comment_nudges.sql, 20270111000061_comment_reactions.sql, 20270112000062_maint_date_to_confirm.sql, 20270113000063_remote_visits.sql, 20270114000064_notification_files.sql, 20270115000065_daily_update_files.sql, 20270116000066_aftersales_schedule.sql, 20270117000067_team_schedule_leave.sql, 20270118000068_ticket_visit_clock.sql, 20270119000069_combine_clients_customers.sql, 20270120000070_one_customer_list.sql, 20270121000071_search.sql, 20270122000072_task_status_colours.sql, 20270123000073_material_request_from_daily_update.sql
 -- =====================================================================
 
 -- >>>>>>>>>>>>>>>>>>>> 20261119000001_foundation.sql
@@ -14522,3 +14522,89 @@ $$;
 revoke all on function app.recolour_default_task_statuses() from public, anon, authenticated;
 
 select app.recolour_default_task_statuses();
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270123000073_material_request_from_daily_update.sql
+-- =====================================================================
+-- Orion Projects — 0073 Material requests made from a daily update (approved by Shawn)
+--
+-- The Daily Update form has a "Materials needed" section. Each time it's
+-- used, a normal material request is created (same rules, numbering and
+-- workflow as one made in Materials). This column records which update it
+-- came from, so the update shows "Material request #N" and the request
+-- shows "From the daily update of …".
+--
+-- * Nullable: every existing request stays as it is (no link).
+-- * If the update is deleted, the request stays; only the link is cleared.
+-- * The link must stay inside one project, and point at an update written
+--   by the person who made the request (or be set by a project manager).
+-- * Who can see / add / change requests is not changed (same RLS).
+--
+-- The phone sends a request made from an update through
+-- create_material_request_for_daily(): the same create_material_request()
+-- as always, plus the link, in one transaction (safe to repeat offline).
+--
+-- ROLLBACK (run in the SQL Editor):
+--   drop function if exists public.create_material_request_for_daily(uuid, uuid, uuid, date, boolean, text, jsonb);
+--   drop trigger if exists material_requests_daily_link on public.material_requests;
+--   drop function if exists app.material_daily_link_check();
+--   alter table public.material_requests drop column if exists daily_update_id;
+-- =====================================================================
+
+alter table public.material_requests
+  add column if not exists daily_update_id uuid references public.daily_updates (id) on delete set null;
+
+create index if not exists material_requests_daily_idx
+  on public.material_requests (daily_update_id) where daily_update_id is not null;
+
+create or replace function app.material_daily_link_check()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.daily_update_id is null then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and new.daily_update_id is not distinct from old.daily_update_id then
+    return new;
+  end if;
+  if not exists (
+    select 1 from public.daily_updates d
+    where d.id = new.daily_update_id
+      and d.project_id = new.project_id
+      and (d.author_id = new.requested_by or app.can_manage_project(new.project_id))
+  ) then
+    raise exception 'A material request can only be linked to a daily update on the same project, by the same person';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger material_requests_daily_link
+  before insert or update of daily_update_id on public.material_requests
+  for each row execute function app.material_daily_link_check();
+
+-- Create (or find, on an offline retry) the request and link it to the update.
+create or replace function public.create_material_request_for_daily(
+  p_id uuid, p_project uuid, p_daily_update uuid, p_needed_by date, p_urgent boolean, p_note text, p_items jsonb
+)
+returns jsonb
+language plpgsql volatile security invoker
+set search_path = ''
+as $$
+declare
+  r jsonb;
+begin
+  r := public.create_material_request(p_id, p_project, p_needed_by, p_urgent, p_note, p_items, null);
+  update public.material_requests
+     set daily_update_id = p_daily_update
+   where id = p_id and daily_update_id is null and status = 'requested';
+  return r || jsonb_build_object('daily_update_id', (select daily_update_id from public.material_requests where id = p_id));
+end;
+$$;
+
+revoke all on function public.create_material_request_for_daily(uuid, uuid, uuid, date, boolean, text, jsonb) from public, anon;
+grant execute on function public.create_material_request_for_daily(uuid, uuid, uuid, date, boolean, text, jsonb) to authenticated;
+revoke all on function app.material_daily_link_check() from public, anon;

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Clock, FolderInput, Loader2, MoreHorizontal, Paperclip, Pencil, Trash2 } from "lucide-react";
+import { AlertTriangle, Camera, Clock, FolderInput, Loader2, MoreHorizontal, Package, Paperclip, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -18,7 +18,8 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDate, fullName } from "@/lib/utils";
-import type { DailyUpdate } from "@/types/diary";
+import { MATERIAL_STATUS } from "@/types/materials";
+import type { DailyUpdate, LinkedMaterial } from "@/types/diary";
 import { DiaryComments } from "./diary-comments";
 import { DiaryFiles } from "./diary-files";
 import { PhotoGrid } from "./lightbox";
@@ -133,8 +134,12 @@ export function DiaryCard({
           </p>
         </div>
       )}
+      {(update.materials?.length ?? 0) > 0 && <LinkedMaterials materials={update.materials!} />}
       {update.photos.length > 0 && (
-        <div className="mt-3">
+        <div className="mt-3" data-diary-photos>
+          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <Camera className="size-3.5" aria-hidden /> Photos ({update.photos.length})
+          </p>
           <PhotoGrid photos={update.photos} meta={`${name} · ${formatDate(update.work_date)}`} max={8} />
         </div>
       )}
@@ -277,6 +282,32 @@ export function DiaryDays({ updates, me, showProject }: { updates: DailyUpdate[]
           </div>
         </section>
       ))}
+    </div>
+  );
+}
+
+/** Material requests made from this update's "Materials needed" — each opens in Materials. */
+function LinkedMaterials({ materials }: { materials: LinkedMaterial[] }) {
+  return (
+    <div className="mt-3 grid gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm" data-diary-materials>
+      <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+        <Package className="size-3.5" aria-hidden /> Materials needed
+      </p>
+      {materials.map((m) => {
+        const status = MATERIAL_STATUS[m.status as keyof typeof MATERIAL_STATUS];
+        return (
+          <Link key={m.id} href={`/materials?request=${m.id}`} className="grid min-h-11 gap-0.5 rounded-md bg-card px-3 py-2 hover:bg-accent" data-linked-request={m.number}>
+            <span className="flex flex-wrap items-center gap-x-2 font-semibold">
+              Material request #{m.number}
+              <span className="text-xs font-medium text-muted-foreground">
+                {status?.label ?? m.status}
+                {m.needed_by ? ` · needed by ${formatDate(m.needed_by)}` : ""}
+              </span>
+            </span>
+            <span className="text-muted-foreground">{m.items.map((i) => `${i.name} ×${Number(i.quantity)} ${i.unit}`).join(", ")}</span>
+          </Link>
+        );
+      })}
     </div>
   );
 }

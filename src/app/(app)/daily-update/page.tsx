@@ -1,4 +1,4 @@
-import { Users } from "lucide-react";
+import { NotebookPen, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DatabaseUpdateNotice } from "@/components/database-update-notice";
@@ -14,12 +14,13 @@ import { DatabaseUpdateNeeded } from "@/lib/data/db-errors";
 import { OPEN_STATUSES, ticketRef } from "@/lib/aftersales";
 import { getDailyFeed, getPostableProjects } from "@/lib/data/diary";
 import { getModuleLevel } from "@/lib/modules";
+import { getActiveProducts } from "@/lib/data/products";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Daily Update" };
 
-export default async function DailyUpdatePage({ searchParams }: { searchParams: Promise<{ project?: string }> }) {
-  const [{ project }, me] = await Promise.all([searchParams, requireActiveProfile()]);
+export default async function DailyUpdatePage({ searchParams }: { searchParams: Promise<{ project?: string; photo?: string }> }) {
+  const [{ project, photo }, me] = await Promise.all([searchParams, requireActiveProfile()]);
   const isManager = hasRole(me.role, "manager");
   const teamLink = isManager && (
     <Button asChild variant="outline">
@@ -35,33 +36,46 @@ export default async function DailyUpdatePage({ searchParams }: { searchParams: 
         <PageHeader title="Daily Update" />
         <Card>
           <CardContent className="py-10 text-center text-muted-foreground">
-            Your role can view daily updates (open a project and go to its Daily updates tab) but can&apos;t post them.
+            Your role can read daily updates (open a project and go to its Diary tab) but can&apos;t post them.
           </CardContent>
         </Card>
       </>
     );
   }
 
-  let projects, recent, tickets: TicketChoice[];
+  let projects, recent, tickets: TicketChoice[], products;
   try {
-    [projects, recent, tickets] = await Promise.all([getPostableProjects(), getDailyFeed({ author: me.id, limit: 5 }), openTickets(me)]);
+    [projects, recent, tickets, products] = await Promise.all([getPostableProjects(), getDailyFeed({ author: me.id, limit: 5 }), openTickets(me), getActiveProducts().catch(() => [])]);
   } catch (e) {
     if (e instanceof DatabaseUpdateNeeded) return <><PageHeader title="Daily Update" /><DatabaseUpdateNotice isAdmin={me.role === "admin"} /></>;
     throw e;
   }
 
+  const chosen = projects.some((p) => p.id === project) ? project : null;
+  const diaryLink = chosen && (
+    <Button asChild variant="outline">
+      <Link href={`/projects/${chosen}/diary`}>
+        <NotebookPen aria-hidden /> Open the Diary
+      </Link>
+    </Button>
+  );
   return (
     <>
-      <PageHeader title="Daily Update" description="What did you do today? Add photos straight from your phone." actions={teamLink} />
+      <PageHeader
+        title="Daily Update"
+        description="Post what you did today — work done, issues, materials needed and photos. Past updates are in each project's Diary."
+        actions={teamLink || diaryLink ? <>{diaryLink}{teamLink}</> : undefined}
+      />
       <OutboxPanel />
       <Card className="mb-8">
         <CardContent className="p-5 md:p-6">
-          <DailyUpdateForm projects={projects} initialProject={projects.some((p) => p.id === project) ? project : null} tickets={tickets} />
+          <DailyUpdateForm projects={projects} initialProject={chosen} tickets={tickets} products={products} photoFirst={photo === "1"} />
         </CardContent>
       </Card>
       {recent.length > 0 && (
         <>
           <h2 className="mb-3 text-lg font-semibold">Your recent updates</h2>
+          <p className="-mt-2 mb-3 text-sm text-muted-foreground">Everyone&apos;s updates for a project are in its Diary.</p>
           <DiaryDays updates={recent} me={{ id: me.id, isManager }} showProject />
         </>
       )}

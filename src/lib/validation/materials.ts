@@ -49,6 +49,8 @@ export const createMaterialSchema = z.object({
   delivery_note: optionalText(1000),
   items: z.array(materialItemSchema).min(1, "Add at least one item").max(100),
   copied_from: uuid.nullable().optional(),
+  /** Made from this daily update's "Materials needed" (migration 0073). */
+  daily_update_id: uuid.nullable().optional(),
 });
 
 export const editMaterialSchema = createMaterialSchema.pick({ needed_by: true, urgent: true, delivery_note: true, items: true });

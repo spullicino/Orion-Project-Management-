@@ -97,6 +97,8 @@ export type MaterialRequestDetail = {
   documents?: MaterialDocument[];
   /** Split by source (database update 0051; empty = not split). */
   deliveries?: MaterialDelivery[];
+  /** Made from this daily update's "Materials needed" (database update 0073). */
+  from_daily?: { id: string; work_date: string; author: string } | null;
 };
 
 export type MaterialDocumentKind = "delivery_note" | "invoice" | "other";

@@ -96,7 +96,7 @@ describe("menu names match page titles", () => {
     for (const i of items) expect(title(i.href.slice(1)), i.href).toBe(i.label);
     expect(title("clients")).toBe(PROJECT_CUSTOMERS);
     expect(title("projects/[projectId]/materials")).toBe("Material requests");
-    expect(title("projects/[projectId]/diary")).toBe("Daily updates");
+    expect(title("projects/[projectId]/diary")).toBe("Diary");
     expect(title("attendance/overview")).toBe("Attendance overview");
   });
 });

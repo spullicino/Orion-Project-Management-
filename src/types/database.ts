@@ -802,6 +802,10 @@ export type Database = {
         Args: { p_id: string; p_project: string; p_needed_by: string | null; p_urgent: boolean; p_note: string; p_items: Json; p_copied_from: string | null };
         Returns: Json;
       };
+      create_material_request_for_daily: {
+        Args: { p_id: string; p_project: string; p_daily_update: string; p_needed_by: string | null; p_urgent: boolean; p_note: string; p_items: Json };
+        Returns: Json;
+      };
       get_material_requests: { Args: { p_project: string | null; p_open_only: boolean }; Returns: Json };
       get_material_request: { Args: { p_id: string }; Returns: Json };
       get_project_materials: { Args: { p_project: string }; Returns: Json };

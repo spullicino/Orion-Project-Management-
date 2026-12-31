@@ -1,5 +1,6 @@
 "use server";
 
+import { isMissingSchema } from "@/lib/data/db-errors";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Result } from "@/app/(app)/projects/actions";
@@ -54,7 +55,7 @@ const photoPaths = (projectId: string, requestId: string, photoId: string) => {
 // Sending a request (used by the phone's offline outbox: every step is safe to repeat)
 // ---------------------------------------------------------------------------
 
-export async function createMaterialRequest(input: unknown): Promise<Result<{ id: string; number: number; project_id: string }>> {
+export async function createMaterialRequest(input: unknown): Promise<Result<{ id: string; number: number; project_id: string; daily_update_id?: string | null }>> {
   const me = await posterOrNull();
   if (!me) return fail(SIGNED_OUT);
   if (!hasRole(me.role, "technician")) return fail("Your role can't request materials.");
@@ -63,18 +64,38 @@ export async function createMaterialRequest(input: unknown): Promise<Result<{ id
   const v = parsed.data;
   if (!(await rateLimit("materialRequest", me.id))) return fail("Too many requests in a short time. Please wait a little.");
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("create_material_request", {
-    p_id: v.id,
-    p_project: v.project_id,
-    p_needed_by: v.needed_by ?? null,
-    p_urgent: v.urgent,
-    p_note: v.delivery_note ?? "",
-    p_items: v.items,
-    p_copied_from: v.copied_from ?? null,
-  });
+  const plain = () =>
+    supabase.rpc("create_material_request", {
+      p_id: v.id,
+      p_project: v.project_id,
+      p_needed_by: v.needed_by ?? null,
+      p_urgent: v.urgent,
+      p_note: v.delivery_note ?? "",
+      p_items: v.items,
+      p_copied_from: v.copied_from ?? null,
+    });
+  // From a daily update: the same request, linked to it (0073). Until 0073 is run the request is still made,
+  // just not linked — the update then doesn't claim a link it hasn't got.
+  let res = v.daily_update_id
+    ? await supabase.rpc("create_material_request_for_daily", {
+        p_id: v.id,
+        p_project: v.project_id,
+        p_daily_update: v.daily_update_id,
+        p_needed_by: v.needed_by ?? null,
+        p_urgent: v.urgent,
+        p_note: v.delivery_note ?? "",
+        p_items: v.items,
+      })
+    : await plain();
+  if (v.daily_update_id && isMissingSchema(res.error)) res = await plain();
+  const { data, error } = res;
   if (error) return fail(friendly(error.message));
-  const created = data as unknown as { id: string; number: number; project_id: string };
+  const created = data as unknown as { id: string; number: number; project_id: string; daily_update_id?: string | null };
   refresh(created.project_id);
+  if (v.daily_update_id) {
+    revalidatePath(`/projects/${created.project_id}/diary`);
+    revalidatePath("/daily-update");
+  }
   queuePush();
   return { ok: true, data: created };
 }
@@ -140,6 +161,17 @@ export async function loadMaterialRequests(projectId: string | null, openOnly = 
   return { ok: true, data: await withDocCounts(supabase, (data ?? []) as unknown as MaterialListItem[]) };
 }
 
+/** The daily update a request was made from (0073). Before 0073, or if the update was deleted: none. */
+async function fromDaily(supabase: Awaited<ReturnType<typeof createClient>>, id: string): Promise<MaterialRequestDetail["from_daily"]> {
+  const { data, error } = await supabase.from("material_requests").select("daily_update_id").eq("id", id).maybeSingle();
+  const updateId = !error && (data as { daily_update_id?: string | null } | null)?.daily_update_id;
+  if (!updateId) return null;
+  const { data: d } = await supabase.from("daily_updates").select("id, work_date, author:profiles!daily_updates_author_id_fkey(first_name, last_name, email)").eq("id", updateId).maybeSingle();
+  if (!d) return null;
+  const a = d.author as unknown as { first_name: string | null; last_name: string | null; email: string | null } | null;
+  return { id: d.id, work_date: d.work_date, author: (a && (`${a.first_name ?? ""} ${a.last_name ?? ""}`.trim() || a.email)) || "Someone" };
+}
+
 export async function loadMaterialRequest(id: string): Promise<Result<MaterialRequestDetail | null>> {
   await requireActiveProfile();
   if (!uuid.safeParse(id).success) return fail("Invalid request");
@@ -174,6 +206,7 @@ export async function loadMaterialRequest(id: string): Promise<Result<MaterialRe
     }));
   } else detail.documents = [];
   detail.deliveries ??= [];
+  detail.from_daily = await fromDaily(supabase, id);
   return { ok: true, data: detail };
 }
 

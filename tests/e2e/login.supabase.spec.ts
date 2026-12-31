@@ -96,7 +96,7 @@ test("@supabase a technician posts a daily update with a photo", async ({ page }
   await expect(page.getByText("Daily update sent")).toBeVisible({ timeout: 30_000 });
   await page.goto("/projects");
   await page.getByText("Valletta Office Fit-out").click();
-  await page.getByRole("link", { name: "Daily updates" }).click();
+  await page.getByRole("link", { name: "Diary", exact: true }).click();
   await expect(page.getByText(text)).toBeVisible();
   await expect(page.getByRole("button", { name: /Open photo 1 of 1/ }).first()).toBeVisible();
 });

@@ -26,7 +26,7 @@ import { ProductPicker } from "./product-picker";
 
 const PRODUCTS_CACHE = "orion:products";
 /** The product list is kept on the phone so the picker works without signal. */
-function cachedProducts(): Product[] {
+export function cachedProducts(): Product[] {
   try {
     return JSON.parse(localStorage.getItem(PRODUCTS_CACHE) ?? "[]") as Product[];
   } catch {

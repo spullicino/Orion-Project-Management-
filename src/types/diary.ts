@@ -37,6 +37,8 @@ export type DailyUpdate = {
   work_done: string;
   hours: number | null;
   issues: string | null;
+  /** Material requests made from this update (Materials needed). Empty until migration 0073 is run. */
+  materials?: LinkedMaterial[];
   created_at: string;
   updated_at: string;
   /** For other jobs: { id: null, name: "Other job · …", color: grey }. */
@@ -62,8 +64,13 @@ export type DailyStatus = {
   people: (Person & { user_id: string; posted: boolean; avatar_src?: string | null })[];
 }[];
 
+/** Diary "Show" filter: only updates with photos, with a material request made from them, or with issues / delays. */
+export const DIARY_KINDS = ["photos", "materials", "issues"] as const;
+export type DiaryKind = (typeof DIARY_KINDS)[number];
+
 export type FeedQuery = {
   project?: string | null;
+  kind?: DiaryKind | null;
   from?: string | null;
   to?: string | null;
   author?: string | null;
@@ -72,3 +79,6 @@ export type FeedQuery = {
 };
 
 export const thumbPath = (storagePath: string) => storagePath.replace(/\.jpg$/, "_thumb.jpg");
+
+/** A material request made from a daily update. */
+export type LinkedMaterial = { id: string; number: number; status: string; needed_by: string | null; items: { name: string; quantity: number; unit: string }[] };

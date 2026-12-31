@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-11-diary-daily-update",
+    date: "2027-01-11",
+    title: "📓 Diary and Daily Update, made clearer",
+    body: "A project's “Daily updates” tab is now its Diary — everyone's past updates, which you can filter by person, date, photos, material requests or issues. Post today's with + Update on Today or the project (or Photo to start with the camera). The form has Work done, Issues & delays, Materials needed and Photos, and Post stays in view. Items under Materials needed are sent as a material request, linked to the update.",
+    help: "/help#daily-update",
+  },
+  {
     id: "2027-01-10-product-list-status",
     date: "2027-01-10",
     title: "📋 The product list always tells you what it found",

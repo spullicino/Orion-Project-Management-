@@ -1,8 +1,9 @@
 import "server-only";
 import { dbError } from "@/lib/data/db-errors";
+import { matchesKind } from "@/lib/diary/kinds";
 import { resolveAvatarUrls } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
-import { thumbPath, type DailyStatus, type DailyUpdate, type DiaryFile, type DiaryPhoto, type FeedQuery, type GalleryPhoto, type ProjectFile } from "@/types/diary";
+import { thumbPath, type DailyStatus, type DailyUpdate, type DiaryFile, type LinkedMaterial, type DiaryPhoto, type FeedQuery, type GalleryPhoto, type ProjectFile } from "@/types/diary";
 
 type Supa = Awaited<ReturnType<typeof createClient>>;
 const SIGN_SECONDS = 60 * 60 * 2;
@@ -20,21 +21,69 @@ export async function signPhotos<T extends DiaryPhoto>(supabase: Supa, photos: T
   }));
 }
 
-export async function getDailyFeed(q: FeedQuery, opts: { fullPhotos?: boolean; /** skip photo links and avatars (spreadsheet exports) */ textOnly?: boolean } = {}): Promise<DailyUpdate[]> {
-  const supabase = await createClient();
+/** One page of the feed as the database returns it. */
+async function feedPage(supabase: Supa, q: FeedQuery, before: FeedQuery["before"], limit: number) {
   const { data, error } = await supabase.rpc("get_daily_feed", {
     p_project: q.project ?? null,
     p_from: q.from ?? null,
     p_to: q.to ?? null,
     p_author: q.author ?? null,
-    p_before_date: q.before?.date ?? null,
-    p_before_created: q.before?.created ?? null,
-    p_limit: q.limit ?? 20,
+    p_before_date: before?.date ?? null,
+    p_before_created: before?.created ?? null,
+    p_limit: limit,
   });
   if (error) throw dbError("Could not load daily updates", error);
-  const raw = (data ?? []) as unknown as DailyUpdate[];
+  return (data ?? []) as unknown as DailyUpdate[];
+}
+
+/** Material requests made from these updates (migration 0073). Before it's run: none (never guessed). */
+export async function materialsFor(supabase: Supa, ids: string[]): Promise<Map<string, LinkedMaterial[]>> {
+  const out = new Map<string, LinkedMaterial[]>();
+  if (!ids.length) return out;
+  const { data, error } = await supabase
+    .from("material_requests")
+    .select("id, number, status, needed_by, daily_update_id, material_request_items(name, quantity, unit, position)")
+    .in("daily_update_id", ids)
+    .order("number");
+  if (error) return out; // e.g. the column isn't there yet
+  for (const r of (data ?? []) as unknown as (LinkedMaterial & { daily_update_id: string; material_request_items: { name: string; quantity: number; unit: string; position: number }[] })[]) {
+    const items = [...(r.material_request_items ?? [])].sort((a, b) => a.position - b.position).map(({ name, quantity, unit }) => ({ name, quantity: Number(quantity), unit }));
+    const list = out.get(r.daily_update_id) ?? [];
+    list.push({ id: r.id, number: r.number, status: r.status, needed_by: r.needed_by, items });
+    out.set(r.daily_update_id, list);
+  }
+  return out;
+}
+
+/** How far back a "Show" filter looks for one page of matches (pages of 50 updates). */
+const KIND_SCAN_PAGES = 10;
+
+export async function getDailyFeed(q: FeedQuery, opts: { fullPhotos?: boolean; /** skip photo links and avatars (spreadsheet exports) */ textOnly?: boolean } = {}): Promise<DailyUpdate[]> {
+  const supabase = await createClient();
+  const limit = q.limit ?? 20;
+  let raw: DailyUpdate[];
+  let materials: Map<string, LinkedMaterial[]>;
+  if (!q.kind) {
+    raw = await feedPage(supabase, q, q.before, limit);
+    materials = await materialsFor(supabase, raw.map((u) => u.id));
+  } else {
+    // The filter isn't in the database function: read further back, page by page, until one page of matches.
+    raw = [];
+    materials = new Map();
+    let before = q.before;
+    for (let i = 0; i < KIND_SCAN_PAGES && raw.length < limit; i++) {
+      const page = await feedPage(supabase, q, before, 50);
+      const m = await materialsFor(supabase, page.map((u) => u.id));
+      m.forEach((v, k) => materials.set(k, v));
+      raw.push(...page.filter((u) => matchesKind({ ...u, materials: m.get(u.id) }, q.kind)));
+      if (page.length < 50) break;
+      const last = page[page.length - 1];
+      before = { date: last.work_date, created: last.created_at };
+    }
+    raw = raw.slice(0, limit);
+  }
   const files = await filesFor(supabase, raw.map((u) => u.id));
-  const updates = raw.map((u) => ({ ...u, files: files.get(u.id) ?? [] }));
+  const updates = raw.map((u) => ({ ...u, files: files.get(u.id) ?? [], materials: materials.get(u.id) ?? [] }));
   if (opts.textOnly) return updates;
   const allPhotos = await signPhotos(supabase, updates.flatMap((u) => u.photos), { full: opts.fullPhotos ?? true });
   const byId = new Map(allPhotos.map((p) => [p.id, p]));
