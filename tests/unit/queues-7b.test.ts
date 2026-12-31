@@ -88,7 +88,7 @@ describe("3. Malta time", () => {
 
 describe("4. Inbox: not what you did yourself; read in words; read isn't done", () => {
   it("self-caused notifications are left out of Mentions and Updates", () => {
-    expect(src("src/app/(app)/inbox/page.tsx")).toContain("!n.actor_id || n.actor_id !== profile.id");
+    expect(src("src/app/(app)/inbox/page.tsx")).toContain("const mine = (n: Notification) => !!n.actor_id && n.actor_id === profile.id;");
     expect(src("src/app/(app)/notifications/actions.ts")).toContain("actor_id: (n as { actor_id?: string | null }).actor_id ?? null");
   });
   it("New / Read on notifications; New / Seen — not done yet on decisions; Done? re-checks the record", () => {
@@ -152,7 +152,7 @@ describe("7. Ctrl K", () => {
 
 describe("8. Inbox chips", () => {
   it("All has a count; phones get one compact row that scrolls", () => {
-    expect(src("src/app/(app)/inbox/page.tsx")).toContain('label: "All", href: q({ type: null }), count: actions.items.length + mentions.length + updates.length');
+    expect(src("src/app/(app)/inbox/page.tsx")).toContain('{ key: "", label: "All", href: q({ type: null }), count: f.allTypes }');
     expect(src("src/components/work/queue-parts.tsx")).toContain("<ScrollRow label={label} current={current}>");
     expect(src("src/components/lists/list-controls.tsx")).toContain("overflow-x-auto");
   });

@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-19-notifications-consistent",
+    date: "2027-01-19",
+    title: "🔔 Notifications: the same words and numbers everywhere",
+    body: "Inbox, Notifications and Profile now use one set of types (Tickets & visits, Tasks, Materials, Punching & leave, Mentions, Chats, Daily updates), and every chip count is what tapping it shows. Notifications has Unread, Action required and Mentions filters, “Showing X of Y” and Load more. The Inbox says what it covers (last 7 days plus anything unread) and why Notifications shows more. Profile's search finds any setting — quiet hours, email, test pop-ups — and shows plainly whether this phone or computer is set up, blocked or on.",
+    help: "/help#notifications",
+  },
+  {
     id: "2027-01-18-notifications",
     date: "2027-01-18",
     title: "🔔 Notifications you can tame",

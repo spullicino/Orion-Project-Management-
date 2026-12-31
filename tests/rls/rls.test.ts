@@ -878,6 +878,22 @@ describe("phase 6: notifications and delay warnings", () => {
     );
   });
 
+  it("Bell only (14B: push:<type> false) still lands in the bell; only Off stops it", async () => {
+    await withSetup(
+      `insert into public.notification_preferences (user_id, types) values ('${USERS.tech1}', '{"push:task.status": false, "push:mention": false}');
+       set local role authenticated;
+       select set_config('request.jwt.claims', '{"sub":"${USERS.manager}","role":"authenticated"}', true);
+       update public.tasks set status_id = (select id from public.status_labels where project_id = '${PROJECTS.valletta}' and name = 'Done') where id = '${TASKS.vallettaPartitions}';
+       insert into public.messages (channel_id, author_id, body, mentions)
+         values ((select id from public.channels where project_id = '${PROJECTS.valletta}'), '${USERS.manager}', '@Tina hi', '{${USERS.tech1}}');
+       reset role;`,
+      USERS.tech1,
+      async (db) => {
+        expect((await notes(db)).map((n) => n.type).sort()).toEqual(["mention", "task.status"]);
+      },
+    );
+  });
+
   it("a new daily update notifies managers on the project", async () => {
     await withSetup(
       `set local role authenticated;

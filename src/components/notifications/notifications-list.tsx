@@ -4,7 +4,7 @@ import { AtSign, Bell, BellRing, Check, ChevronRight, SmilePlus, NotebookTabs, P
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { loadNotifications, markNotificationsRead, reportUnreadMismatch, type Notification } from "@/app/(app)/notifications/actions";
+import { loadNotificationsPage, markFilterRead, markNotificationsRead, reportUnreadMismatch, type Notification } from "@/app/(app)/notifications/actions";
 import { Button } from "@/components/ui/button";
 import { listTime } from "@/lib/chat";
 import { BODY_SAVED_LIMIT, fileLabel, isUnread, notificationLook, projectLabel, showMarkAllRead, wholeMessageShown } from "@/lib/notification-read";
@@ -12,7 +12,6 @@ import { previewText } from "@/lib/today";
 import { ProjectTag } from "@/components/today/today-parts";
 import { actionLabel, byDay, typeLabel } from "@/lib/notify-model";
 import { cn } from "@/lib/utils";
-import { INBOX_TYPES, inboxTypeOf, type InboxType } from "@/lib/work";
 import { useNotifications } from "./notifications-provider";
 
 const ICONS: Record<string, typeof Bell> = {
@@ -33,15 +32,45 @@ const ICONS: Record<string, typeof Bell> = {
   "material.comment": Package,
 };
 
-export function NotificationsList({ initial, nowMs }: { initial: Notification[]; /** For Today / Yesterday (Malta days). */ nowMs: number }) {
+/** A day's heading — the same on the Inbox and Notifications ("Today · Thu 31 Dec"). */
+export function DayHeading({ label, as: As = "h2" }: { label: string; as?: "h2" | "h3" }) {
+  return <As className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground" data-day-heading>{label}</As>;
+}
+
+/**
+ * The Notifications list. Filters live in the URL (the page's chips); this gets the first page and how
+ * many match (`total`), shows "Showing X of Y" and loads more of the same filter.
+ */
+export function NotificationsList({
+  initial,
+  nowMs,
+  total = initial.length,
+  show = null,
+  type = null,
+  unreadInFilter = initial.filter(isUnread).length,
+  empty = "You're all caught up. 🎉",
+}: {
+  initial: Notification[];
+  /** For Today / Yesterday (Malta days). */
+  nowMs: number;
+  /** How many match the filter (all pages). */
+  total?: number;
+  show?: string | null;
+  type?: string | null;
+  /** Unread ones matching the filter (all pages): what its Mark as read marks. */
+  unreadInFilter?: number;
+  empty?: string;
+}) {
   const [items, setItems] = useState(initial);
-  const [hasMore, setHasMore] = useState(initial.length >= 40);
+  const [matching, setMatching] = useState(total);
+  const [filterUnread, setFilterUnread] = useState(unreadInFilter);
   const [pending, start] = useTransition();
   const { refresh, count, atLeast } = useNotifications();
   const router = useRouter();
+  const filtered = !!(show || type);
   // The badge never shows fewer than the unread items on this screen. If it had fewer, say so in the
   // server logs ("[badges] … page shows N unread, badge had M") so the gap can be traced.
-  const onScreen = initial.filter(isUnread).length;
+  const onScreen = filtered ? 0 : initial.filter(isUnread).length;
   const badgeAtOpen = useRef(count);
   useEffect(() => {
     if (onScreen > badgeAtOpen.current) {
@@ -50,9 +79,14 @@ export function NotificationsList({ initial, nowMs }: { initial: Notification[];
     }
   }, [onScreen, atLeast]);
 
+  const readLocal = (ids: string[] | "all") => {
+    const at = new Date().toISOString();
+    setItems((xs) => xs.map((x) => (ids === "all" || ids.includes(x.id) ? { ...x, read_at: x.read_at ?? at } : x)));
+  };
   const open = async (n: Notification) => {
     if (!n.read_at) {
-      setItems((xs) => xs.map((x) => (x.id === n.id ? { ...x, read_at: new Date().toISOString() } : x)));
+      readLocal([n.id]);
+      setFilterUnread((c) => Math.max(0, c - 1));
       await markNotificationsRead([n.id]);
       refresh();
     }
@@ -61,71 +95,76 @@ export function NotificationsList({ initial, nowMs }: { initial: Notification[];
 
   /** ✓ on a notification whose whole message is already on screen. */
   const markOne = async (n: Notification) => {
-    setItems((xs) => xs.map((x) => (x.id === n.id ? { ...x, read_at: new Date().toISOString() } : x)));
+    readLocal([n.id]);
+    setFilterUnread((c) => Math.max(0, c - 1));
     const res = await markNotificationsRead([n.id]);
     if (!res.ok) {
       setItems((xs) => xs.map((x) => (x.id === n.id ? { ...x, read_at: null } : x)));
+      setFilterUnread((c) => c + 1);
       return void toast.error(res.error);
     }
     refresh();
   };
 
-  // Type filter (the Inbox's types). "Mark all as read" marks everything; with a filter, only what's shown.
-  const [type, setType] = useState<InboxType | null>(null);
-  const shown = type ? items.filter((n) => inboxTypeOf(n.type) === type) : items;
-  const unreadShown = shown.filter((n) => !n.read_at).map((n) => n.id);
-  const present = INBOX_TYPES.filter((t) => items.some((n) => inboxTypeOf(n.type) === t.key));
+  const loadMore = () =>
+    start(async () => {
+      const res = await loadNotificationsPage({ show, type, offset: items.length });
+      if (!res.ok) return void toast.error(res.error);
+      const seen = new Set(items.map((x) => x.id));
+      setItems((xs) => [...xs, ...(res.data?.items ?? []).filter((x) => !seen.has(x.id))]);
+      setMatching(res.data?.total ?? matching);
+    });
+
   return (
     <div className="grid content-start gap-3">
-      {present.length > 1 && (
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="Type" data-notif-types>
-          {[{ key: null, label: "All" }, ...present].map((t) => (
-            <button
-              key={t.key ?? "all"}
-              type="button"
-              aria-pressed={type === t.key}
-              onClick={() => setType(t.key as InboxType | null)}
-              className={cn("h-11 shrink-0 rounded-full border px-4 text-sm font-medium", type === t.key ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent")}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      )}
-      {type
-        ? unreadShown.length > 0 && (
-            <Button variant="outline" className="justify-self-start" disabled={pending} onClick={() => start(async () => {
-              const res = await markNotificationsRead(unreadShown);
-              if (!res.ok) return void toast.error(res.error);
-              setItems((xs) => xs.map((x) => (unreadShown.includes(x.id) ? { ...x, read_at: new Date().toISOString() } : x)));
-              refresh();
-            })} data-mark-shown>
-              <CheckCheck aria-hidden /> Mark {unreadShown.length} shown as read
-            </Button>
-          )
-        : showMarkAllRead(items, count) && (
-            <Button
-              variant="outline"
-              className="justify-self-start"
-              onClick={() =>
-                start(async () => {
-                  const res = await markNotificationsRead("all");
-                  if (!res.ok) return void toast.error(res.error);
-                  setItems((xs) => xs.map((x) => ({ ...x, read_at: x.read_at ?? new Date().toISOString() })));
-                  refresh();
-                })
-              }
-            >
-              <CheckCheck aria-hidden /> Mark all as read
-            </Button>
-          )}
-      {shown.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">{type ? "None of this type loaded." : "You're all caught up. 🎉"}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground" data-showing={`${items.length}/${matching}`}>
+          Showing <strong className="tabular-nums text-foreground">{items.length}</strong> of <strong className="tabular-nums text-foreground">{matching}</strong>
+        </p>
+        {filtered
+          ? filterUnread > 0 && (
+              <Button
+                variant="outline"
+                disabled={pending}
+                onClick={() =>
+                  start(async () => {
+                    const res = await markFilterRead({ show, type });
+                    if (!res.ok) return void toast.error(res.error);
+                    readLocal("all");
+                    setFilterUnread(0);
+                    refresh();
+                    router.refresh();
+                  })
+                }
+                data-mark-shown
+              >
+                <CheckCheck aria-hidden /> Mark {filterUnread} as read (this filter)
+              </Button>
+            )
+          : showMarkAllRead(items, count) && (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  start(async () => {
+                    const res = await markNotificationsRead("all");
+                    if (!res.ok) return void toast.error(res.error);
+                    readLocal("all");
+                    refresh();
+                    router.refresh();
+                  })
+                }
+              >
+                <CheckCheck aria-hidden /> Mark all as read
+              </Button>
+            )}
+      </div>
+      {items.length === 0 ? (
+        <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground" data-notif-empty>{empty}</p>
       ) : (
         <div className="grid gap-3">
-          {byDay(shown, nowMs).map((d) => (
+          {byDay(items, nowMs).map((d) => (
             <div key={d.day} className="grid gap-1.5" data-notif-day={d.day}>
-              <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{d.label}</h2>
+              <DayHeading label={d.label} />
               <ul className="divide-y overflow-hidden rounded-xl border bg-card">
                 {d.items.map((n) => (
                   <NotificationRow key={n.id} n={n} onOpen={() => open(n)} onRead={() => markOne(n)} />
@@ -135,21 +174,9 @@ export function NotificationsList({ initial, nowMs }: { initial: Notification[];
           ))}
         </div>
       )}
-      {hasMore && (
-        <Button
-          variant="outline"
-          className="justify-self-center"
-          disabled={pending}
-          onClick={() =>
-            start(async () => {
-              const res = await loadNotifications(items[items.length - 1]?.created_at);
-              if (!res.ok) return void toast.error(res.error);
-              setItems((xs) => [...xs, ...(res.data ?? [])]);
-              setHasMore((res.data?.length ?? 0) >= 40);
-            })
-          }
-        >
-          {pending && <Loader2 className="animate-spin" aria-hidden />} Show older
+      {items.length < matching && (
+        <Button variant="outline" className="h-11 justify-self-center" disabled={pending} onClick={loadMore} data-load-more>
+          {pending && <Loader2 className="animate-spin" aria-hidden />} Load {Math.min(40, matching - items.length)} more
         </Button>
       )}
     </div>

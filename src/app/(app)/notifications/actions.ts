@@ -3,12 +3,15 @@
 import { z } from "zod";
 import type { Result } from "@/app/(app)/projects/actions";
 import { getCurrentProfile, requireActiveProfile } from "@/lib/auth/session";
+import { emailConfigured } from "@/lib/notify/email";
 import { pushConfigured, sendPendingPush } from "@/lib/notify/push";
 import { rateLimit } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { logBadge, signedInAs, unreadNotificationCount } from "@/lib/data/badges";
 import { prefsSchema } from "@/lib/validation/notifications";
+import { notificationIndex } from "@/lib/data/notifications";
+import { INBOX_DAYS, NOTIFICATIONS_PAGE, notificationFacets, pickCategory, pickNotificationShow } from "@/lib/notify-model";
 
 export type Notification = {
   id: string;
@@ -55,16 +58,57 @@ export async function loadNotifications(before?: string | null): Promise<Result<
 }
 
 /**
- * Every unread notification (up to 100 — the badge's "99+"), whatever its age: the Inbox shows all of
- * them, so its unread count is the bell's.
+ * The Inbox's notifications (14B): everything from the last 7 days, plus every unread one however old
+ * (up to 300). A fixed window, so the Inbox's lists don't depend on how busy the last few days were.
  */
-export async function loadUnreadNotifications(): Promise<Result<Notification[]>> {
+export async function loadInboxNotifications(nowMs: number): Promise<Result<Notification[]>> {
   const me = await getCurrentProfile();
   if (!me) return fail("SIGNED_OUT");
   const supabase = await createClient();
-  const { data, error } = await supabase.from("notifications").select("*, project:projects(name, color)").is("read_at", null).order("created_at", { ascending: false }).limit(100);
+  const since = new Date(nowMs - INBOX_DAYS * 86_400_000).toISOString();
+  const { data, error } = await supabase
+    .from("notifications")
+    .select("*, project:projects(name, color)")
+    .or(`read_at.is.null,created_at.gte.${since}`)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(300);
   if (error) return fail(error.message);
   return { ok: true, data: (data ?? []).map(toNotification) };
+}
+
+const pageSchema = z.object({ show: z.string().nullable(), type: z.string().nullable(), offset: z.number().int().min(0).max(5000) });
+
+/** One page of the Notifications list for a filter, plus how many there are in all ("showing X of Y"). */
+export async function loadNotificationsPage(input: z.input<typeof pageSchema>): Promise<Result<{ items: Notification[]; total: number }>> {
+  const me = await getCurrentProfile();
+  if (!me) return fail("SIGNED_OUT");
+  const v = pageSchema.safeParse(input);
+  if (!v.success) return fail("Invalid request");
+  const supabase = await createClient();
+  const index = await notificationIndex(supabase);
+  if (index.error) return fail(index.error);
+  const { shown } = notificationFacets(index.rows, pickNotificationShow(v.data.show), pickCategory(v.data.type));
+  const ids = shown.slice(v.data.offset, v.data.offset + NOTIFICATIONS_PAGE).map((r) => r.id);
+  if (!ids.length) return { ok: true, data: { items: [], total: shown.length } };
+  const { data, error } = await supabase.from("notifications").select("*, project:projects(name, color)").in("id", ids);
+  if (error) return fail(error.message);
+  const byId = new Map((data ?? []).map((n) => [n.id as string, toNotification(n)]));
+  return { ok: true, data: { items: ids.map((id) => byId.get(id)).filter((n): n is Notification => !!n), total: shown.length } };
+}
+
+/** Mark read everything unread in a filter (not just the rows loaded so far). Never touches others. */
+export async function markFilterRead(input: { show: string | null; type: string | null }): Promise<Result<number>> {
+  await requireActiveProfile();
+  const supabase = await createClient();
+  const index = await notificationIndex(supabase);
+  if (index.error) return fail(index.error);
+  const ids = notificationFacets(index.rows, pickNotificationShow(input.show), pickCategory(input.type)).shown.filter((r) => !r.read_at).map((r) => r.id);
+  for (let i = 0; i < ids.length; i += 200) {
+    const { error } = await supabase.from("notifications").update({ read_at: new Date().toISOString() }).is("read_at", null).in("id", ids.slice(i, i + 200));
+    if (error) return fail(error.message);
+  }
+  return { ok: true, data: ids.length };
 }
 
 const toNotification = (n: Record<string, unknown> & { id: string; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string }): Notification => ({
@@ -131,7 +175,8 @@ export async function markNotificationsRead(ids: string[] | "all"): Promise<Resu
 // Settings
 // ---------------------------------------------------------------------------
 
-export async function loadPrefs(): Promise<Result<NotificationPrefs & { pushAvailable: boolean }>> {
+/** Settings, and what the server can actually do (pop-ups and email set up?) — so the screen never promises more. */
+export async function loadPrefs(): Promise<Result<NotificationPrefs & { pushAvailable: boolean; emailAvailable: boolean; email: string | null }>> {
   const me = await requireActiveProfile();
   const supabase = await createClient();
   const { data } = await supabase.from("notification_preferences").select("*").eq("user_id", me.id).maybeSingle();
@@ -144,6 +189,8 @@ export async function loadPrefs(): Promise<Result<NotificationPrefs & { pushAvai
       quiet_hours_from: data?.quiet_hours_from?.slice(0, 5) ?? null,
       quiet_hours_to: data?.quiet_hours_to?.slice(0, 5) ?? null,
       pushAvailable: pushConfigured(),
+      emailAvailable: emailConfigured(),
+      email: me.email ?? null,
     },
   };
 }

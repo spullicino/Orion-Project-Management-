@@ -3,6 +3,7 @@
  * menu badges and the tests). Every row is a record that already exists (a task, ticket, visit,
  * maintenance plan, material request, approval…) and opens its existing screen.
  */
+import { CATEGORIES, categoryOf, MENTION_TYPES, pickCategory, type Category } from "@/lib/notify-model";
 import { addDays } from "@/lib/board";
 
 // ---------------------------------------------------------------------------
@@ -262,18 +263,10 @@ export function attentionCounts(items: AttentionItem[]) {
 // Inbox
 // ---------------------------------------------------------------------------
 export type InboxSection = "action" | "mentions" | "updates";
-export type InboxType = "tickets" | "tasks" | "materials" | "attendance" | "chats" | "people" | "daily" | "other";
-export const INBOX_TYPES: { key: InboxType; label: string }[] = [
-  { key: "tickets", label: "Tickets & visits" },
-  { key: "tasks", label: "Tasks" },
-  { key: "materials", label: "Materials" },
-  { key: "attendance", label: "Punching & leave" },
-  { key: "chats", label: "Chats" },
-  { key: "people", label: "People" },
-  { key: "daily", label: "Daily updates" },
-  { key: "other", label: "Other" },
-];
-export const pickInboxType = (v: string | undefined) => INBOX_TYPES.find((t) => t.key === v)?.key ?? null;
+/** The Type filter: the shared categories (notify-model) — the same words on Notifications and Profile. */
+export type InboxType = Category;
+export const INBOX_TYPES = CATEGORIES;
+export const pickInboxType = (v: string | undefined) => pickCategory(v);
 
 /** The Inbox's section filter (?show=): one section, or all three. */
 export const INBOX_SECTIONS: { key: InboxSection; label: string }[] = [
@@ -283,17 +276,8 @@ export const INBOX_SECTIONS: { key: InboxSection; label: string }[] = [
 ];
 export const pickInboxSection = (v: string | undefined) => INBOX_SECTIONS.find((t) => t.key === v)?.key ?? null;
 
-/** A notification's type ("ticket.sla") → the Inbox filter it belongs to. */
-export function inboxTypeOf(type: string): InboxType {
-  const head = type.split(".")[0];
-  if (type === "mention" || head === "chat") return "chats";
-  if (head === "ticket" || head === "booking") return "tickets";
-  if (head === "task" || head === "comment" || head === "personal") return "tasks";
-  if (head === "material") return "materials";
-  if (head === "leave" || head === "attendance") return "attendance";
-  if (head === "daily") return "daily";
-  return "other";
-}
+/** A notification's type ("ticket.sla") → the Type filter it belongs to (a mention: where it was written). */
+export const inboxTypeOf = (type: string, link?: string | null): InboxType => categoryOf(type, link);
 
 /**
  * Notifications whose decision is already an Action required row (the live record): they'd be a
@@ -304,7 +288,7 @@ export const COVERED_BY_ACTIONS = ["leave.request", "attendance.fix", "material.
 /** Where a notification goes in the Inbox (null: shown as an Action required row instead). */
 export function inboxSectionOf(type: string): InboxSection | null {
   if (COVERED_BY_ACTIONS.includes(type)) return null;
-  if (type === "mention" || type === "comment.nudge") return "mentions";
+  if (MENTION_TYPES.includes(type)) return "mentions";
   return "updates";
 }
 

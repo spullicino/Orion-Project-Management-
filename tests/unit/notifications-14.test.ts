@@ -9,7 +9,8 @@ const base = { push_enabled: true, email_digest: true, quiet_hours_from: null, q
 
 describe("Prompt 14 · preference groups and levels", () => {
   it("the groups the brief asks for, covering every switchable type once", () => {
-    expect(PREF_GROUPS.map((g) => g.label)).toEqual(["Assignments & schedule", "Tickets & maintenance", "Tasks", "Materials", "Punching & leave", "Chats & mentions", "Daily updates"]);
+    // 14B: the same words as the Inbox / Notifications Type filters; Mentions and Chats split.
+    expect(PREF_GROUPS.map((g) => g.label)).toEqual(["Tickets & visits", "Tasks", "Materials", "Punching & leave", "Mentions", "Chats", "Daily updates"]);
     const keys = ALL_TYPES.map((t) => t.key);
     expect(new Set(keys).size).toBe(keys.length);
     // Every type the database sends (app.notify and the due/maintenance jobs).
@@ -62,9 +63,9 @@ describe("Prompt 14 · presets and the push rule", () => {
   it("summaries and search", () => {
     const tasks = PREF_GROUPS.find((g) => g.key === "tasks")!;
     expect(groupSummary({}, tasks)).toBe("All pop up");
-    expect(groupSummary(presetTypes("standard"), tasks)).toBe("4 pop up · 3 bell only");
+    expect(groupSummary(presetTypes("standard"), tasks)).toBe("4 pop up · 3 bell only"); // task.assigned moved in, comment.nudge out to Mentions
     expect(groupSummary(Object.fromEntries(tasks.types.map((t) => [t.key, false])), tasks)).toBe("Off");
-    expect(searchPrefs("leave").map((g) => g.key)).toEqual(["punching"]);
+    expect(searchPrefs("leave").map((g) => g.key)).toEqual(["attendance"]);
     expect(searchPrefs("visit").flatMap((g) => g.types.map((t) => t.key))).toContain("booking.moved");
     expect(searchPrefs("zzz")).toEqual([]);
   });
@@ -104,7 +105,7 @@ describe("Prompt 14 · Inbox", () => {
     const now = Date.parse("2027-01-14T10:00:00Z");
     const g = byDay([{ created_at: "2027-01-14T09:00:00Z" }, { created_at: "2027-01-13T22:30:00Z" }, { created_at: "2027-01-13T22:59:00Z" }, { created_at: "2027-01-11T08:00:00Z" }], now);
     // 22:30 and 22:59 UTC on the 13th are 23:30 / 23:59 in Malta: still the 13th (Yesterday).
-    expect(g.map((d) => [d.label, d.items.length])).toEqual([["Today", 1], ["Yesterday", 2], ["Mon 11 Jan", 1]]);
+    expect(g.map((d) => [d.label, d.items.length])).toEqual([["Today · Thu 14 Jan", 1], ["Yesterday · Wed 13 Jan", 2], ["Mon 11 Jan", 1]]);
   });
   it("Mark as read is for what's shown, never decisions; every unread is listed so counts match the badges", () => {
     const v = src("src/components/work/inbox-view.tsx");
@@ -112,9 +113,9 @@ describe("Prompt 14 · Inbox", () => {
     expect(v).toContain("Mark as read never clears them.");
     expect(v).toContain("<strong className=\"tabular-nums\">{filtered ? unreadAll : bell}</strong>");
     const page = src("src/app/(app)/inbox/page.tsx");
-    expect(page).toContain("loadUnreadNotifications()");
+    expect(page).toContain("loadInboxNotifications(nowMs)");
     expect(page).toContain('supabase.rpc("get_unread_total")');
-    expect(page).toContain("const hiddenUnread = notifications.filter((n) => !n.read_at && !mentions.includes(n) && !updates.includes(n)).map((n) => n.id);");
+    expect(page).toContain("const hiddenUnread = notifications.filter((n) => !n.read_at && !listed.includes(n)).map((n) => n.id);");
     expect(src("src/lib/data/badges.ts")).toContain('supabase.rpc("get_unread_total")');
   });
 });

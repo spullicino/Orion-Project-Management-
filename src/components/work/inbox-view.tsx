@@ -6,10 +6,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { markNotificationsRead, type Notification } from "@/app/(app)/notifications/actions";
-import { NotificationRow } from "@/components/notifications/notifications-list";
+import { DayHeading, NotificationRow } from "@/components/notifications/notifications-list";
 import { useNotifications } from "@/components/notifications/notifications-provider";
 import { Button } from "@/components/ui/button";
-import { byDay } from "@/lib/notify-model";
+import { byDay, inboxEmpty } from "@/lib/notify-model";
 import { ageText, type InboxAction, type InboxSection } from "@/lib/work";
 import { GroupHeading } from "./queue-parts";
 
@@ -28,6 +28,7 @@ export function InboxView({
   hiddenUnread = [],
   chatUnread = null,
   filtered = false,
+  typeLabel = null,
 }: {
   actions: InboxAction[];
   mentions: Notification[];
@@ -42,6 +43,8 @@ export function InboxView({
   chatUnread?: number | null;
   /** A type filter is on (the counts say "shown"). */
   filtered?: boolean;
+  /** The Type filter's words, for the empty messages ("No mentions in Tasks…"). */
+  typeLabel?: string | null;
 }) {
   const [items, setItems] = useState({ mentions, updates });
   const [pending, start] = useTransition();
@@ -99,7 +102,8 @@ export function InboxView({
     if (n.link) router.push(n.link);
   };
 
-  const section = (key: "mentions" | "updates", label: string, Icon: typeof Bell, empty: string) => {
+  const section = (key: "mentions" | "updates", label: string, Icon: typeof Bell) => {
+    const empty = inboxEmpty(key, typeLabel);
     const list = items[key];
     const unread = list.filter((n) => !n.read_at).map((n) => n.id);
     return (
@@ -109,7 +113,7 @@ export function InboxView({
           <div className="grid gap-3">
             {byDay(list, nowMs).map((d) => (
               <div key={d.day} className="grid gap-1.5" data-inbox-day={d.day}>
-                <h3 className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{d.label}</h3>
+                <DayHeading as="h3" label={d.label} />
                 <ul className="divide-y overflow-hidden rounded-xl border bg-card">
                   {d.items.map((n) => (
                     <NotificationRow key={n.id} n={n} showState onOpen={() => void open(n)} onRead={() => void read([n.id])} />
@@ -119,7 +123,7 @@ export function InboxView({
             ))}
           </div>
         ) : (
-          <p className="flex min-h-11 items-center gap-2 rounded-xl border border-dashed px-4 text-sm text-muted-foreground">
+          <p className="flex min-h-11 items-center gap-2 rounded-xl border border-dashed px-4 text-sm text-muted-foreground" data-inbox-empty>
             <Icon className="size-4" aria-hidden /> {empty}
           </p>
         )}
@@ -130,7 +134,10 @@ export function InboxView({
   const listed = [...(show === "updates" ? [] : items.mentions), ...(show === "mentions" ? [] : items.updates)];
   const unreadShown = listed.filter((n) => !n.read_at).map((n) => n.id);
   const unreadAll = [...items.mentions, ...items.updates].filter((n) => !n.read_at).length;
-  const showAction = !show || show === "action";
+  // With "Everything", empty sections are left out (one message if all are); a chosen one always shows.
+  const has = { action: actions.length > 0, mentions: mentions.length > 0, updates: updates.length > 0 };
+  const visible = (k: "action" | "mentions" | "updates") => (show ? show === k : has[k]);
+  const showAction = visible("action");
 
   return (
     <div className="grid gap-6">
@@ -189,12 +196,15 @@ export function InboxView({
             ))}
           </ul>
         ) : (
-          <p className="flex min-h-11 items-center rounded-xl border border-dashed px-4 text-sm text-muted-foreground">Nothing waiting for your decision. 👍</p>
+          <p className="flex min-h-11 items-center rounded-xl border border-dashed px-4 text-sm text-muted-foreground" data-inbox-empty>{inboxEmpty("action", typeLabel)}</p>
         )}
         {actions.length > 0 && <p className="mt-2 text-xs text-muted-foreground">These stay until they&apos;re done (approved, declined, ordered…) — Mark as read never clears them.</p>}
       </section>}
-      {(!show || show === "mentions") && section("mentions", "Mentions", AtSign, "No one has mentioned you lately.")}
-      {(!show || show === "updates") && section("updates", "Updates", Bell, "No updates.")}
+      {visible("mentions") && section("mentions", "Mentions", AtSign)}
+      {visible("updates") && section("updates", "Updates", Bell)}
+      {!show && !has.action && !has.mentions && !has.updates && (
+        <p className="flex min-h-11 items-center rounded-xl border border-dashed px-4 text-sm text-muted-foreground" data-inbox-empty>{inboxEmpty("all", typeLabel)}</p>
+      )}
     </div>
   );
 }

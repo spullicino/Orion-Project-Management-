@@ -79,7 +79,7 @@ export default async function ProfilePage() {
               </CardContent>
             </Card>
           )}
-          {prefs.ok && prefs.data && <NotificationSettings initial={prefs.data} pushAvailable={prefs.data.pushAvailable} />}
+          {prefs.ok && prefs.data && <NotificationSettings initial={prefs.data} pushAvailable={prefs.data.pushAvailable} emailAvailable={prefs.data.emailAvailable} email={prefs.data.email} />}
           <Card>
             <CardHeader>
               <CardTitle>Your role</CardTitle>
