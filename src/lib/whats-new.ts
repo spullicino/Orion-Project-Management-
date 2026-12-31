@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-16-schedule-board",
+    date: "2027-01-16",
+    title: "📅 Schedule: one board for the day",
+    body: "The Schedule now puts visits, maintenance due, tasks with a date and who is off in one list, in time order. On a phone it opens on Today & tomorrow, and days with nothing on fold into one line. On a computer the Week is seven columns side by side, and Day shows a column per technician. Clashes are flagged in red, Needs a slot lists visits nobody is on, maintenance not booked and tickets with no visit, and tapping anything opens it over the board. Your view and filters are remembered.",
+    help: "/help#schedule",
+  },
+  {
     id: "2027-01-15-aftersales-polish",
     date: "2027-01-15",
     title: "🧹 Aftersales tidy-up",
