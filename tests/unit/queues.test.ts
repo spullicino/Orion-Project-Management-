@@ -170,7 +170,8 @@ describe("Navigation", () => {
   const ADMIN: Access = { role: "admin", aftersales: true, attendance: true };
   it("the three queues sit under Today in the sidebar and top the phone More menu", () => {
     expect(sidebarGroups(TECH)[0].items.map((i) => i.href)).toEqual(["/home", "/inbox", "/work", "/attention", "/notifications", "/daily-update"]);
-    expect(moreNav(TECH).slice(0, 3).map((i) => i.label)).toEqual(["Inbox", "My Work", "Needs attention"]);
+    // 7B: phones keep My Tasks in More, next to My Work.
+    expect(moreNav(TECH).slice(0, 4).map((i) => i.label)).toEqual(["Inbox", "My Work", "My Tasks", "Needs attention"]);
   });
   it("My Tasks pages light My Work", () => {
     expect(isActive("/my-tasks", "/work")).toBe(true);

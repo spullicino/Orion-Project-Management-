@@ -105,6 +105,9 @@ export function filterTasks<T extends Pick<BoardTask, "title" | "assignees" | "s
 export type Bucket<T = MyTask> = { key: string; label: string; tasks: T[] };
 
 /** Groups "My Tasks" into Overdue / Today / This week / Later / No date / Done recently. */
+/** An open task: not ticked complete and not in a "done" column (My Tasks, My Work, Today and Ctrl K agree). */
+export const isOpenTask = (t: { completed_at: string | null; status?: { is_done?: boolean } | null }) => !t.completed_at && !t.status?.is_done;
+
 export function bucketMyTasks<T extends { completed_at: string | null; due_date: string | null } = MyTask>(tasks: T[], today = todayISO()): Bucket<T>[] {
   const weekEnd = addDays(today, 7);
   const buckets: Bucket<T>[] = [
@@ -117,7 +120,7 @@ export function bucketMyTasks<T extends { completed_at: string | null; due_date:
   ];
   const by = Object.fromEntries(buckets.map((b) => [b.key, b]));
   for (const t of tasks) {
-    if (t.completed_at) by.done.tasks.push(t);
+    if (t.completed_at || (t as { done?: boolean }).done) by.done.tasks.push(t);
     else if (!t.due_date) by.none.tasks.push(t);
     else if (t.due_date < today) by.overdue.tasks.push(t);
     else if (t.due_date === today) by.today.tasks.push(t);

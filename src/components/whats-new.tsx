@@ -55,7 +55,8 @@ export function WhatsNewButton({ entries, seen, preview = false }: { entries: Wh
     <>
       <Button variant="outline" onClick={openList} className="relative" aria-label={unseen ? "What's new (new updates)" : "What's new"}>
         <Sparkles aria-hidden className="text-primary" /> What&apos;s new
-        {unseen && <span className="absolute -right-1 -top-1 size-3 rounded-full bg-destructive ring-2 ring-background" aria-hidden />}
+        {/* Blue, not red: news about the app, not work waiting for you (red is only for counts that need you). */}
+        {unseen && <span className="absolute -right-1 -top-1 size-3 rounded-full bg-primary ring-2 ring-background" data-whats-new-dot aria-hidden />}
       </Button>
       <Dialog
         open={open}

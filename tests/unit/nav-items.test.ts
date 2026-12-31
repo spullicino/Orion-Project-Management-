@@ -10,6 +10,7 @@ import type { AppRole } from "@/types/database";
 // CountBadge lives with the bottom bar; its chat and navigation hooks aren't needed here.
 vi.mock("@/components/chat/unread-provider", () => ({ UnreadBadge: () => null, useUnread: () => ({ unread: 0, refresh: () => {} }) }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/home" }));
+vi.mock("@/app/(app)/badge-actions", () => ({ refreshBadges: async () => ({ ok: false, error: "test" }) }));
 
 const ROLES: AppRole[] = ["basic", "technician", "manager", "admin"];
 const hrefs = (items: { href: string }[]) => items.map((i) => i.href);
@@ -58,14 +59,15 @@ describe("+ Create", () => {
 
 describe("More", () => {
   it("daily work first; same names as the sidebar; permission-filtered", () => {
-    expect(moreNav(TECH).map((i) => i.label)).toEqual(["Inbox", "My Work", "Needs attention", "Schedule", "Material requests", "Daily Update", "Chats", "Personal", "Help", "Profile"]);
-    expect(moreNav(MANAGER).map((i) => i.label)).toEqual(["Inbox", "My Work", "Needs attention", "Schedule", "Material requests", "Daily Update", "Chats", "Time & Attendance", PROJECT_CUSTOMERS, "Personal", "Products", "Help", "Profile"]);
-    expect(moreNav(ADMIN).map((i) => i.label)).toEqual(["Inbox", "My Work", "Needs attention", "Schedule", "Material requests", "Daily Update", "Chats", "Time & Attendance", CUSTOMERS_AND_SITES, "Personal", "Products", "Help", "Profile", "Admin"]);
+    expect(moreNav(TECH).map((i) => i.label)).toEqual(["Inbox", "My Work", "My Tasks", "Needs attention", "Schedule", "Material requests", "Daily Update", "Chats", "Personal", "Help", "Profile"]);
+    expect(moreNav(MANAGER).map((i) => i.label)).toEqual(["Inbox", "My Work", "My Tasks", "Needs attention", "Schedule", "Material requests", "Daily Update", "Chats", "Time & Attendance", PROJECT_CUSTOMERS, "Personal", "Products", "Help", "Profile"]);
+    expect(moreNav(ADMIN).map((i) => i.label)).toEqual(["Inbox", "My Work", "My Tasks", "Needs attention", "Schedule", "Material requests", "Daily Update", "Chats", "Time & Attendance", CUSTOMERS_AND_SITES, "Personal", "Products", "Help", "Profile", "Admin"]);
     for (const role of ROLES)
       for (const aftersales of [false, true]) {
         const sidebar = new Map(sidebarGroups({ role, aftersales, attendance: true }).flatMap((g) => g.items).map((i) => [i.href, i.label]));
         // Profile: on a computer it's the name card at the bottom of the menu, not a row.
-        for (const item of moreNav({ role, aftersales, attendance: true })) if (item.href !== "/profile") expect(item.label, `${role} ${item.href}`).toBe(sidebar.get(item.href));
+        // My Tasks: phones only (7B) — on computers it opens from My Work and Ctrl K.
+        for (const item of moreNav({ role, aftersales, attendance: true })) if (item.href !== "/profile" && item.href !== "/my-tasks") expect(item.label, `${role} ${item.href}`).toBe(sidebar.get(item.href));
       }
   });
   it("a technician reaches My Work, Schedule, Material requests and Daily Update in two taps (More → item)", () => {

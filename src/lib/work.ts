@@ -54,7 +54,34 @@ export type WorkItem = {
   ownerName: string | null;
   /** One next step, on the record's existing screen. */
   action: { label: string; href: string };
+  /** A visit: the ticket / plan row it belongs to ("ticket:<id>"), so the two show as one. */
+  about?: string;
+  /** A ticket / plan with a visit booked: when (shown on its row). */
+  visitAt?: string;
 };
+
+/**
+ * A booked visit for a ticket or plan that is also in the list shows once: on the ticket / plan row
+ * ("Visit: tomorrow 10:00"). The row is grouped by the sooner of its own due time and the visit,
+ * unless it's already overdue by its own rule.
+ */
+export function mergeVisits(items: WorkItem[]): WorkItem[] {
+  const byKey = new Map(items.map((i) => [i.key, i]));
+  const out: WorkItem[] = [];
+  for (const i of items) {
+    const target = i.type === "visit" && i.about ? byKey.get(i.about) : undefined;
+    if (!target) {
+      out.push(i);
+      continue;
+    }
+    if (!target.visitAt || i.due! < target.visitAt) target.visitAt = i.due!;
+    if (!target.overdue && (!target.due || Date.parse(i.due!) < Date.parse(target.due.length === 10 ? `${target.due}T23:59:00Z` : target.due))) {
+      target.due = i.due;
+      target.timed = true;
+    }
+  }
+  return out;
+}
 
 export type WorkScope = "mine" | "crew" | "all";
 export const WORK_SCOPES: { key: WorkScope; label: string; managerOnly?: boolean }[] = [
@@ -62,6 +89,12 @@ export const WORK_SCOPES: { key: WorkScope; label: string; managerOnly?: boolean
   { key: "crew", label: "My crew", managerOnly: true },
   { key: "all", label: "All I can see" },
 ];
+/** What each scope shows, said on the page (so a short list is never mistaken for "everything"). */
+export const SCOPE_TEXT: Record<WorkScope, string> = {
+  mine: "Everything assigned to you or waiting for you — tasks, tickets, visits, maintenance, your material requests, approvals and to-dos.",
+  crew: "Open work assigned to you or to the people on your projects and in the modules you manage. Work nobody has yet is under All I can see.",
+  all: "Every open piece of work you're allowed to see — including tickets, tasks and visits nobody has been given yet.",
+};
 export const pickScope = (v: string | undefined, manager: boolean): WorkScope =>
   WORK_SCOPES.find((s) => s.key === v && (!s.managerOnly || manager))?.key ?? "mine";
 
@@ -122,7 +155,34 @@ export function dueText(i: Pick<WorkItem, "due" | "timed">, today: string, nowMs
 // Age (Needs attention, Inbox)
 // ---------------------------------------------------------------------------
 /** A day counts from the start of that day (Malta, UTC+1 or +2: within the hour). */
-const sinceMs = (iso: string) => Date.parse(iso.length === 10 ? `${iso}T00:00:00+01:00` : iso);
+const sinceMs = (iso: string) => (iso.length === 10 ? maltaTimeMs(iso, 0) : Date.parse(iso));
+
+/** Malta's UTC offset (minutes) at a moment: +60 in winter, +120 in summer. */
+export function maltaOffsetMin(ms: number) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Malta", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date(ms))
+      .map((x) => [x.type, x.value]),
+  );
+  const asUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+  return Math.round((asUtc - Math.floor(ms / 60000) * 60000) / 60000);
+}
+/** A Malta wall-clock time on a Malta day, as a moment (e.g. 16:00 on 2026-12-31 = 15:00 UTC). */
+export function maltaTimeMs(day: string, hour: number) {
+  const guess = Date.parse(`${day}T${String(hour).padStart(2, "0")}:00:00Z`);
+  return guess - maltaOffsetMin(guess) * 60000;
+}
+
+/**
+ * When a missing Daily Update starts to count: 16:00 Malta time on a working day (Monday–Saturday).
+ * Before that it isn't missing yet — the day isn't over — so nothing is flagged overnight or in the morning.
+ */
+export const DAILY_UPDATE_DUE_HOUR = 16;
+export function dailyUpdateDueAt(today: string, nowMs: number): string | null {
+  if (new Date(`${today}T12:00:00Z`).getUTCDay() === 0) return null; // Sunday
+  const due = maltaTimeMs(today, DAILY_UPDATE_DUE_HOUR);
+  return nowMs >= due ? new Date(due).toISOString() : null;
+}
 /** "12 min", "5 h", "3 days" — how long something has been waiting / overdue. */
 export function ageText(sinceIso: string | null, nowMs: number) {
   if (!sinceIso) return "";

@@ -30,6 +30,8 @@ export const PRIMARY_NAV: NavItem[] = [
   { href: "/chats", label: "Chats", icon: MessagesSquare },
   { href: "/profile", label: "Profile", icon: UserRound },
 ];
+/** My Tasks: where tasks are edited (phones: More; computers: from My Work and Ctrl K). */
+export const MY_TASKS_ITEM: NavItem = { href: "/my-tasks", label: "My Tasks", icon: ListChecks, description: "Edit your tasks" };
 /** Profile: on phones in More; on computers the name card at the bottom of the menu (and Ctrl K). */
 export const PROFILE_ITEM = PRIMARY_NAV.find((i) => i.href === "/profile")!;
 
@@ -37,7 +39,7 @@ export const PROFILE_ITEM = PRIMARY_NAV.find((i) => i.href === "/profile")!;
 
 /** Other places (sidebar groups on computers; on phones they're in More). */
 export const SECONDARY_NAV: NavItem[] = [
-  { href: "/my-tasks", label: "My Tasks", icon: ListChecks },
+  MY_TASKS_ITEM,
   { href: "/schedule", label: "Schedule", icon: CalendarDays, description: "Visits and who is off" },
   { href: "/materials", label: "Material requests", icon: Package },
   { href: "/personal", label: "Personal", icon: NotebookTabs, description: "Your private notes & to-dos" },
@@ -83,7 +85,7 @@ export type SidebarGroup = { key: "today" | "work" | "operations" | "people" | "
 
 /** Which places go in which sidebar group, in order. Anything the person can't open is left out. */
 const SIDEBAR_LAYOUT: { key: SidebarGroup["key"]; label: string; hrefs: string[] }[] = [
-  // My Tasks (where tasks are edited) opens from My Work and Ctrl K; its pages light up My Work.
+  // My Tasks (where tasks are edited) opens from My Work and Ctrl K on computers; its pages light My Work.
   { key: "today", label: "Today", hrefs: ["/home", "/inbox", "/work", "/attention", "/notifications", "/daily-update"] },
   { key: "work", label: "Work", hrefs: ["/projects", "/aftersales", "/schedule", "/chats"] },
   { key: "operations", label: "Operations", hrefs: ["/attendance", "/materials", "/aftersales/maintenance", "/products"] },
@@ -170,7 +172,8 @@ export function phoneTabs(a: Access): PhoneTab[] {
  */
 export function moreNav(a: Access): NavItem[] {
   const byHref = new Map([...PRIMARY_NAV, ...QUEUE_ITEMS, ATTENDANCE_ITEM, ...secondaryNav(a.role, a.aftersales)].map((i) => [i.href, i]));
-  const order = ["/inbox", "/work", "/attention", "/schedule", "/materials", "/daily-update", "/chats", "/attendance", "/clients", "/personal", "/products", "/help", "/profile", "/admin"];
+  // Phones keep My Tasks in More (computers reach it from My Work and Ctrl K).
+  const order = ["/inbox", "/work", "/my-tasks", "/attention", "/schedule", "/materials", "/daily-update", "/chats", "/attendance", "/clients", "/personal", "/products", "/help", "/profile", "/admin"];
   return order
     .map((h) => byHref.get(h))
     .filter((i): i is NavItem => !!i && (!i.minRole || hasRole(a.role, i.minRole)) && (i.href !== "/attendance" || !!a.attendance));

@@ -10,9 +10,10 @@ import { requireActiveProfile } from "@/lib/auth/session";
 import { loadMyWork } from "@/lib/data/work";
 import { getModuleLevel } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
-import { overdueCount, pickScope, WORK_SCOPES } from "@/lib/work";
+import { overdueCount, pickScope, SCOPE_TEXT, WORK_SCOPES } from "@/lib/work";
 
 export const metadata: Metadata = { title: "My Work" };
+
 const now = () => Date.now();
 
 /** My Work: everything I own or am assigned, across projects, Aftersales, materials and approvals. */
@@ -25,15 +26,16 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const work = await loadMyWork(supabase, profile, { aftersales, attendance }, nowMs, scope);
   const scopes = WORK_SCOPES.filter((s) => !s.managerOnly || manager);
   const overdue = overdueCount(work.items, work.today);
+  const nobody = work.items.filter((i) => !i.owner && !i.owners?.length).length;
   return (
     <>
       <PageHeader
         title="My Work"
-        description={scope === "mine" ? "Everything you own or are assigned — tasks, tickets, visits, maintenance, material requests and approvals." : scope === "crew" ? "Open work of the people on your projects and in the modules you manage." : "Every open piece of work you're allowed to see."}
+        description={SCOPE_TEXT[scope]}
         actions={
-          <Button asChild variant="ghost">
+          <Button asChild variant="outline" data-my-tasks-link>
             <Link href="/my-tasks">
-              <ListChecks aria-hidden /> My Tasks
+              <ListChecks aria-hidden /> Edit tasks in My Tasks
             </Link>
           </Button>
         }
@@ -41,6 +43,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
       <FilterChips label="Whose work" current={scope} items={scopes.map((s) => ({ key: s.key, label: s.label, href: s.key === "mine" ? "/work" : `/work?scope=${s.key}` }))} />
       <p className="mb-4 text-sm text-muted-foreground" data-work-summary data-total={work.items.length} data-overdue={overdue}>
         {work.items.length} open{overdue ? <> · <b className="text-destructive">{overdue} overdue</b></> : null}
+        {nobody ? <> · {nobody} with nobody assigned</> : null}
       </p>
       <PartialNotice failed={work.failed} />
       <WorkList items={work.items} today={work.today} nowMs={nowMs} showOwner={scope !== "mine"} />

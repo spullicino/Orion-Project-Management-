@@ -3,7 +3,9 @@
 import { ChevronRight, Menu, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { refreshBadges } from "@/app/(app)/badge-actions";
+import { mergeBadges } from "@/lib/badges";
 import { UnreadBadge, useUnread } from "@/components/chat/unread-provider";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -14,15 +16,22 @@ import { activeHref, createActions, moreNav, phoneActiveTab, phoneTabs, type Acc
  * Phone bottom bar (hidden on computers): Today · Projects · + Create · Aftersales (or Schedule) · More.
  * Opaque, 64 px tall plus the phone's safe area; pages leave room for it (see the app layout).
  */
+/** What needs you in More (red): the sum of the red counts inside it. What's new never counts. */
+export function moreCount(c: { unread: number; newRequests: number; showsMaterials: boolean; inboxActions: number; workOverdue: number }) {
+  return c.unread + (c.showsMaterials ? c.newRequests : 0) + c.inboxActions + c.workOverdue;
+}
+
+type PhoneBadges = { newRequests: number; ticketCount: number; punchedIn: boolean; inboxActions: number; workOverdue: number };
+
 export function BottomTabs({
   role,
-  newRequests = 0,
+  newRequests: newRequestsProp = 0,
   aftersales = false,
   attendance = false,
-  punchedIn = false,
-  ticketCount = 0,
-  inboxActions = 0,
-  workOverdue = 0,
+  punchedIn: punchedInProp = false,
+  ticketCount: ticketCountProp = 0,
+  inboxActions: inboxActionsProp = 0,
+  workOverdue: workOverdueProp = 0,
 }: {
   role: AppRole;
   /** New material requests (managers): shown on Material requests in More. */
@@ -39,6 +48,29 @@ export function BottomTabs({
   workOverdue?: number;
 }) {
   const pathname = usePathname();
+  // Phones: the counts are asked for again as you move between pages and come back to the app (at
+  // most every 10 s) — the layout's first numbers would otherwise stay until a reload. Only a proven
+  // number replaces one (an unknown keeps what is shown), the same rule as the computer menu.
+  const initial: PhoneBadges = { newRequests: newRequestsProp, ticketCount: ticketCountProp, punchedIn: punchedInProp, inboxActions: inboxActionsProp, workOverdue: workOverdueProp };
+  const [live, setLive] = useState<PhoneBadges>(initial);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- newer counts from the server (Refresh) replace ours
+  useEffect(() => setLive((shown) => mergeBadges(shown, { newRequests: newRequestsProp, ticketCount: ticketCountProp, punchedIn: punchedInProp, inboxActions: inboxActionsProp, workOverdue: workOverdueProp })), [newRequestsProp, ticketCountProp, punchedInProp, inboxActionsProp, workOverdueProp]);
+  const last = useRef(0);
+  useEffect(() => {
+    const check = async () => {
+      if (window.matchMedia("(min-width: 768px)").matches || Date.now() - last.current < 10_000) return;
+      last.current = Date.now();
+      const res = await refreshBadges().catch(() => null);
+      if (!res?.ok || !res.data) return;
+      const c = res.data;
+      setLive((now) => mergeBadges(now, { newRequests: c.newRequests, ticketCount: c.ticketCount, punchedIn: c.punchedIn, inboxActions: c.inboxActions, workOverdue: c.workOverdue }));
+    };
+    void check();
+    const onShow = () => document.visibilityState === "visible" && void check();
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [pathname]);
+  const { newRequests, ticketCount, punchedIn, inboxActions, workOverdue } = live;
   const access: Access = { role, aftersales, attendance };
   const tabs = phoneTabs(access);
   const more = moreNav(access);
@@ -79,9 +111,7 @@ export function BottomTabs({
                   <button type="button" onClick={() => setSheet("more")} className={tabClass(onMorePage)} aria-haspopup="dialog">
                     <span className="relative flex h-8 items-center">
                       <Menu className={cn("size-6", onMorePage && "stroke-[2.4]")} aria-hidden />
-                      {(unread > 0 || (showsMaterials && newRequests > 0) || inboxActions > 0 || workOverdue > 0) && (
-                        <span className="absolute -right-1 top-0.5 size-2.5 rounded-full bg-destructive ring-2 ring-card" role="img" aria-label="Something new in More" />
-                      )}
+                      <CountBadge count={moreCount({ unread, newRequests, showsMaterials, inboxActions, workOverdue })} label="things in More that need you" className="absolute -right-3 top-0" data-more-count />
                     </span>
                     <span>{t.label}</span>
                   </button>
@@ -173,11 +203,11 @@ function MoreLink({ item, active, onGo, newRequests, punchedIn, inboxActions, wo
 }
 
 /** Red number bubble, like the chat badge. */
-export function CountBadge({ count, label, className = "" }: { count: number; label: string; className?: string }) {
+export function CountBadge({ count, label, className = "", ...rest }: { count: number; label: string; className?: string } & { [k: `data-${string}`]: unknown }) {
   const text = badgeText(count);
   if (!text) return null;
   return (
-    <span className={`inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold leading-5 text-white ${className}`} aria-label={`${count} ${label}`}>
+    <span {...rest} data-count={count} className={`inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold leading-5 text-white ${className}`} aria-label={`${count} ${label}`}>
       {text}
     </span>
   );

@@ -22,8 +22,11 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const [actions, notes] = await Promise.all([loadInboxActions(supabase, profile, { aftersales, attendance }), loadNotifications()]);
   const notifications = notes.ok ? (notes.data ?? []) : [];
   const type = pickInboxType(sp.type);
-  const mentions = notifications.filter((n) => inboxSectionOf(n.type) === "mentions");
-  const updates = notifications.filter((n) => inboxSectionOf(n.type) === "updates");
+  // What you did yourself (you mentioned yourself, your own post) isn't news to you: left out here
+  // (still on the Notifications page).
+  const notMine = notifications.filter((n) => !n.actor_id || n.actor_id !== profile.id);
+  const mentions = notMine.filter((n) => inboxSectionOf(n.type) === "mentions");
+  const updates = notMine.filter((n) => inboxSectionOf(n.type) === "updates");
   const ofType = <T,>(xs: T[], t: (x: T) => string) => (type ? xs.filter((x) => t(x) === type) : xs);
   const count = (k: string) => actions.items.filter((a) => a.type === k).length + [...mentions, ...updates].filter((n) => inboxTypeOf(n.type) === k).length;
   const failed = [...actions.failed, ...(notes.ok ? [] : ["notifications"])];
@@ -44,7 +47,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         label="Type"
         current={type ?? ""}
         items={[
-          { key: "", label: "All", href: "/inbox" },
+          { key: "", label: "All", href: "/inbox", count: actions.items.length + mentions.length + updates.length },
           ...INBOX_TYPES.filter((t) => count(t.key) > 0 || t.key === type).map((t) => ({ key: t.key, label: t.label, href: `/inbox?type=${t.key}`, count: count(t.key) })),
         ]}
       />
@@ -56,6 +59,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
           mentions={ofType(mentions, (n) => inboxTypeOf(n.type))}
           updates={ofType(updates, (n) => inboxTypeOf(n.type))}
           nowMs={now()}
+          userId={profile.id}
         />
         <p className="mt-6 text-sm text-muted-foreground">
           Older notifications: <Link href="/notifications" className="font-medium text-primary hover:underline">Notifications</Link>

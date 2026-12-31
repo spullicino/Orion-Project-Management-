@@ -5,14 +5,16 @@ import { Dialog as D } from "radix-ui";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasRole } from "@/lib/auth/roles";
-import { KIND_LABEL, assignedTaskHits, assignedTicketHits, nextIndex, paletteSections, type PaletteItem } from "@/lib/palette";
+import { isOpenTask } from "@/lib/board";
+import { KIND_LABEL, assignedTaskHits, assignedTicketHits, generalTaskHits, nextIndex, paletteSections, type PaletteItem } from "@/lib/palette";
 import { RECENT_KEY, addRecent, codeVariants, helpHits, projectCodeHits, readRecent, type SearchHit, type SearchKind } from "@/lib/search";
 import { OPEN_TICKET_STATUSES } from "@/lib/status";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import type { AppRole } from "@/types/database";
 import type { MyTask } from "@/types/board";
-import { createActions, PROFILE_ITEM, sidebarGroups } from "./nav-items";
+import type { GeneralTask } from "@/types/general-tasks";
+import { createActions, MY_TASKS_ITEM, PROFILE_ITEM, sidebarGroups } from "./nav-items";
 
 const OPEN_EVENT = "orion:search";
 /** Opens the search from anywhere (the 🔍 buttons). */
@@ -67,6 +69,7 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
   const [recent, setRecent] = useState<SearchHit[]>([]);
   const [assigned, setAssigned] = useState<SearchHit[]>([]);
   const [assignedState, setAssignedState] = useState<"loading" | "ready" | "error">("loading");
+  const [assignedTotal, setAssignedTotal] = useState<number | null>(null);
   const [active, setActive] = useState(0);
   const [help, setHelp] = useState<Help | null>(null);
   const seq = useRef(0);
@@ -75,7 +78,8 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
   const access = useMemo(() => ({ role, aftersales, attendance }), [role, aftersales, attendance]);
   const actions = useMemo(() => createActions(access, { pathname, desktop: true }), [access, pathname]);
   // Every place in the menu, plus Profile (the name card at the bottom of the menu).
-  const navItems = useMemo(() => [...sidebarGroups(access).flatMap((g) => g.items), PROFILE_ITEM], [access]);
+  // My Tasks has no sidebar row (My Work replaced it there) but stays a place you can go to.
+  const navItems = useMemo(() => [...sidebarGroups(access).flatMap((g) => g.items), MY_TASKS_ITEM, PROFILE_ITEM], [access]);
 
   // Your open tasks and tickets: the same light queries My Tasks uses, at most once a minute.
   const loadAssigned = useCallback(async () => {
@@ -84,27 +88,40 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
     loadedAt.current = Date.now();
     const supabase = createClient();
     let failed = false;
-    const [tasks, tickets] = await Promise.all([
+    // The same open items as My Tasks → Assigned to me: project tasks, general tasks given to me and
+    // my open tickets. The total is shown, so the short list here never looks like all of it.
+    const [tasks, general, tickets] = await Promise.all([
       supabase.rpc("get_my_tasks").then(({ data, error }) => {
         if (error) failed = true;
-        return assignedTaskHits((data ?? []) as unknown as MyTask[], 4);
+        const open = ((data ?? []) as unknown as MyTask[]).filter(isOpenTask);
+        return { hits: assignedTaskHits(open, 4), count: open.length };
+      }),
+      supabase.rpc("get_general_tasks", { p_all: false }).then(({ data, error }) => {
+        // Before database update 0026 there are no general tasks (My Tasks shows none either).
+        const open = error ? [] : ((data ?? []) as unknown as GeneralTask[]).filter((t) => !t.completed_at && t.assignees.some((a) => a.id === userId));
+        return { hits: generalTaskHits(open, 2), count: open.length };
       }),
       aftersales
         ? supabase
             .from("as_tickets")
-            .select("id, number, subject, status")
+            .select("id, number, subject, status", { count: "exact" })
             .eq("assigned_to", userId)
             .in("status", OPEN_TICKET_STATUSES)
             .order("updated_at", { ascending: false })
             .limit(3)
-            .then(({ data }) => assignedTicketHits((data ?? []) as Parameters<typeof assignedTicketHits>[0]))
-        : Promise.resolve([]),
+            .then(({ data, count, error }) => {
+              if (error) failed = true;
+              return { hits: assignedTicketHits((data ?? []) as Parameters<typeof assignedTicketHits>[0]), count: Math.max(count ?? 0, data?.length ?? 0) };
+            })
+        : Promise.resolve({ hits: [] as SearchHit[], count: 0 }),
     ]).catch(() => {
       failed = true;
-      return [[], []] as SearchHit[][];
+      const none = { hits: [] as SearchHit[], count: 0 };
+      return [none, none, none];
     });
-    setAssigned([...tickets, ...tasks]);
-    setAssignedState(failed && !tickets.length && !tasks.length ? "error" : "ready");
+    setAssigned([...tickets.hits, ...tasks.hits, ...general.hits]);
+    setAssignedTotal(failed ? null : tasks.count + general.count + tickets.count);
+    setAssignedState(failed && !tickets.hits.length && !tasks.hits.length ? "error" : "ready");
     if (failed) loadedAt.current = 0; // try again next time
   }, [userId, aftersales]);
 
@@ -177,10 +194,12 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
       destinations: navItems.map((i) => ({ href: i.href, label: i.label, description: i.description })),
       assigned,
       assignedState,
+      assignedTotal,
       recent,
-      results: [...(tooShort ? [] : hits), ...local],
+      // Only results for exactly what is typed now — never the last search's while the next one runs.
+      results: [...(tooShort || doneFor !== text ? [] : hits), ...local],
     });
-  }, [help, q, role, actions, navItems, assigned, assignedState, recent, tooShort, hits]);
+  }, [help, q, role, actions, navItems, assigned, assignedState, assignedTotal, recent, tooShort, hits, doneFor, text]);
   const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
   const current = Math.min(active, Math.max(flat.length - 1, 0));
 

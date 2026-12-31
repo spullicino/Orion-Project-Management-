@@ -1,5 +1,5 @@
 import "server-only";
-import { addDays, todayISO } from "@/lib/board";
+import { addDays, isOpenTask, todayISO } from "@/lib/board";
 import { can, hasRole } from "@/lib/auth/roles";
 import { OPEN_SHIFT_LIMIT_H } from "@/lib/attendance";
 import { loadLookups } from "@/lib/data/aftersales";
@@ -12,7 +12,7 @@ import { MATERIAL_STATUS, TICKET_STATUS } from "@/lib/status";
 import type { createClient } from "@/lib/supabase/server";
 import { isOverdue, notPosted } from "@/lib/today";
 import { fullName } from "@/lib/utils";
-import { inScope, type AttentionItem, type InboxAction, type WorkItem, type WorkScope } from "@/lib/work";
+import { dailyUpdateDueAt, inScope, mergeVisits, type AttentionItem, type InboxAction, type WorkItem, type WorkScope } from "@/lib/work";
 import type { GeneralTask } from "@/types/general-tasks";
 import type { MaterialListItem } from "@/types/materials";
 import type { MyTask } from "@/types/board";
@@ -142,6 +142,8 @@ type TaskRow = { id: string; title: string; due_date: string | null; project_id:
 export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs: number, scope: WorkScope, opts: { lite?: boolean } = {}) {
   const today = todayISO(new Date(nowMs));
   const mine = scope === "mine";
+  // "All I can see" includes work nobody has yet (unassigned tickets and tasks, visits with nobody booked).
+  const all = scope === "all";
   const manager = hasRole(me.role, "manager");
   const lite = !!opts.lite;
   const lookups = access.aftersales && !lite ? loadLookups(supabase).catch(() => null) : Promise.resolve(null);
@@ -154,7 +156,7 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
       if (mine) {
         const r = await supabase.rpc("get_my_tasks");
         return (need(r) as unknown as MyTask[])
-          .filter((t) => !t.completed_at && !t.status?.is_done)
+          .filter(isOpenTask)
           .map((t) => taskItem({ id: t.id, title: t.title, due: t.due_date, projectId: t.project_id, project: t.project, status: t.status?.name ?? null, owners: [me.id] }, today));
       }
       const rows = need(
@@ -168,7 +170,7 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
           .limit(500),
       ) as unknown as TaskRow[];
       return rows
-        .filter((t) => t.task_assignees.length && !t.status_labels?.is_done)
+        .filter((t) => (all || t.task_assignees.length) && !t.status_labels?.is_done)
         .map((t) => taskItem({ id: t.id, title: t.title, due: t.due_date, projectId: t.project_id, project: t.projects, status: t.status_labels?.name ?? null, owners: t.task_assignees.map((a) => a.user_id) }, today));
     }),
   );
@@ -178,7 +180,7 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
     part("general tasks", async () => {
       const r = await supabase.rpc("get_general_tasks", { p_all: !mine && manager });
       return (need(r) as unknown as GeneralTask[])
-        .filter((t) => !t.completed_at && t.assignees.length)
+        .filter((t) => !t.completed_at && (all || t.assignees.length))
         .map((t) => ({
           key: `general:${t.id}`,
           type: "general" as const,
@@ -187,7 +189,7 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
           due: t.due_date,
           overdue: !!t.due_date && t.due_date < today,
           status: t.status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()),
-          owner: t.assignees.some((a) => a.id === me.id) ? me.id : t.assignees[0].id,
+          owner: t.assignees.some((a) => a.id === me.id) ? me.id : (t.assignees[0]?.id ?? null),
           owners: t.assignees.map((a) => a.id),
           ownerName: t.assignees.map((a) => nameOf(a as unknown as Name)).filter(Boolean).join(", ") || null,
           action: { label: "Open", href: `/my-tasks?general=${t.id}` },
@@ -196,17 +198,17 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
   );
 
   if (access.aftersales) {
-    // Tickets (assigned ones; unassigned ones are in Needs attention)
+    // Tickets (Mine: mine; My crew: assigned ones; All: every open ticket, unassigned too)
     parts.push(
       part("tickets", async () => {
         let q = supabase
           .from("as_tickets")
           .select("id, number, subject, status, assigned_to, customer_id, site_id, first_response_at, first_response_due, resolve_due, paused_since")
           .in("status", [...OPEN_TICKETS])
-          .not("assigned_to", "is", null)
           .order("updated_at", { ascending: false })
-          .limit(300);
+          .limit(500);
         if (mine) q = q.eq("assigned_to", me.id);
+        else if (!all) q = q.not("assigned_to", "is", null);
         const rows = need(await q);
         const l = await lookups;
         return rows.map((t) => {
@@ -236,7 +238,7 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
         const plans = await loadMaintList(supabase);
         if (!plans) throw new Error("maintenance");
         return plans
-          .filter((p) => p.status === "active" && p.assigned_to && (!mine || p.assigned_to === me.id))
+          .filter((p) => p.status === "active" && (all || p.assigned_to) && (!mine || p.assigned_to === me.id))
           .map((p) => {
             const g = planGroup(p, today);
             return {
@@ -263,7 +265,7 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
           const rows = await loadBookings(supabase, today, addDays(today, 7), l);
           if (!rows) throw new Error("bookings");
           return rows
-            .filter((b) => b.status !== "done" && b.status !== "cancelled" && b.people.length && (!mine || b.people.includes(me.id)) && Date.parse(b.ends_at) > nowMs - 12 * 3600000)
+            .filter((b) => b.status !== "done" && b.status !== "cancelled" && (all || b.people.length) && (!mine || b.people.includes(me.id)) && Date.parse(b.ends_at) > nowMs - 12 * 3600000)
             .map((b) => ({
               key: `visit:${b.id}`,
               type: "visit" as const,
@@ -273,8 +275,10 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
               timed: true,
               overdue: false,
               status: b.mode === "remote" ? "Remote" : "On site",
-              owner: b.people.includes(me.id) ? me.id : b.people[0],
+              owner: b.people.includes(me.id) ? me.id : (b.people[0] ?? null),
               owners: b.people,
+              // The ticket / plan it's for: shown on that row instead of twice.
+              about: b.ticket_id ? `ticket:${b.ticket_id}` : b.plan_id ? `plan:${b.plan_id}` : undefined,
               ownerName: null,
               action: { label: "Open visit", href: b.ticket ? `/aftersales/tickets/${b.ticket.number}` : b.plan ? `/aftersales/maintenance/${b.plan.id}` : `/schedule?view=day&date=${todayISO(new Date(b.starts_at))}` },
             }));
@@ -360,10 +364,11 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
 
   // Names for the Owner column (and the crew).
   const crew = scope === "crew" ? await loadCrew(supabase, me, access) : new Set<string>();
-  const scoped = inScope(rows, scope, me.id, crew);
+  const scoped = mergeVisits(inScope(rows, scope, me.id, crew));
   if (!lite) {
     const names = await profileNames(supabase, scoped.flatMap((i) => i.owners ?? (i.owner ? [i.owner] : [])));
     for (const i of scoped) if (!i.ownerName) i.ownerName = (i.owners ?? (i.owner ? [i.owner] : [])).map((id) => (id === me.id ? "You" : names.get(id))).filter(Boolean).join(", ") || null;
+    for (const i of scoped) if (!i.owner && !i.owners?.length) i.ownerName = "Nobody yet";
     for (const i of scoped) if (i.owner === me.id && (!i.owners || i.owners.length === 1)) i.ownerName = "You";
   }
   return { today, items: scoped, failed };
@@ -551,6 +556,9 @@ export async function loadNeedsAttention(supabase: Db, me: Me, access: WorkAcces
   if (can.postDailyUpdate(me.role) || manager)
     parts.push(
       part<AttentionItem>("daily updates", async () => {
+        // Not missing until 16:00 Malta time on a working day; the age counts from then.
+        const dueAt = dailyUpdateDueAt(today, nowMs);
+        if (!dueAt) return [];
         if (manager) {
           const status = await getDailyStatus(today);
           if (!status) throw new Error("daily status");
@@ -559,14 +567,14 @@ export async function loadNeedsAttention(supabase: Db, me: Me, access: WorkAcces
             kind: "missing-update" as const,
             title: `${nameOf(p) ?? "Someone"} hasn't posted today`,
             context: p.projects.join(", "),
-            since: today,
+            since: dueAt,
             href: "/daily-update/team",
             action: "See team updates",
             owner: p.user_id,
           }));
         }
         const rows = need(await supabase.from("daily_updates").select("id").eq("author_id", me.id).eq("work_date", today).limit(1));
-        return rows.length ? [] : [{ key: "update:me", kind: "missing-update" as const, title: "You haven't posted today's Daily Update", context: null, since: today, href: "/daily-update", action: "Post update", owner: me.id }];
+        return rows.length ? [] : [{ key: "update:me", kind: "missing-update" as const, title: "You haven't posted today's Daily Update", context: null, since: dueAt, href: "/daily-update", action: "Post update", owner: me.id }];
       }),
     );
 

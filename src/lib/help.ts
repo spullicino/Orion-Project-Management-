@@ -131,6 +131,16 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Unassigned and overdue tickets, overdue tasks, materials waiting for parts or to be ordered, missed punch-outs, missing Daily Updates and anything not sent from this phone.",
           "Worst first, then the oldest; every row says how long it has been waiting or overdue.",
           "Managers see the work they look after; everyone else sees their own. Tap a chip to see one kind only — its number is the list it opens.",
+          "A missing Daily Update only shows from 16:00 (Malta time), Monday to Saturday — before that the day isn't over.",
+        ],
+      },
+      {
+        title: "What the red numbers mean",
+        steps: [
+          "Red numbers only count things that need you: **Inbox** = decisions waiting for you (Action required only — not unread updates), **My Work** = your overdue items, plus Aftersales, Material requests, Chats and the 🔔 as before.",
+          "**Needs attention** has no red number: it's a list to review. Your own overdue work is already on My Work, and your decisions on Inbox.",
+          "On a phone, **More** shows the total of the red numbers inside it. The blue dot on **What's new** is news about the app, not work.",
+          "Numbers refresh as you move between pages. If one can't be checked, the last known number stays rather than dropping to 0.",
         ],
       },
     ],

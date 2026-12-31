@@ -7,7 +7,7 @@ import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { updateGeneralTask } from "@/app/(app)/my-tasks/general-actions";
 import { Button } from "@/components/ui/button";
-import { bucketMyTasks, DUE_STYLES, dueState, shortDate } from "@/lib/board";
+import { bucketMyTasks, DUE_STYLES, dueState, shortDate, isOpenTask } from "@/lib/board";
 import { cn, fullName } from "@/lib/utils";
 import type { MyTask } from "@/types/board";
 import type { AppRole } from "@/types/database";
@@ -15,7 +15,7 @@ import { GENERAL_STATUSES, type GeneralTask } from "@/types/general-tasks";
 import { GeneralTaskSheet, type PickClient, type PickPerson, type PickProject } from "./general-task-sheet";
 import { TaskItem } from "./my-tasks-list";
 
-type Item = { kind: "project"; task: MyTask; completed_at: string | null; due_date: string | null } | { kind: "general"; task: GeneralTask; completed_at: string | null; due_date: string | null };
+type Item = { kind: "project"; task: MyTask; completed_at: string | null; done?: boolean; due_date: string | null } | { kind: "general"; task: GeneralTask; completed_at: string | null; due_date: string | null };
 
 function GeneralItem({ task, canTick, showPeople, onOpen, onChanged }: { task: GeneralTask; canTick: boolean; showPeople: boolean; onOpen: () => void; onChanged: () => void }) {
   const [done, setDone] = useState(task.status === "done");
@@ -101,7 +101,8 @@ export function MyTasksView({
   const gave = useMemo(() => (general ?? []).filter((t) => t.created_by === me.id), [general, me.id]);
   const items: Item[] = useMemo(
     () => [
-      ...projectTasks.map((t) => ({ kind: "project" as const, task: t, completed_at: t.completed_at, due_date: t.due_date })),
+      // A task in a "done" column counts as done here too (the same rule as My Work and Ctrl K).
+      ...projectTasks.map((t) => ({ kind: "project" as const, task: t, completed_at: t.completed_at, done: !isOpenTask(t), due_date: t.due_date })),
       ...mineGeneral.map((t) => ({ kind: "general" as const, task: t, completed_at: t.completed_at, due_date: t.due_date })),
     ],
     [projectTasks, mineGeneral],

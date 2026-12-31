@@ -1,4 +1,5 @@
 // What Ctrl K / ⌘K shows: create actions, places, your assigned work, recent and search results.
+import { isOpenTask } from "@/lib/board";
 import { ticketRef } from "@/lib/aftersales";
 import { fold, groupHits, looksLikeCode, type SearchHit, type SearchKind } from "@/lib/search";
 import { TICKET_STATUS } from "@/lib/status";
@@ -55,6 +56,8 @@ export function paletteSections(o: {
   assigned: SearchHit[];
   /** Assigned work still loading (null: couldn't be loaded). */
   assignedState?: "loading" | "ready" | "error";
+  /** How many open items My Tasks lists for me (null: unknown) — shown, with a link to see them all. */
+  assignedTotal?: number | null;
   recent: SearchHit[];
   results: SearchHit[];
 }): PaletteSection[] {
@@ -67,10 +70,12 @@ export function paletteSections(o: {
     // These four always show, so you can see what's there (or why nothing is).
     out.push({ key: "create", label: "Create", items: o.actions.map(create), empty: "Nothing you can create here — ask a manager if you need to." });
     const state = o.assignedState ?? "ready";
+    const total = o.assignedTotal ?? null;
+    const more: PaletteItem[] = total !== null && total > o.assigned.length ? [{ type: "nav", id: "nav:/my-tasks#all", title: `See all ${total} in My Tasks`, href: "/my-tasks" }] : [];
     out.push({
       key: "assigned",
-      label: "Assigned to me",
-      items: o.assigned.map(record),
+      label: total !== null ? `Assigned to me (${total})` : "Assigned to me",
+      items: [...o.assigned.map(record), ...more],
       empty: state === "loading" ? "Loading your tasks and tickets…" : state === "error" ? "Couldn't load your tasks — check your connection, or open My Tasks." : "Nothing open is assigned to you.",
     });
     out.push({ key: "recent", label: "Recent", items: o.recent.map(record), empty: "Nothing yet — things you open from search show here." });
@@ -101,7 +106,7 @@ export function nextIndex(i: number, key: string, n: number): number {
 /** Your open tasks (soonest due first) as palette rows: project · status · due date. */
 export function assignedTaskHits(tasks: MyTask[], max = 5): SearchHit[] {
   return tasks
-    .filter((t) => !t.completed_at)
+    .filter(isOpenTask)
     .slice(0, max)
     .map((t) => ({
       kind: "task" as const,
@@ -111,6 +116,18 @@ export function assignedTaskHits(tasks: MyTask[], max = 5): SearchHit[] {
       link: `/projects/${t.project_id}/board?task=${t.id}`,
       score: 0,
     }));
+}
+
+/** General tasks given to me (open), as palette rows. */
+export function generalTaskHits(tasks: { id: string; title: string; due_date: string | null; client: { name: string } | null }[], max = 2): SearchHit[] {
+  return tasks.slice(0, max).map((t) => ({
+    kind: "task" as const,
+    id: t.id,
+    title: t.title,
+    subtitle: [t.client?.name ?? "General task", t.due_date ? `due ${t.due_date.slice(8, 10)}/${t.due_date.slice(5, 7)}` : null].filter(Boolean).join(" · "),
+    link: `/my-tasks?general=${t.id}`,
+    score: 0,
+  }));
 }
 
 /** Your open tickets as palette rows, worded like search results. */

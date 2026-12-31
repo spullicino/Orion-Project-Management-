@@ -24,6 +24,8 @@ export type Notification = {
   docs?: number;
   /** The project it's about (when there is one and the person can still see it). */
   project?: { name: string; color: string } | null;
+  /** Who caused it (null: the system). The Inbox leaves out what you did yourself. */
+  actor_id?: string | null;
 };
 
 export type NotificationPrefs = {
@@ -48,7 +50,7 @@ export async function loadNotifications(before?: string | null): Promise<Result<
   if (error) return fail(error.message);
   return {
     ok: true,
-    data: (data ?? []).map((n) => ({ id: n.id, type: n.type, title: n.title, body: n.body, link: n.link, read_at: n.read_at, created_at: n.created_at, files: n.files ?? 0, docs: n.docs ?? 0, project: (n as unknown as { project?: { name: string; color: string } | null }).project ?? null })),
+    data: (data ?? []).map((n) => ({ id: n.id, type: n.type, title: n.title, body: n.body, link: n.link, read_at: n.read_at, created_at: n.created_at, files: n.files ?? 0, docs: n.docs ?? 0, actor_id: (n as { actor_id?: string | null }).actor_id ?? null, project: (n as unknown as { project?: { name: string; color: string } | null }).project ?? null })),
   };
 }
 

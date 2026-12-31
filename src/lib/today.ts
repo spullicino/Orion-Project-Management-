@@ -210,3 +210,9 @@ export function previewText(body: string | null | undefined, savedLimit = 200): 
   if (cut && t.length >= savedLimit - 1) t = t.replace(/\s+\S*$/, "").replace(/[,;:.\-–—]+$/, "");
   return cut ? `${t}…` : t;
 }
+
+/** "Good morning / afternoon / evening" by the hour in Malta (not the server's or the browser's clock). */
+export function maltaGreeting(nowMs: number) {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/Malta" }).format(new Date(nowMs)));
+  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+}

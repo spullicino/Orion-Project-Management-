@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils";
 /** A row of filter chips (links): the count on each is the list it opens. */
 export function FilterChips({ label, items, current }: { label: string; items: { key: string; label: string; href: string; count?: number }[]; current: string | null }) {
   return (
-    <nav aria-label={label} className="mb-4 flex flex-wrap gap-2">
+    // Phones: one row that scrolls sideways (compact); computers: wrap.
+    <nav aria-label={label} className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0">
       {items.map((i) => {
         const on = i.key === (current ?? "");
         return (
@@ -16,7 +17,7 @@ export function FilterChips({ label, items, current }: { label: string; items: {
             data-chip={i.key || "all"}
             data-count={i.count}
             className={cn(
-              "inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-medium md:h-9",
+              "inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm font-medium md:h-9 md:px-4",
               on ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
           >

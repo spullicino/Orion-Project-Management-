@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-01-queues-tidy",
+    date: "2027-01-01",
+    title: "📥 Inbox and My Work, tidied",
+    body: "My Work → All I can see now includes work nobody has been given yet, and a visit for a ticket shows on that ticket's row. Inbox leaves out what you did yourself, says New / Read in words, and decisions show “Seen — not done yet” until they're actually done (tap Done? to check). A missing Daily Update only counts from 16:00. Red numbers only count things that need you — on phones they now update as you move around, and More shows their total. My Tasks is back in the phone's More menu and in Ctrl K.",
+    help: "/help#queues",
+  },
+  {
     id: "2027-01-01-queues",
     date: "2027-01-01",
     title: "📥 Inbox, My Work and Needs attention",

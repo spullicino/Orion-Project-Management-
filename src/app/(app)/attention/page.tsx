@@ -25,7 +25,10 @@ export default async function NeedsAttentionPage({ searchParams }: { searchParam
   const manager = hasRole(profile.role, "manager");
   return (
     <>
-      <PageHeader title="Needs attention" description={manager ? "What is blocked or slipping across the work you look after — worst first, then oldest." : "What of yours is blocked or slipping — worst first, then oldest."} />
+      <PageHeader title="Needs attention" description={manager ? "What is blocked or slipping across the work you look after — worst first, then oldest." : "What of yours is blocked or slipping, plus tickets nobody has taken yet — worst first, then oldest. (Managers see their whole team's.)"} />
+      <p className="-mt-2 mb-4 text-sm text-muted-foreground" data-badge-policy>
+        No red number on the menu for this list — it&apos;s for reviewing problems. Your own overdue work is counted on <b>My Work</b>, and decisions waiting for you on <b>Inbox</b>.
+      </p>
       <SyncAttention userId={profile.id} />
       <FilterChips
         label="Kind of problem"

@@ -116,7 +116,7 @@ export function NotificationsList({ initial }: { initial: Notification[] }) {
   );
 }
 
-export function NotificationRow({ n, onOpen, onRead }: { n: Notification; onOpen: () => void; onRead: () => void }) {
+export function NotificationRow({ n, onOpen, onRead, showState = false }: { n: Notification; onOpen: () => void; onRead: () => void; /** Inbox: say "New" / "Read" in words. */ showState?: boolean }) {
   const Icon = ICONS[n.type] ?? Bell;
   const project = projectLabel(n.title, n.project?.name);
   const bodyRef = useRef<HTMLSpanElement>(null);
@@ -159,6 +159,7 @@ export function NotificationRow({ n, onOpen, onRead }: { n: Notification; onOpen
             </span>
           )}
           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            {showState && (look.unread ? <span className="font-semibold text-primary" data-read-state="new">New</span> : <span data-read-state="read">Read</span>)}
             {listTime(n.created_at)}
             {(n.files ?? 0) + (n.docs ?? 0) > 0 && (
               <span className="inline-flex items-center gap-0.5 font-medium text-foreground/80">

@@ -19,17 +19,13 @@ import { loadMyDay, loadTeamDay } from "@/lib/data/today";
 import { getModuleLevel } from "@/lib/modules";
 import type { WaitingComment } from "@/lib/nudges";
 import { createClient } from "@/lib/supabase/server";
-import { pickView, todayViews } from "@/lib/today";
+import { maltaGreeting, pickView, todayViews } from "@/lib/today";
 import { whatsNewFor } from "@/lib/whats-new";
 
 const now = () => Date.now();
 
 export const metadata: Metadata = { title: "Today" };
 
-function greeting(nowMs: number) {
-  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Europe/Malta" }).format(new Date(nowMs)));
-  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-}
 
 /**
  * Today — the one home screen (Home and Team overview merged). Technicians see their own day;
@@ -88,7 +84,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHeader
-        title={profile.first_name.trim() ? `${greeting(nowMs)}, ${profile.first_name.trim()}` : greeting(nowMs)}
+        title={profile.first_name.trim() ? `${maltaGreeting(nowMs)}, ${profile.first_name.trim()}` : maltaGreeting(nowMs)}
         description={
           <span className="inline-flex items-center gap-2">
             You are signed in as <Badge>{ROLE_LABEL[profile.role]}</Badge>

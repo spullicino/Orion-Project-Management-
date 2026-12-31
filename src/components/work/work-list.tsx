@@ -55,6 +55,11 @@ function WorkRow({ i, today, nowMs, showOwner }: { i: WorkItem; today: string; n
         <Link href={i.action.href} className="-my-2 line-clamp-2 break-words py-2 font-medium hover:underline md:my-0 md:line-clamp-1 md:py-0">
           {i.title}
         </Link>
+        {i.visitAt && (
+          <span className="mt-0.5 block text-sm font-medium text-primary" data-visit-at={i.visitAt}>
+            Visit booked: {dueText({ due: i.visitAt, timed: true }, today, nowMs)}
+          </span>
+        )}
         {i.context && (
           <span className="mt-0.5 block text-sm text-muted-foreground">
             {i.color ? <ProjectTag name={i.context} color={i.color} className="max-w-full" /> : <span className="line-clamp-1 break-words">{i.context}</span>}

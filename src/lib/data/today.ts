@@ -11,6 +11,7 @@ import { loadBookings } from "@/lib/data/schedule";
 import { levelAtLeast, type ModuleLevel } from "@/lib/modules";
 import type { createClient } from "@/lib/supabase/server";
 import { planGroup } from "@/lib/maintenance";
+import { dailyUpdateDueAt } from "@/lib/work";
 import { crewState, findClashes, isUnscheduled, needsAttention, nobodyBooked, notPosted, orderToday, ticketBuckets, type TodayItem } from "@/lib/today";
 import { OPEN_STATUSES } from "@/types/materials";
 import type { GeneralTask } from "@/types/general-tasks";
@@ -266,7 +267,8 @@ export async function loadTeamDay(supabase: Db, profile: Pick<Profile, "id" | "r
         }
       : null,
     crew,
-    updates: status ? { posted: status.reduce((n, r) => n + r.update_count, 0), missing: missing! } : null,
+    // "Hasn't posted" only counts from 16:00 Malta time on a working day (same rule as Needs attention).
+    updates: status ? { posted: status.reduce((n, r) => n + r.update_count, 0), missing: dailyUpdateDueAt(today, nowMs) ? missing! : [] } : null,
     materials: { open: open.length, waiting: open.filter((r) => r.status === "requested").length, late: open.filter((r) => r.late).length },
     projects: hasRole(profile.role, "manager") ? needsAttention(projects) : [],
     maintenance: plans
