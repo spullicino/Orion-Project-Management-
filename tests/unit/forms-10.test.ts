@@ -98,7 +98,8 @@ describe("one create pattern", () => {
     expect(sheet).toContain("shrink-0 border-t bg-card");
     expect(sheet).toContain("env(safe-area-inset-bottom)");
     // A stray tap outside doesn't throw away what was typed; nor does closing while saving.
-    expect(sheet).toContain("onInteractOutside={(e) => e.preventDefault()}");
+    expect(sheet).toContain("onFocusOutside={(e) => e.preventDefault()}");
+    expect(sheet).toContain("onPointerDownOutside={(e) => {");
     expect(sheet).toContain("if (busy) return;");
     // A portalled picker's form (quick-add customer) doesn't submit the outer form.
     expect(sheet).toContain("if (e.target !== e.currentTarget) return;");

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { editMaterialRequest, loadSuppliers } from "@/app/(app)/materials/actions";
 import { useOutbox } from "@/components/diary/outbox-provider";
 import { Button } from "@/components/ui/button";
-import { Field, useDirty, useValidation } from "@/components/forms/field";
+import { afterClick, Field, useDirty, useValidation } from "@/components/forms/field";
 import { FormSheet, SheetCancel, SheetSubmit } from "@/components/forms/form-sheet";
 import { QuickDate } from "@/components/forms/quick-date";
 import { SearchPicker } from "@/components/forms/search-picker";
@@ -293,7 +293,7 @@ export function MaterialForm({
                 key={i}
                 // Leaving a row you filled in part of: say what's missing now, not only on Send.
                 onBlur={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null) && (it.name.trim() || it.quantity.trim())) v.touch(`items.${i}.name`, `items.${i}.quantity`);
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null) && (it.name.trim() || it.quantity.trim())) afterClick(() => v.touch(`items.${i}.name`, `items.${i}.quantity`));
                 }}
                 className={cn("grid gap-2 rounded-xl border p-3", (err(`items.${i}.name`) || err(`items.${i}.quantity`)) && "border-destructive")} data-invalid={err(`items.${i}.name`) || err(`items.${i}.quantity`) ? "" : undefined}>
                 <div className="flex gap-2">

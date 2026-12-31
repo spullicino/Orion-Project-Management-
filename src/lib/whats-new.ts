@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-06-forms-small-fixes",
+    date: "2027-01-06",
+    title: "✍️ Material items keep their spaces",
+    body: "Item names in a material request stay exactly as you type them — “Cable ties 200mm black”, spaces and all. A chosen project shows one folder icon, leaving a required box empty tells you straight away, and tapping outside a form you've typed in asks whether to discard it.",
+    help: "/help#forms",
+  },
+  {
     id: "2027-01-05-forms-fixes",
     date: "2027-01-05",
     title: "🛟 Forms that don't lose your work",

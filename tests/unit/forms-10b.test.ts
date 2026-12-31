@@ -37,7 +37,8 @@ describe("keyboard-safe sheets", () => {
 
 describe("no accidental loss", () => {
   it("outside tap/focus never closes; Esc / × / Cancel ask first when something was entered", () => {
-    expect(sheet).toContain("onInteractOutside={(e) => e.preventDefault()}");
+    expect(sheet).toContain("onFocusOutside={(e) => e.preventDefault()}");
+    expect(sheet).toContain("onPointerDownOutside={(e) => {");
     expect(sheet).toContain("if (dirty) setConfirming(true);");
     expect(sheet).toContain("Discard what you&apos;ve entered?");
     expect(sheet).toContain("Keep editing");

@@ -66,7 +66,8 @@ export function SearchPicker({
   const chosen = [...(p.pinned ?? []), ...p.items].find((i) => i.id === value) ?? null;
   return (
     <>
-      <PickerField {...p} open={open} setOpen={setOpen} clear={clearable && chosen ? () => onChange(null, null) : undefined}>
+      {/* One icon only: the chosen item's own (folder, photo…) replaces the field's. */}
+      <PickerField {...p} icon={chosen && (chosen.icon || chosen.person) ? undefined : p.icon} open={open} setOpen={setOpen} clear={clearable && chosen ? () => onChange(null, null) : undefined}>
         {chosen ? <ItemLabel item={chosen} /> : <span className="truncate text-muted-foreground">{p.placeholder}</span>}
       </PickerField>
       {open && (

@@ -4,7 +4,7 @@ import { AlertCircle, Briefcase, Camera, ChevronDown, FileText, FolderKanban, Im
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { StickyActions } from "@/components/detail/detail-shell";
-import { Field, useValidation } from "@/components/forms/field";
+import { afterClick, Field, useValidation } from "@/components/forms/field";
 import { SearchPicker } from "@/components/forms/search-picker";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -250,7 +250,7 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
         <Textarea value={workDone} onChange={(e) => setWorkDone(e.target.value)} maxLength={8000} className="min-h-32" placeholder="e.g. Finished boarding meeting room 2, started electrical containment on level 3." />
       </Field>
 
-      <div className="grid gap-2" data-invalid={v.error("hours") ? "" : undefined} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && hours && v.touch("hours")}>
+      <div className="grid gap-2" data-invalid={v.error("hours") ? "" : undefined} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && hours && afterClick(() => v.touch("hours"))}>
         <span className="text-sm font-medium">Hours (optional)</span>
         <div className="flex flex-wrap items-center gap-2">
           {["4", "8", "9", "10"].map((h) => (

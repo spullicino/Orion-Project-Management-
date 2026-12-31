@@ -76,11 +76,22 @@ export function FormSheet({
     else onClose();
   }, [busy, dirty, onClose]);
 
-  // The keyboard opened or closed: keep the field being typed in visible.
+  // The keyboard has just opened (the visible part shrank a lot): bring the field being typed in into
+  // view — once, and only if it's hidden. Never while typing: moving the page under a phone's keyboard
+  // mid-word can make it drop what was just typed.
+  const lastKeyboard = React.useRef(0);
+  const keyboard = vv?.keyboard ?? 0;
   React.useEffect(() => {
+    const opened = keyboard - lastKeyboard.current > 120;
+    lastKeyboard.current = keyboard;
+    if (!opened) return;
     const el = document.activeElement;
-    if (el instanceof HTMLElement && body.current?.contains(el)) el.scrollIntoView({ block: "nearest" });
-  }, [vv?.height]);
+    const box = body.current;
+    if (!(el instanceof HTMLElement) || !box?.contains(el)) return;
+    const r = el.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    if (r.top < b.top || r.bottom > b.bottom) el.scrollIntoView({ block: "nearest" });
+  }, [keyboard]);
 
   const vars = vv ? ({ "--vv-bottom": `${vv.keyboard}px`, "--vv-max": `${Math.round(vv.height - 8)}px` } as React.CSSProperties) : undefined;
   return (
@@ -90,8 +101,15 @@ export function FormSheet({
         <D.Content
           data-form-sheet
           style={vars}
-          // A half-filled form isn't thrown away by a stray tap (or focus) outside it.
-          onInteractOutside={(e) => e.preventDefault()}
+          // A half-filled form isn't thrown away by a stray tap outside it. With something entered, the
+          // tap says so: "Discard what you've entered?" (Keep editing is the default).
+          onFocusOutside={(e) => e.preventDefault()}
+          onPointerDownOutside={(e) => {
+            e.preventDefault();
+            const t = e.target as HTMLElement | null;
+            if (t?.closest("[data-sonner-toaster]")) return; // tapping a toast's button
+            if (dirty && !busy) setConfirming(true);
+          }}
           onEscapeKeyDown={(e) => {
             e.preventDefault();
             if (inOpenList()) return; // the open list closes itself

@@ -112,7 +112,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Fields marked with a red * are needed; everything else can wait. Extras (template, code, priority, category…) are under **More options**.",
           "The **Create** button (or Send / Open ticket) stays at the bottom of the form — no scrolling to find it. **Cancel** is beside it.",
           "If something's missing, the field turns red and says what to fix right beside it — when you tap Create, or as soon as you leave a box you typed in. Nothing you typed is lost.",
-          "Tapping outside the form does nothing. Closing it (✕, Cancel or Esc) after typing something asks **Discard what you've entered?** — tap **Keep editing** to go back.",
+          "Tapping outside the form, or closing it (✕, Cancel or Esc), after typing something asks **Discard what you've entered?** — tap **Keep editing** to go back. With nothing typed, a tap outside does nothing.",
           "Dates are one tap: **Today**, **Tomorrow** or **No date** — or pick another day. A new project starts today unless you change it.",
         ],
       },

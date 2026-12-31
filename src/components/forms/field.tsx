@@ -4,6 +4,25 @@ import { AlertCircle } from "lucide-react";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
+/** Is a mouse button / pen held down right now? (Then a click is on its way.) */
+let pointerHeld = false;
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", (e) => (pointerHeld = e.pointerType !== "touch"), true);
+  const up = () => setTimeout(() => (pointerHeld = false), 0);
+  document.addEventListener("pointerup", up, true);
+  document.addEventListener("pointercancel", up, true);
+}
+
+/**
+ * Run `fn` once the click that moved focus has finished. A message appearing under a field the moment
+ * you press a button pushes that button down, and the click lands on nothing — so it waits.
+ */
+export function afterClick(fn: () => void) {
+  if (typeof document === "undefined") return fn();
+  if (!pointerHeld) return void setTimeout(fn, 0);
+  document.addEventListener("pointerup", () => setTimeout(fn, 0), { once: true, capture: true });
+}
+
 /**
  * A field: label (with * when required), the control, then a hint or — beside it, in red — what's
  * wrong and how to fix it. The control gets id / aria-invalid / aria-describedby / aria-required.
@@ -48,8 +67,17 @@ export function Field({
       data-invalid={error ? "" : undefined}
       onInput={() => (typed.current = true)}
       onBlur={(e: React.FocusEvent<HTMLElement>) => {
-        // Leaving a text box you typed in: check it now (empty buttons you tab past aren't flagged).
-        if (typed.current && onTouched && !e.currentTarget.contains(e.relatedTarget as Node | null)) onTouched();
+        if (!onTouched) return;
+        const next = e.relatedTarget as HTMLElement | null;
+        if (e.currentTarget.contains(next)) return; // still inside this field
+        // Leaving a text box you typed in: check it now.
+        if (typed.current) return afterClick(onTouched);
+        // Leaving a required text box empty, for another field of the same form: say it's needed. Not
+        // when leaving to Cancel / ✕ (you're going), nor for picker buttons (focus moves to their list).
+        const box = e.target as HTMLElement;
+        const isText = box.tagName === "INPUT" || box.tagName === "TEXTAREA";
+        const sameForm = !!next && !!box.closest("form") && (next.closest("form") === box.closest("form") || next.closest("[data-form-sheet]") === box.closest("[data-form-sheet]"));
+        if (required && isText && sameForm && !next!.closest("[data-sheet-cancel], [data-sheet-close]")) afterClick(onTouched);
       }}
     >
       <Label {...(as === "fieldset" ? {} : { htmlFor: id })} className="text-sm font-medium">

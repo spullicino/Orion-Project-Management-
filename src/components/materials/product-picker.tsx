@@ -27,6 +27,18 @@ export function ProductPicker({
   label: string;
 }) {
   const [open, setOpen] = useState(false);
+  /**
+   * What's in the box is exactly what was typed — spaces included. The form gets every change, but
+   * never writes back into the box while typing (a rewrite mid-word can make a phone's keyboard drop
+   * the space it just added). It only takes the form's value when that changes from elsewhere: a
+   * product picked, or the next request after Send & add another.
+   */
+  const [text, setText] = useState(value);
+  const [synced, setSynced] = useState(value);
+  if (value !== synced) {
+    setSynced(value);
+    if (value !== text) setText(value);
+  }
   const [active, setActive] = useState(0);
   const listId = useId();
   const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -34,7 +46,7 @@ export function ProductPicker({
   // Nothing typed yet: the products this phone asked for lately come first.
   const [recent] = useState(() => readRecent("products"));
   const matches = useMemo(() => {
-    const words = value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length && recent.length) {
       const byId = new Map(products.map((p) => [p.id, p]));
       const rec = recent.map((id) => byId.get(id)).filter((p): p is Product => !!p);
@@ -45,27 +57,41 @@ export function ProductPicker({
       return words.every((w) => hay.includes(w));
     });
     return list.slice(0, 30);
-  }, [products, value, recent]);
-  const recentCount = value.trim() ? 0 : matches.filter((p) => recent.includes(p.id)).length;
+  }, [products, text, recent]);
+  const recentCount = text.trim() ? 0 : matches.filter((p) => recent.includes(p.id)).length;
 
   const pick = (p: Product) => {
     pushRecent("products", p.id);
+    setText(p.name);
+    setSynced(p.name);
     onChange({ name: p.name, product: p });
     setOpen(false);
   };
 
-  const showList = open && products.length > 0 && (matches.length > 0 || value.trim().length > 0);
+  const showList = open && products.length > 0 && (matches.length > 0 || text.trim().length > 0);
   return (
     <div className="relative flex-1">
       <Input
-        value={value}
+        value={text}
         onChange={(e) => {
-          onChange({ name: e.target.value, product: null });
+          const typed = e.target.value;
+          setText(typed);
+          setSynced(typed);
+          onChange({ name: typed, product: null });
           setOpen(true);
           setActive(0);
         }}
         onFocus={() => setOpen(true)}
-        onBlur={() => (blurTimer.current = setTimeout(() => setOpen(false), 150))}
+        onBlur={() => {
+          blurTimer.current = setTimeout(() => setOpen(false), 150);
+          // Leaving the box: tidy the ends (inner spaces stay as typed).
+          const tidy = text.trim();
+          if (tidy !== text && !productId) {
+            setText(tidy);
+            setSynced(tidy);
+            onChange({ name: tidy, product: null });
+          }
+        }}
         onKeyDown={(e) => {
           // Esc closes this list only (the form around it notices the open list and stays open).
           if (e.key === "Escape" && showList) {
@@ -104,8 +130,8 @@ export function ProductPicker({
           className="absolute inset-x-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-xl border bg-popover p-1 shadow-lg"
           onMouseDown={(e) => e.preventDefault()} // keep focus in the input while picking
         >
-          <li role="presentation" className="sticky top-0 z-10 -mx-1 -mt-1 flex items-center justify-end bg-popover/95 px-1 pt-1">
-            <button type="button" onClick={() => setOpen(false)} className="flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent" aria-label="Close the product list" data-product-close>
+          <li role="presentation" className="pointer-events-none sticky top-0 z-10 -mx-1 -mt-1 flex items-center justify-end px-1 pt-1">
+            <button type="button" onClick={() => setOpen(false)} className="pointer-events-auto flex size-9 items-center justify-center rounded-lg bg-popover text-muted-foreground hover:bg-accent" aria-label="Close the product list" data-product-close>
               <X className="size-4" aria-hidden />
             </button>
           </li>
