@@ -4,7 +4,10 @@ import type { createClient } from "@/lib/supabase/server";
 import { fullName } from "@/lib/utils";
 import { isDueSoon } from "@/lib/today";
 import type { AsLookups, ProjectOption, TicketDetail, TicketRow } from "@/types/aftersales";
-import type { TicketPriority } from "@/types/database";
+import type { Database, TicketPriority } from "@/types/database";
+import { addDays, todayISO } from "@/lib/board";
+import { sortTickets, type TicketSort } from "@/lib/list-views";
+import { maltaTimeMs } from "@/lib/work";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
 
@@ -26,34 +29,44 @@ export async function loadLookups(supabase: Db): Promise<AsLookups> {
   };
 }
 
-export type TicketFilters = { view: TicketView; q?: string; category?: string; priority?: string; customer?: string };
+export type TicketFilters = { view: TicketView; q?: string; category?: string; priority?: string; customer?: string; /** Assignee: a person's id, or "none". */ who?: string; sort?: TicketSort };
+type TicketDbRow = Database["public"]["Tables"]["as_tickets"]["Row"];
 
-/** Tickets for the list. null when the database update hasn't been run. */
-export async function loadTickets(supabase: Db, me: string, f: TicketFilters, lookups: AsLookups): Promise<TicketRow[] | null> {
-  let q = supabase
-    .from("as_tickets")
-    .select("*")
-    .order("updated_at", { ascending: false })
-    .limit(300);
+/** Malta's today as [start, end) instants — the Today view. */
+export function maltaDayBounds(nowMs: number): [string, string] {
+  const today = todayISO(new Date(nowMs));
+  return [new Date(maltaTimeMs(today, 0)).toISOString(), new Date(maltaTimeMs(addDays(today, 1), 0)).toISOString()];
+}
+
+/**
+ * One query for a view + filters, used for the list AND for each tab's number (head: true), so they
+ * can't disagree. `due_soon` is narrowed afterwards (isDueSoon) and has no tab number.
+ */
+function ticketQuery(supabase: Db, me: string, f: TicketFilters, lookups: AsLookups, nowMs: number, head: boolean) {
+  let q = head ? supabase.from("as_tickets").select("id", { count: "exact", head: true }) : supabase.from("as_tickets").select("*");
+  const now = new Date(nowMs).toISOString();
+  const working = ["new", "assigned", "in_progress"] as const;
   if (f.view === "open") q = q.in("status", OPEN_STATUSES);
+  if (f.view === "new") q = q.eq("status", "new");
   if (f.view === "mine") q = q.eq("assigned_to", me).in("status", OPEN_STATUSES);
   if (f.view === "unassigned") q = q.is("assigned_to", null).in("status", OPEN_STATUSES);
   if (f.view === "waiting") q = q.eq("status", "waiting");
-  // Someone has it and no visit is booked (Today's "Assigned, not scheduled").
-  if (f.view === "unscheduled") q = q.in("status", ["new", "assigned", "in_progress"]).not("assigned_to", "is", null).is("visit_at", null);
-  // A response or fix due within the next few hours (narrowed below with the same rule as Today).
-  if (f.view === "due_soon") q = q.in("status", ["new", "assigned", "in_progress"]).is("paused_since", null);
-  if (f.view === "done") q = q.in("status", ["resolved", "closed"]);
-  if (f.view === "overdue") {
-    const now = new Date().toISOString();
-    q = q
-      .in("status", ["new", "assigned", "in_progress"])
-      .is("paused_since", null)
-      .or(`and(first_response_at.is.null,first_response_due.lt.${now}),resolve_due.lt.${now}`);
+  // Today (Malta): a visit booked today, or a response / fix due today.
+  if (f.view === "today") {
+    const [from, to] = maltaDayBounds(nowMs);
+    q = q.in("status", OPEN_STATUSES).or(`and(visit_at.gte.${from},visit_at.lt.${to}),and(resolve_due.gte.${from},resolve_due.lt.${to}),and(first_response_at.is.null,first_response_due.gte.${from},first_response_due.lt.${to})`);
   }
+  // Someone has it and no visit is booked (Today's "Assigned, not scheduled").
+  if (f.view === "unscheduled") q = q.in("status", working).not("assigned_to", "is", null).is("visit_at", null);
+  // A response or fix due within the next few hours (narrowed below with the same rule as Today).
+  if (f.view === "due_soon") q = q.in("status", working).is("paused_since", null);
+  if (f.view === "done") q = q.in("status", ["resolved", "closed"]);
+  if (f.view === "overdue") q = q.in("status", working).is("paused_since", null).or(`and(first_response_at.is.null,first_response_due.lt.${now}),resolve_due.lt.${now}`);
   if (f.category) q = q.eq("category_id", f.category);
   if (f.priority) q = q.eq("priority", f.priority as TicketPriority);
   if (f.customer) q = q.eq("customer_id", f.customer);
+  if (f.who === "none") q = q.is("assigned_to", null);
+  else if (f.who && /^[0-9a-f-]{36}$/i.test(f.who)) q = q.eq("assigned_to", f.who);
   const term = f.q?.trim();
   if (term) {
     const n = parseTicketRef(term);
@@ -70,12 +83,26 @@ export async function loadTickets(supabase: Db, me: string, f: TicketFilters, lo
       q = q.or(ors.join(","));
     }
   }
-  const { data: rows, error } = await q;
+  return q;
+}
+
+/** The number on each view tab, with the same filters as the list (null: couldn't count). */
+export async function countTicketViews(supabase: Db, me: string, f: Omit<TicketFilters, "view">, lookups: AsLookups, views: TicketView[], nowMs = Date.now()): Promise<Partial<Record<TicketView, number | null>>> {
+  const res = await Promise.all(views.map((view) => ticketQuery(supabase, me, { ...f, view }, lookups, nowMs, true)));
+  return Object.fromEntries(views.map((v, i) => [v, res[i].error ? null : (res[i].count ?? 0)]));
+}
+
+/** Tickets for the list. null when the database update hasn't been run. */
+export async function loadTickets(supabase: Db, me: string, f: TicketFilters, lookups: AsLookups, nowMs = Date.now()): Promise<TicketRow[] | null> {
+  // Oldest / newest: the database picks which 300 (the rest is ordered after loading).
+  const oldest = f.sort === "oldest";
+  const order = oldest || f.sort === "newest" ? "created_at" : "updated_at";
+  const { data: rows, error } = await ticketQuery(supabase, me, f, lookups, nowMs, false).order(order, { ascending: oldest }).limit(300);
   if (error) return null;
-  const nowMs = Date.now();
-  const data = f.view === "due_soon" ? (rows ?? []).filter((t) => isDueSoon(t, nowMs)) : rows;
+  const all = (rows ?? []) as unknown as TicketDbRow[];
+  const data = f.view === "due_soon" ? all.filter((t) => isDueSoon(t, nowMs)) : all;
   const name = <T extends { id: string; name: string }>(list: T[], id: string | null) => (id ? (list.find((x) => x.id === id)?.name ?? null) : null);
-  return (data ?? []).map((t) => ({
+  const list: TicketRow[] = data.map((t) => ({
     id: t.id,
     number: t.number,
     subject: t.subject,
@@ -94,9 +121,10 @@ export async function loadTickets(supabase: Db, me: string, f: TicketFilters, lo
     first_response_due: t.first_response_due ?? null,
     resolve_due: t.resolve_due ?? null,
     paused_since: t.paused_since ?? null,
-    visit_at: t.visit_at ?? null,
-    visit_until: t.visit_until ?? null,
+    visit_at: (t as { visit_at?: string | null }).visit_at ?? null,
+    visit_until: (t as { visit_until?: string | null }).visit_until ?? null,
   }));
+  return sortTickets(list, f.sort ?? "updated", nowMs);
 }
 
 /** The connected support@ mailbox (null when not connected, or before database update 0035). */

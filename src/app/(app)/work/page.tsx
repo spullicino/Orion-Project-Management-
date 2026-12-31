@@ -33,11 +33,17 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         title="My Work"
         description={SCOPE_TEXT[scope]}
         actions={
-          <Button asChild variant="outline" data-my-tasks-link>
-            <Link href="/my-tasks">
-              <ListChecks aria-hidden /> Edit tasks in My Tasks
-            </Link>
-          </Button>
+          <>
+            {/* One tap to a saved view of My Tasks (where tasks are edited). */}
+            <Button asChild variant="outline" data-my-tasks-today>
+              <Link href="/my-tasks?view=today">Tasks due today</Link>
+            </Button>
+            <Button asChild variant="outline" data-my-tasks-link>
+              <Link href="/my-tasks">
+                <ListChecks aria-hidden /> Edit tasks in My Tasks
+              </Link>
+            </Button>
+          </>
         }
       />
       <FilterChips label="Whose work" current={scope} items={scopes.map((s) => ({ key: s.key, label: s.label, href: s.key === "mine" ? "/work" : `/work?scope=${s.key}` }))} />

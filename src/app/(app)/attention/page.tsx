@@ -8,7 +8,7 @@ import { requireActiveProfile } from "@/lib/auth/session";
 import { loadNeedsAttention } from "@/lib/data/work";
 import { getModuleLevel } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
-import { attentionCounts, attentionKind, pickKind, sortAttention } from "@/lib/work";
+import { attentionCounts, attentionKind, pickKind, sortAttention, ATTENTION_KINDS, ATTENTION_RULES } from "@/lib/work";
 
 export const metadata: Metadata = { title: "Needs attention" };
 const now = () => Date.now();
@@ -29,6 +29,16 @@ export default async function NeedsAttentionPage({ searchParams }: { searchParam
       <p className="-mt-2 mb-4 text-sm text-muted-foreground" data-badge-policy>
         No red number on the menu for this list — it&apos;s for reviewing problems. Your own overdue work is counted on <b>My Work</b>, and decisions waiting for you on <b>Inbox</b>.
       </p>
+      <details className="mb-4 rounded-xl border bg-card px-4 text-sm" data-attention-rules>
+        <summary className="flex min-h-11 cursor-pointer items-center font-medium">When does something show here?</summary>
+        <ul className="grid gap-1 pb-3 text-muted-foreground">
+          {ATTENTION_KINDS.map((k) => (
+            <li key={k.key}>
+              <span className="font-medium text-foreground">{k.label}</span> — {ATTENTION_RULES[k.key]}.
+            </li>
+          ))}
+        </ul>
+      </details>
       <SyncAttention userId={profile.id} />
       <FilterChips
         label="Kind of problem"

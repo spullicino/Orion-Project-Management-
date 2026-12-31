@@ -7,6 +7,7 @@ import { MyDayView } from "@/components/today/my-day";
 import { ATTENTION_HREF, CompanyDayView, CrewDayView, RISK_LIMIT } from "@/components/today/team-day";
 import type { MyDay, TeamDay } from "@/lib/data/today";
 import { pickDueGroup, planGroup } from "@/lib/maintenance";
+import { inProjectView, pickMaintView, pickProjectView } from "@/lib/list-views";
 import { isStale, needsAttention, previewText, STALE_AFTER_MS } from "@/lib/today";
 
 // Prompt 6B: Today small fixes (Scott's live review of 49ba672).
@@ -96,10 +97,10 @@ describe("2. every link lands filtered, as labelled", () => {
     expect((html.match(/data-today-row="project"/g) ?? []).length).toBe(3);
     expect(html).toContain(`href="${ATTENTION_HREF}"`);
     expect(ATTENTION_HREF).toBe("/projects?view=attention");
-    const page = src("src/app/(app)/projects/page.tsx");
-    expect(page).toContain('{ key: "attention", label: "Need attention", managerOnly: true }');
-    expect(page).toContain("projects = needsAttention(projects)");
-    expect(page).toContain("Projects that need attention ({projects.length})");
+    // Prompt 8: ?view=attention opens the "At risk" saved view — the same rule (amber/red health; only active projects have one).
+    expect(pickProjectView("attention")).toBe("risk");
+    const all = [project("a", "amber"), project("g", "green"), project("r1", "red", 1)].map((p) => ({ ...p, status: "active" as const }));
+    expect(all.filter((p) => inProjectView(p, "risk")).map((p) => p.id).sort()).toEqual(needsAttention(all).map((p) => p.id).sort());
   });
   it("maintenance → the Maintenance list showing only that group, labelled “Date to confirm” / “Overdue”", () => {
     const html = renderToStaticMarkup(createElement(CompanyDayView, { day: team({ maintenance: { overdue: 1, undated: 2 } }), nowMs: NOW }));
@@ -108,10 +109,11 @@ describe("2. every link lands filtered, as labelled", () => {
     expect(html).toContain("Maintenance: date to confirm");
     expect(pickDueGroup("undated")).toBe("undated");
     expect(pickDueGroup("x")).toBeNull();
-    const view = src("src/components/aftersales/maintenance-view.tsx");
-    expect(view).toContain("DUE_GROUPS.filter((g) => !only || g.key === only)");
-    expect(view).toContain("Showing only <span");
-    expect(src("src/app/(app)/aftersales/maintenance/page.tsx")).toContain("only={pickDueGroup(sp.show)}");
+    // Prompt 8: ?show= opens that saved view (tab), counted with the same group rule.
+    expect(pickMaintView("undated")).toBe("undated");
+    expect(pickMaintView("overdue")).toBe("overdue");
+    expect(pickMaintView("soon")).toBe("upcoming");
+    expect(src("src/components/aftersales/maintenance-view.tsx")).toContain('const view = pickMaintView(params.get("show"));');
   });
   it("approvals land on their labelled section", () => {
     const html = renderToStaticMarkup(createElement(CompanyDayView, { day: team({ approvals: { people: 1, leave: 2, fixes: 3 } }), nowMs: NOW }));

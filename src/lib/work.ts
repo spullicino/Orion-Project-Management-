@@ -214,6 +214,18 @@ export const ATTENTION_KINDS: { key: AttentionKind; label: string; one: string; 
   { key: "waiting-client", label: "Waiting for customer", one: "Waiting for customer", severity: "medium", verb: "Waiting" },
   { key: "missing-update", label: "Missing Daily Updates", one: "No Daily Update", severity: "low", verb: "Missing" },
 ];
+/** When each kind shows up on Needs attention (said on the page, so nobody has to guess the thresholds). */
+export const ATTENTION_RULES: Record<AttentionKind, string> = {
+  "overdue-ticket": "past its response or fix target (paused tickets don't count)",
+  unassigned: "open with nobody on it — from the moment it's created",
+  "overdue-task": "past its due day and not done (Malta time)",
+  "waiting-parts": "past the needed-by date and not delivered",
+  "missing-punch": "punched in 16 hours ago or more, with no punch out",
+  sync: "saved on this phone but not sent yet",
+  "to-order": "a material request nobody has ordered yet (managers)",
+  "waiting-client": "waiting for the customer to reply",
+  "missing-update": "no Daily Update by 16:00, Monday to Saturday",
+};
 export const attentionKind = (k: AttentionKind) => ATTENTION_KINDS.find((x) => x.key === k)!;
 export const pickKind = (v: string | undefined) => ATTENTION_KINDS.find((k) => k.key === v)?.key ?? null;
 

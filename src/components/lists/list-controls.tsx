@@ -1,0 +1,246 @@
+"use client";
+
+import { ArrowDownUp, Download, SlidersHorizontal, X } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
+import { toCsv, type Option } from "@/lib/list-views";
+import { cn } from "@/lib/utils";
+
+type Patch = Record<string, string | null | undefined>;
+const apply = (base: string, patch: Patch) => {
+  const next = new URLSearchParams(base);
+  for (const [k, v] of Object.entries(patch)) {
+    if (v) next.set(k, v);
+    else next.delete(k);
+  }
+  return next.toString();
+};
+
+/**
+ * Lists already loaded whole: filters, sort and view live in the address (shareable, Back-safe) without
+ * asking the server again (Next's router follows history.replaceState).
+ */
+export function useUrlState() {
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const set = useCallback(
+    (patch: Patch) => {
+      const qs = apply(window.location.search, patch);
+      window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
+    },
+    [pathname],
+  );
+  return [params, set] as const;
+}
+
+/**
+ * Lists the server filters (Tickets): the new choice shows at once (the tab, the chips) while the server
+ * answers, and the list is dimmed meanwhile — never the old list under the new tab.
+ */
+export function useServerUrlState() {
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [qs, setQs] = useOptimistic(params.toString(), (_now: string, next: string) => next);
+  const set = useCallback(
+    (patch: Patch) => {
+      const next = apply(qs, patch);
+      start(() => {
+        setQs(next);
+        router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
+      });
+    },
+    [qs, pathname, router, setQs],
+  );
+  return [new URLSearchParams(qs), set, pending] as const;
+}
+
+/** A row that scrolls sideways on phones, with a fade at the edge while there's more to see. */
+export function ScrollRow({ label, children, className, role = "navigation" }: { label: string; children: React.ReactNode; className?: string; role?: "navigation" | "tablist" | "group" }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setMore({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", check);
+      ro.disconnect();
+    };
+  }, []);
+  return (
+    <div className={cn("relative -mx-4 md:mx-0", className)} data-scroll-row data-more-right={more.right || undefined}>
+      <div ref={ref} role={role === "navigation" ? undefined : role} aria-label={label} className="flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:flex-wrap md:overflow-visible md:px-0 md:pb-0">
+        {children}
+      </div>
+      {more.left && <span className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-background to-transparent md:hidden" aria-hidden />}
+      {more.right && <span className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-background to-transparent md:hidden" aria-hidden data-scroll-fade />}
+    </div>
+  );
+}
+
+export type ViewTab = { key: string; label: string; count?: number | null; href?: string };
+
+/** Saved views as tabs, each with the number of rows it opens. */
+export function ViewTabs({ label, tabs, current, onPick }: { label: string; tabs: ViewTab[]; current: string; onPick?: (key: string) => void }) {
+  return (
+    <ScrollRow label={label} role="tablist">
+      {tabs.map((t) => {
+        const on = t.key === current;
+        const cls = cn(
+          "inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm font-medium md:h-9 md:px-4",
+          on ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
+        );
+        const inner = (
+          <>
+            {t.label}
+            {t.count != null && <span className={cn("rounded-full px-1.5 text-xs tabular-nums", on ? "bg-primary-foreground/20" : "bg-muted")}>{t.count}</span>}
+          </>
+        );
+        return t.href && !onPick ? (
+          <Link key={t.key} href={t.href} role="tab" aria-selected={on} data-view={t.key} data-count={t.count ?? undefined} className={cls}>
+            {inner}
+          </Link>
+        ) : (
+          <button key={t.key} type="button" role="tab" aria-selected={on} data-view={t.key} data-count={t.count ?? undefined} onClick={() => onPick?.(t.key)} className={cls}>
+            {inner}
+          </button>
+        );
+      })}
+    </ScrollRow>
+  );
+}
+
+export type FilterChip = { key: string; label: string; onRemove: () => void };
+
+/** How many rows, and every filter that's on — each removable. Never hidden, phones included. */
+export function ActiveFilters({ count, noun, chips, onClearAll, extra }: { count: number; noun: string; chips: FilterChip[]; onClearAll?: () => void; extra?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm" data-active-filters data-result-count={count} role="status" aria-live="polite">
+      <span className="font-medium" data-result-text>
+        {count} {noun}
+      </span>
+      {chips.map((c) => (
+        <button
+          key={c.key}
+          type="button"
+          onClick={c.onRemove}
+          data-filter-chip={c.key}
+          aria-label={`Remove filter: ${c.label}`}
+          className="inline-flex h-11 items-center gap-1 rounded-full border border-primary/40 bg-primary/5 pl-3 pr-2 text-sm font-medium text-primary hover:bg-primary/10 md:h-8"
+        >
+          {c.label} <X className="size-4" aria-hidden />
+        </button>
+      ))}
+      {chips.length > 1 && onClearAll && (
+        <button type="button" onClick={onClearAll} className="inline-flex h-11 items-center px-2 text-sm text-muted-foreground underline-offset-2 hover:underline md:h-8" data-clear-filters>
+          Clear all
+        </button>
+      )}
+      {extra && <span className="ml-auto flex items-center gap-2">{extra}</span>}
+    </div>
+  );
+}
+
+/**
+ * Search, then the filters. Phones: one row (search + a Filters button with how many are on); the
+ * choices open under it. Computers: everything in one line.
+ */
+export function FilterBar({ search, activeCount, children }: { search?: React.ReactNode; activeCount: number; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-center gap-2 md:flex-wrap">
+        {search && <div className="min-w-0 flex-1 md:max-w-sm">{search}</div>}
+        <Button type="button" variant="outline" className={cn("shrink-0 md:hidden", !search && "w-full")} aria-expanded={open} onClick={() => setOpen((o) => !o)} data-filters-button>
+          <SlidersHorizontal aria-hidden /> Filters{activeCount > 0 && <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{activeCount}</span>}
+        </Button>
+        <div className="hidden flex-wrap items-center gap-2 md:flex" data-filters-inline>
+          {children}
+        </div>
+      </div>
+      {open && (
+        <div className="grid gap-2 rounded-xl border bg-card p-3 md:hidden" data-filters-panel>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SortSelect<K extends string>({ value, options, onChange, className }: { value: K; options: Option<K>[]; onChange: (k: K) => void; className?: string }) {
+  return (
+    <label className={cn("relative block md:w-56", className)}>
+      <span className="sr-only">Sort</span>
+      <ArrowDownUp className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+      <NativeSelect value={value} onChange={(e) => onChange(e.target.value as K)} className="pl-9" data-sort>
+        {options.map((o) => (
+          <option key={o.key} value={o.key}>
+            Sort: {o.label}
+          </option>
+        ))}
+      </NativeSelect>
+    </label>
+  );
+}
+
+/** A labelled select for the Filters row (an empty value = no filter). */
+export function FilterSelect({ label, value, onChange, all, options, className }: { label: string; value: string; onChange: (v: string) => void; all: string; options: { value: string; label: string }[]; className?: string }) {
+  return (
+    <NativeSelect aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={cn("md:w-48", className)} data-filter={label}>
+      <option value="">{all}</option>
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </NativeSelect>
+  );
+}
+
+/** Computers: download what's listed (or selected) as a spreadsheet. */
+export function ExportButton({ filename, rows, label = "Export" }: { filename: string; rows: () => (string | number | null | undefined)[][]; label?: string }) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="hidden md:inline-flex"
+      data-export
+      onClick={() => {
+        const blob = new Blob(["\ufeff" + toCsv(rows())], { type: "text/csv;charset=utf-8" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      }}
+    >
+      <Download aria-hidden /> {label}
+    </Button>
+  );
+}
+
+/** Computers: what to do with the ticked rows — stays in view at the bottom of the screen while you scroll. */
+export function BulkBar({ count, noun, onClear, children }: { count: number; noun: string; onClear: () => void; children: React.ReactNode }) {
+  if (!count) return null;
+  return (
+    <div className="sticky bottom-4 z-30 hidden flex-wrap items-center gap-2 rounded-xl border bg-card p-2 pl-4 shadow-lg md:flex" role="toolbar" aria-label={`Change the ${noun} you ticked`} data-bulk-bar>
+      <span className="text-sm font-semibold" data-selected-count={count}>
+        {count} selected
+      </span>
+      {children}
+      <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={onClear}>
+        Clear selection
+      </Button>
+    </div>
+  );
+}

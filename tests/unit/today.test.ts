@@ -101,7 +101,7 @@ describe("tickets: the same rules as the Aftersales views", () => {
     expect(data).toContain("isDueSoon(t, nowMs)");
   });
   it("Material requests open already filtered from ?show=", () => {
-    expect(pickShow("new")).toBe("new");
+    expect(pickShow("new")).toBe("requested"); // Prompt 8: the "Requested" saved view
     expect(pickShow("late")).toBe("late");
     expect(pickShow("nonsense")).toBe("open");
     expect(pickShow(null)).toBe("open");

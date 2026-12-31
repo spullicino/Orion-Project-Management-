@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input";
 import { ProgressBar } from "@/components/ui/progress";
 import { healthSummary } from "@/lib/health";
 import { cn, formatDate } from "@/lib/utils";
+import { ActiveFilters, ExportButton, SortSelect, useUrlState, ViewTabs, type FilterChip, type ViewTab } from "@/components/lists/list-controls";
+import { inProjectView, pick, pickProjectView, PROJECT_SORTS, PROJECT_VIEWS, sortProjects, type ProjectView } from "@/lib/list-views";
 import type { ProjectSummary } from "@/types/board";
 
 // Cards or List, remembered on this device.
@@ -112,69 +114,107 @@ function ProjectRow({ p }: { p: ProjectSummary }) {
   );
 }
 
-/** The project list: search, and Cards or List (remembered on this device). */
-export function ProjectsBrowser({ projects, empty }: { projects: ProjectSummary[]; empty: React.ReactNode }) {
+/** The project list: saved views with numbers, search, sort, the filters on, and Cards or List (remembered on this device). */
+export function ProjectsBrowser({ projects, empty, templates = false, canSeeTemplates = false }: { projects: ProjectSummary[]; empty: React.ReactNode; templates?: boolean; canSeeTemplates?: boolean }) {
   const layout = useSyncExternalStore(subscribe, readLayout, () => "cards" as Layout);
-  const [q, setQ] = useState("");
+  const [params, set] = useUrlState();
+  const view = templates ? "templates" : pickProjectView(params.get("view"));
+  const sort = pick(PROJECT_SORTS, params.get("sort"), "name");
+  const q = params.get("q") ?? "";
+  const [typed, setTyped] = useState(q);
+  const counts = useMemo(() => Object.fromEntries(PROJECT_VIEWS.map((v) => [v.key, projects.filter((p) => inProjectView(p, v.key)).length])), [projects]);
   const shown = useMemo(() => {
     const w = q.trim().toLowerCase();
-    if (!w) return projects;
-    return projects.filter((p) => [p.name, p.code, p.client?.name].some((s) => s?.toLowerCase().includes(w)));
-  }, [projects, q]);
+    const inView = templates ? projects : projects.filter((p) => inProjectView(p, view as ProjectView));
+    return sortProjects(w ? inView.filter((p) => [p.name, p.code, p.client?.name].some((s) => s?.toLowerCase().includes(w))) : inView, sort);
+  }, [projects, q, view, sort, templates]);
+  const search = (v: string) => {
+    setTyped(v);
+    set({ q: v.trim() || null });
+  };
 
-  if (!projects.length) return <>{empty}</>;
+  const tabs: ViewTab[] = [
+    ...PROJECT_VIEWS.map((v) => ({ key: v.key, label: v.label, count: templates ? null : counts[v.key], href: templates ? (v.key === "active" ? "/projects" : `/projects?view=${v.key}`) : undefined })),
+    ...(canSeeTemplates ? [{ key: "templates", label: "Templates", href: "/projects?view=templates" }] : []),
+  ];
+  const chips: FilterChip[] = q ? [{ key: "q", label: `“${q}”`, onRemove: () => search("") }] : [];
+
+  if (!projects.length && !canSeeTemplates) return <>{empty}</>;
   return (
     <div className="grid gap-4">
-      <div className="flex items-center gap-2">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a project — name, code or client" aria-label="Find a project" className="pl-9 pr-10" />
-          {q && (
-            <button type="button" aria-label="Clear search" onClick={() => setQ("")} className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground">
-              <X className="size-4" aria-hidden />
-            </button>
-          )}
-        </div>
-        <div role="group" aria-label="Show projects as" className="flex shrink-0 rounded-lg border bg-card p-0.5">
-          {(
-            [
-              ["cards", LayoutGrid, "Cards"],
-              ["list", List, "List"],
-            ] as const
-          ).map(([value, Icon, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={layout === value}
-              aria-label={label}
-              title={label}
-              onClick={() => saveLayout(value)}
-              className={cn("flex h-10 items-center gap-1.5 rounded-md px-3 text-sm font-medium", layout === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
-            >
-              <Icon className="size-4" aria-hidden /> <span className="hidden sm:inline">{label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {!shown.length ? (
-        <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">No project matches “{q}”.</p>
-      ) : layout === "list" ? (
-        <ul className="grid divide-y overflow-hidden rounded-xl border bg-card">
-          {shown.map((p) => (
-            <li key={p.id}>
-              <ProjectRow p={p} />
-            </li>
-          ))}
-        </ul>
+      <ViewTabs label="Which projects" tabs={tabs} current={view} onPick={templates ? undefined : (k) => (k === "templates" ? undefined : set({ view: k === "active" ? null : k }))} />
+      {!projects.length ? (
+        empty
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {shown.map((p) => (
-            <li key={p.id}>
-              <ProjectCard p={p} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input value={typed} onChange={(e) => search(e.target.value)} placeholder="Find a project — name, code or client" aria-label="Find a project" className="pl-9 pr-10" />
+              {typed && (
+                <button type="button" aria-label="Clear search" onClick={() => search("")} className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground">
+                  <X className="size-4" aria-hidden />
+                </button>
+              )}
+            </div>
+            <SortSelect value={sort} options={PROJECT_SORTS} onChange={(k) => set({ sort: k === "name" ? null : k })} className="hidden md:block" />
+            <div role="group" aria-label="Show projects as" className="flex shrink-0 rounded-lg border bg-card p-0.5">
+              {(
+                [
+                  ["cards", LayoutGrid, "Cards"],
+                  ["list", List, "List"],
+                ] as const
+              ).map(([value, Icon, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={layout === value}
+                  aria-label={label}
+                  title={label}
+                  onClick={() => saveLayout(value)}
+                  className={cn("flex h-10 items-center gap-1.5 rounded-md px-3 text-sm font-medium", layout === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+                >
+                  <Icon className="size-4" aria-hidden /> <span className="hidden sm:inline">{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <SortSelect value={sort} options={PROJECT_SORTS} onChange={(k) => set({ sort: k === "name" ? null : k })} className="md:hidden" />
+          <ActiveFilters
+            count={shown.length}
+            noun={shown.length === 1 ? "project" : "projects"}
+            chips={chips}
+            extra={
+              shown.length > 0 && (
+                <ExportButton
+                  filename={`projects-${view}.csv`}
+                  label={`Export ${shown.length}`}
+                  rows={() => [["Project", "Code", "Client", "Status", "Health", "Tasks done", "Tasks", "Overdue", "End date"], ...shown.map((p) => [p.name, p.code, p.client?.name, PROJECT_STATUS[p.status].label, p.health ? healthSummary(p.health) : "", p.done_count, p.task_count, p.overdue_count, p.end_date])]}
+                />
+              )
+            }
+          />
+
+          {!shown.length ? (
+            <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{q ? `No project matches “${q}” here.` : view === "risk" ? "No project needs attention right now. 👍" : "No projects in this list."}</p>
+          ) : layout === "list" ? (
+            <ul className="grid divide-y overflow-hidden rounded-xl border bg-card">
+              {shown.map((p) => (
+                <li key={p.id}>
+                  <ProjectRow p={p} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {shown.map((p) => (
+                <li key={p.id}>
+                  <ProjectCard p={p} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </div>
   );

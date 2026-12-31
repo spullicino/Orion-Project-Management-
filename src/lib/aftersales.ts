@@ -17,18 +17,20 @@ export function warrantyState(warrantyEnd: string | null | undefined, today: str
   return warrantyEnd >= today ? "in" : "ended";
 }
 
-/** The lists on the Tickets page. */
-export type TicketView = "open" | "mine" | "unassigned" | "unscheduled" | "due_soon" | "waiting" | "overdue" | "done" | "all";
-export const TICKET_VIEWS: { value: TicketView; label: string }[] = [
+/** The lists on the Tickets page: saved views. `extra` ones are reached from Today's links (their tab shows while open). */
+export type TicketView = "open" | "new" | "unassigned" | "today" | "overdue" | "waiting" | "mine" | "all" | "unscheduled" | "due_soon" | "done";
+export const TICKET_VIEWS: { value: TicketView; label: string; extra?: true }[] = [
   { value: "open", label: "Open" },
-  { value: "mine", label: "Mine" },
+  { value: "new", label: "New" },
   { value: "unassigned", label: "Unassigned" },
-  { value: "unscheduled", label: "Not scheduled" },
-  { value: "due_soon", label: "Due soon" },
-  { value: "waiting", label: "Waiting for customer" },
+  { value: "today", label: "Today" },
   { value: "overdue", label: "Overdue" },
-  { value: "done", label: "Resolved & closed" },
+  { value: "waiting", label: "Waiting" },
+  { value: "mine", label: "Mine" },
   { value: "all", label: "All" },
+  { value: "unscheduled", label: "Not scheduled", extra: true },
+  { value: "due_soon", label: "Due soon", extra: true },
+  { value: "done", label: "Resolved & closed", extra: true },
 ];
 
 // ---------------------------------------------------------------------------

@@ -19,6 +19,7 @@ import {
   siteSchema,
   siteSoldSchema,
   ticketFileSchema,
+  ticketChangesSchema,
   ticketPatchSchema,
 } from "@/lib/validation/aftersales";
 
@@ -112,6 +113,32 @@ export async function updateTicket(id: string, patch: unknown, opts: { tellCusto
   queuePush();
   refresh(data.number);
   return { ok: true, data: email };
+}
+
+/**
+ * Several tickets from the list at once (assign, priority, a status that emails nobody) — and Undo,
+ * which sends each ticket's old values back. Each ticket is updated through the person's own client
+ * (row security), so the database writes each ticket's history, audit line and "given to you"
+ * notification exactly as when it's changed on the ticket.
+ */
+export async function updateTickets(changes: unknown): Promise<Result<{ changed: number; failed: number }>> {
+  const me = await member();
+  if (!me) return fail(NO_ACCESS);
+  const parsed = ticketChangesSchema.safeParse(changes);
+  if (!parsed.success) return fail(first(parsed.error));
+  const supabase = await createClient();
+  let changed = 0;
+  for (const c of parsed.data) {
+    const { data, error } = await supabase.from("as_tickets").update(c.patch).eq("id", c.id).select("id").maybeSingle();
+    if (!error && data) changed++;
+  }
+  if (changed) {
+    queuePush();
+    refresh();
+  }
+  const failed = parsed.data.length - changed;
+  if (!changed) return fail("Nothing was changed — you may not have access to these tickets any more.");
+  return { ok: true, data: { changed, failed } };
 }
 
 export async function deleteTicket(id: string): Promise<Result> {

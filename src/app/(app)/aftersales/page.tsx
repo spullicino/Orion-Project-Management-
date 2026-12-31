@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { NewTicketButton } from "@/components/aftersales/new-ticket-dialog";
-import { TicketFilters, TicketList } from "@/components/aftersales/ticket-list";
+import { TicketsBrowser } from "@/components/aftersales/tickets-browser";
 import { DatabaseUpdateNotice } from "@/components/database-update-notice";
 import { PageHeader } from "@/components/layout/page-header";
-import { OPEN_STATUSES, TICKET_VIEWS, type TicketView } from "@/lib/aftersales";
-import { loadLookups, loadTickets } from "@/lib/data/aftersales";
+import { TICKET_VIEWS, type TicketView } from "@/lib/aftersales";
+import { countTicketViews, loadLookups, loadTickets } from "@/lib/data/aftersales";
+import { pick, TICKET_SORTS } from "@/lib/list-views";
 import { requireModule } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,8 +14,10 @@ const nowMs = () => Date.now();
 
 const EMPTY: Record<TicketView, string> = {
   open: "No open tickets. 🎉",
+  new: "No new tickets — everything has been picked up.",
   mine: "Nothing assigned to you right now.",
   unassigned: "Every open ticket has someone on it.",
+  today: "Nothing booked or due today.",
   unscheduled: "Every ticket someone has is booked in. 👍",
   due_soon: "Nothing due in the next few hours.",
   waiting: "No tickets are waiting for a customer.",
@@ -22,26 +25,19 @@ const EMPTY: Record<TicketView, string> = {
   done: "No resolved or closed tickets yet.",
   all: "No tickets yet. Tap New ticket to open one.",
 };
+/** The tabs that always show a number (the extras are opened from Today and show their list's length). */
+const COUNTED = TICKET_VIEWS.filter((v) => !v.extra).map((v) => v.value);
 
 export default async function TicketsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { profile } = await requireModule("aftersales");
   const sp = await searchParams;
   const view = (TICKET_VIEWS.some((v) => v.value === sp.view) ? sp.view : "open") as TicketView;
+  const sort = pick(TICKET_SORTS, sp.sort, "updated");
   const supabase = await createClient();
   const lookups = await loadLookups(supabase);
-  const iso = new Date(nowMs()).toISOString();
-  const [tickets, open, mine, unassigned, overdue] = await Promise.all([
-    loadTickets(supabase, profile.id, { view, q: sp.q, category: sp.category, priority: sp.priority, customer: sp.customer }, lookups),
-    supabase.from("as_tickets").select("id", { count: "exact", head: true }).in("status", OPEN_STATUSES),
-    supabase.from("as_tickets").select("id", { count: "exact", head: true }).in("status", OPEN_STATUSES).eq("assigned_to", profile.id),
-    supabase.from("as_tickets").select("id", { count: "exact", head: true }).in("status", OPEN_STATUSES).is("assigned_to", null),
-    supabase
-      .from("as_tickets")
-      .select("id", { count: "exact", head: true })
-      .in("status", ["new", "assigned", "in_progress"])
-      .is("paused_since", null)
-      .or(`and(first_response_at.is.null,first_response_due.lt.${iso}),resolve_due.lt.${iso}`),
-  ]);
+  const now = nowMs();
+  const filters = { q: sp.q, category: sp.category, priority: sp.priority, customer: sp.customer, who: sp.who };
+  const [tickets, counts] = await Promise.all([loadTickets(supabase, profile.id, { view, sort, ...filters }, lookups, now), countTicketViews(supabase, profile.id, filters, lookups, COUNTED, now)]);
   if (!tickets) {
     return (
       <>
@@ -50,14 +46,12 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
       </>
     );
   }
-  const filtered = !!(sp.q || sp.category || sp.priority || sp.customer);
+  // An extra view's number is its list (they aren't counted separately).
+  if (!COUNTED.includes(view)) counts[view] = tickets.length;
   return (
     <>
       <PageHeader title="Tickets" description="Aftersales requests from customers." actions={<NewTicketButton lookups={lookups} openOnLoad={sp.new === "1"} />} />
-      <div className="grid gap-4">
-        <TicketFilters view={view} categories={lookups.categories} counts={{ open: open.count ?? 0, mine: mine.count ?? 0, unassigned: unassigned.count ?? 0, overdue: overdue.error ? undefined : (overdue.count ?? 0) }} />
-        <TicketList tickets={tickets} empty={filtered ? "No tickets match these filters." : EMPTY[view]} nowMs={nowMs()} />
-      </div>
+      <TicketsBrowser tickets={tickets} view={view} counts={counts} lookups={lookups} meId={profile.id} nowMs={now} empty={EMPTY[view]} />
     </>
   );
 }

@@ -100,6 +100,35 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "lists",
+    title: "Saved views, sorting and changing many at once",
+    icon: "Table2",
+    summary: "Tabs for the usual lists, filters you can see and remove, sorting, and (on a computer) ticking tickets to change together.",
+    where: "Tickets, My Tasks, Material requests, Projects, Maintenance, Customers & sites",
+    guides: [
+      {
+        title: "Saved views and filters",
+        steps: [
+          "The tabs at the top are saved views — e.g. Tickets: **New, Unassigned, Today, Overdue, Waiting, Mine, All**. The number on a tab is the list it opens (with the filters you have on).",
+          "Every filter that's on shows as a chip under the search, with how many rows there are. Tap **×** on a chip to remove it, or **Clear all**.",
+          "On a phone, tap **Filters** for sort and filters (the number on it says how many are on). Swipe the tabs sideways for more — the fade at the edge means there's more.",
+          "The address keeps the view, filters and sort, so you can bookmark a list or send the link to a colleague.",
+          "**Blocked** (My Tasks) = a project task set to “Stuck”, or a general task set to “Waiting”. **Today** (Tickets) = a visit booked today, or a response / fix due today (Malta time).",
+        ],
+      },
+      {
+        title: "Change several tickets at once (computer)",
+        steps: [
+          "Tick the tickets (or the box at the top for all of them). A bar appears at the bottom: **Assign to**, **Change status**, **Priority** or **Export**.",
+          "Right after, tap **Undo** on the message to put them back. Changing 10 or more asks first.",
+          "Each ticket keeps its history, and the person you assign gets the usual notification — the same as changing it on the ticket.",
+          "Resolve and close are done on each ticket, because the customer is emailed. Nothing can be deleted from the list.",
+          "You can also change one ticket's status, priority or assignee right in its row.",
+        ],
+      },
+    ],
+  },
+  {
     id: "queues",
     title: "Inbox, My Work and Needs attention",
     icon: "Inbox",

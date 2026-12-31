@@ -14,13 +14,15 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { loadMaterialRequests } from "@/app/(app)/materials/actions";
 import { Button } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/native-select";
-import { shortDate } from "@/lib/board";
+import { shortDate, todayISO } from "@/lib/board";
+import { ActiveFilters, ExportButton, FilterBar, FilterSelect, SortSelect, useUrlState, ViewTabs } from "@/components/lists/list-controls";
+import { inMaterialView, MATERIAL_SORTS, MATERIAL_VIEWS, pick, pickMaterialView, sortMaterials, type MaterialView } from "@/lib/list-views";
 import { chatTime } from "@/lib/chat";
 import { cn, fullName } from "@/lib/utils";
 import { groupByProject } from "@/lib/materials/group";
 import {
   DELIVERY_STATUS,
+  MATERIAL_STATUS,
   OPEN_STATUSES,
   sourceLabel,
   type MaterialListItem,
@@ -41,10 +43,9 @@ type Project = { id: string; name: string };
 const GROUP_KEY = "orion-materials-group-by-project";
 /** Phones: one card under the other. Computers: 2 columns, 3 on very wide screens (by the room the list has). */
 const WIDE_CARDS = "grid gap-2 @[56rem]:grid-cols-2 @[56rem]:gap-3 @[90rem]:grid-cols-3";
-/** Deliveries from our stores nobody has picked yet. */
-const SHOWS = ["open", "new", "late", "mine", "all", "pick"] as const;
-export type MaterialsShow = (typeof SHOWS)[number];
-export const pickShow = (v: string | null | undefined): MaterialsShow => SHOWS.find((s) => s === v) ?? "open";
+export type MaterialsShow = MaterialView;
+/** ?show= (Today's links: new / late / mine …; the saved views). */
+export const pickShow = pickMaterialView;
 
 const toPick = (r: MaterialListItem) =>
   (r.deliveries ?? []).filter(
@@ -85,9 +86,13 @@ export function MaterialsView({
   const openId = params.get("request");
   const [list, setList] = useState(initial);
   const [tab, setTab] = useState<"requests" | "delivered">("requests");
-  // Today's numbers open the list already filtered (?show=new / late / mine …).
-  const [filter, setFilter] = useState<MaterialsShow>(() => pickShow(params.get("show")));
-  const [projectFilter, setProjectFilter] = useState("");
+  // Saved views, project, sort: in the address (shareable; Today's numbers open ?show=new / late …).
+  const [, setUrl] = useUrlState();
+  const filter = pickShow(params.get("show"));
+  const projectFilter = params.get("project") ?? "";
+  const urgentOnly = params.get("urgent") === "1";
+  const sort = pick(MATERIAL_SORTS, params.get("sort"), "needed");
+  const today = todayISO();
   const [form, setForm] = useState<{
     start: MaterialFormStart;
     projectId?: string;
@@ -131,24 +136,9 @@ export function MaterialsView({
     });
   };
 
-  const shown = useMemo(
-    () =>
-      list.filter(
-        (r) =>
-          (filter === "all" ||
-            (filter === "open"
-              ? OPEN_STATUSES.includes(r.status)
-              : filter === "pick"
-                ? OPEN_STATUSES.includes(r.status) && toPick(r).length > 0
-                : filter === "new"
-                  ? r.status === "requested"
-                  : filter === "late"
-                    ? OPEN_STATUSES.includes(r.status) && r.late
-                    : r.requested_by?.id === meId)) &&
-          (!projectFilter || r.project.id === projectFilter),
-      ),
-    [list, filter, projectFilter, meId],
-  );
+  const narrowed = useMemo(() => list.filter((r) => (!projectFilter || r.project.id === projectFilter) && (!urgentOnly || r.urgent)), [list, projectFilter, urgentOnly]);
+  const shown = useMemo(() => sortMaterials(narrowed.filter((r) => inMaterialView(r, filter, meId, today)), sort), [narrowed, filter, meId, today, sort]);
+  const viewTabs = [...MATERIAL_VIEWS, ...(manageable.length > 0 ? [{ key: "pick" as const, label: "To pick (our stores)" }] : [])].map((v) => ({ key: v.key, label: v.label, count: narrowed.filter((r) => inMaterialView(r, v.key, meId, today)).length }));
   const projectsInList = useMemo(
     () =>
       [...new Map(list.map((r) => [r.project.id, r.project])).values()].sort(
@@ -168,7 +158,8 @@ export function MaterialsView({
     } catch {}
   }, []);
   const [folded, setFolded] = useState<Set<string>>(new Set());
-  const grouped = !projectId && groupOn && !projectFilter;
+  // Grouped by project only in the default order (a chosen sort shows one list in that order).
+  const grouped = !projectId && groupOn && !projectFilter && sort === "needed";
   const groups = useMemo(() => groupByProject(shown), [shown]);
 
   const card = (r: MaterialListItem, showProject: boolean) => (
@@ -306,39 +297,16 @@ export function MaterialsView({
 
       {tab === "requests" ? (
         <>
-          <div className="flex flex-wrap gap-2">
-            <div className="w-72">
-              <NativeSelect
-                value={filter}
-                onChange={(e) => setFilter(e.target.value as typeof filter)}
-                aria-label="Show"
-              >
-                <option value="open">Open requests</option>
-                <option value="new">New – nobody has acted yet</option>
-                <option value="late">Overdue – past the needed-by date</option>
-                <option value="mine">My requests</option>
-                <option value="all">All requests</option>
-                {manageable.length > 0 && (
-                  <option value="pick">From our stores – still to pick</option>
-                )}
-              </NativeSelect>
-            </div>
+          <ViewTabs label="Which requests" tabs={viewTabs} current={filter} onPick={(k) => setUrl({ show: k === "open" ? null : k })} />
+          <FilterBar activeCount={(projectFilter ? 1 : 0) + (urgentOnly ? 1 : 0) + (sort !== "needed" ? 1 : 0)}>
+            <SortSelect value={sort} options={MATERIAL_SORTS} onChange={(k) => setUrl({ sort: k === "needed" ? null : k })} />
             {!projectId && projectsInList.length > 1 && (
-              <div className="w-56">
-                <NativeSelect
-                  value={projectFilter}
-                  onChange={(e) => setProjectFilter(e.target.value)}
-                  aria-label="Project"
-                >
-                  <option value="">All projects</option>
-                  {projectsInList.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
+              <FilterSelect label="Project" all="All projects" value={projectFilter} onChange={(v) => setUrl({ project: v || null })} options={projectsInList.map((p) => ({ value: p.id, label: p.name }))} />
             )}
+            <label className="flex h-11 items-center gap-2 text-sm">
+              <Switch checked={urgentOnly} onCheckedChange={(v) => setUrl({ urgent: v ? "1" : null })} />
+              Urgent only
+            </label>
             {!projectId && projectsInList.length > 1 && !projectFilter && (
               <label className="flex h-11 items-center gap-2 text-sm">
                 <Switch
@@ -353,7 +321,25 @@ export function MaterialsView({
                 Group by project
               </label>
             )}
-          </div>
+          </FilterBar>
+          <ActiveFilters
+            count={shown.length}
+            noun={shown.length === 1 ? "request" : "requests"}
+            chips={[
+              ...(projectFilter ? [{ key: "project", label: `Project: ${projectsInList.find((p) => p.id === projectFilter)?.name ?? "…"}`, onRemove: () => setUrl({ project: null }) }] : []),
+              ...(urgentOnly ? [{ key: "urgent", label: "Urgent only", onRemove: () => setUrl({ urgent: null }) }] : []),
+            ]}
+            onClearAll={() => setUrl({ project: null, urgent: null })}
+            extra={
+              shown.length > 0 && (
+                <ExportButton
+                  filename={`material-requests-${filter}.csv`}
+                  label={`Export ${shown.length}`}
+                  rows={() => [["Request", "Project", "Status", "Urgent", "Needed by", "Expected", "Requested by", "Requested on", "Summary"], ...shown.map((r) => [`#${r.number}`, r.project.name, MATERIAL_STATUS[r.status].label, r.urgent ? "Yes" : "", r.needed_by, r.expected_date, r.requested_by ? fullName(r.requested_by) : "", r.created_at.slice(0, 10), r.summary])]}
+                />
+              )
+            }
+          />
 
           {shown.length === 0 ? (
             <div className="grid justify-items-center gap-2 rounded-xl border border-dashed p-10 text-center text-muted-foreground">
@@ -361,8 +347,8 @@ export function MaterialsView({
               <p>
                 {filter === "pick"
                   ? "Nothing waiting to be picked from our stores."
-                  : filter === "open"
-                  ? "No open material requests."
+                  : list.length
+                  ? "No requests in this list."
                   : "No material requests yet."}
               </p>
               {canRequest && (

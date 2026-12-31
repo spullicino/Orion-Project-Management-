@@ -7,7 +7,9 @@ import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { updateGeneralTask } from "@/app/(app)/my-tasks/general-actions";
 import { Button } from "@/components/ui/button";
-import { bucketMyTasks, DUE_STYLES, dueState, shortDate, isOpenTask } from "@/lib/board";
+import { bucketMyTasks, DUE_STYLES, dueState, shortDate, isOpenTask, todayISO } from "@/lib/board";
+import { ActiveFilters, FilterBar, FilterSelect, SortSelect, useUrlState, ViewTabs, type FilterChip } from "@/components/lists/list-controls";
+import { inTaskView, pick, sortTasks, TASK_SORTS, TASK_VIEWS, type TaskFacts, type TaskView } from "@/lib/list-views";
 import { cn, fullName } from "@/lib/utils";
 import type { MyTask } from "@/types/board";
 import type { AppRole } from "@/types/database";
@@ -107,7 +109,26 @@ export function MyTasksView({
     ],
     [projectTasks, mineGeneral],
   );
-  const buckets = bucketMyTasks(items);
+  // Saved views (in the address, so My Work and Today can link straight to one), sort and filters.
+  const [params, setParams] = useUrlState();
+  const view = pick(TASK_VIEWS, params.get("view"), "mine");
+  const sort = pick(TASK_SORTS, params.get("sort"), "due");
+  const projectFilter = params.get("project") ?? "";
+  const kindFilter = params.get("kind") ?? "";
+  const today = todayISO();
+  const facts = (it: Item): TaskFacts =>
+    it.kind === "project"
+      ? { done: !!it.completed_at || !!it.done, due: it.due_date, statusName: it.task.status?.name ?? null, priority: it.task.priority, project: it.task.project.name, title: it.task.title }
+      : { done: !!it.completed_at, due: it.due_date, statusName: GENERAL_STATUSES.find((s) => s.value === it.task.status)?.label ?? null, priority: it.task.priority, project: it.task.client?.name ?? "General", title: it.task.title };
+  const filtered = items.filter((it) => (!projectFilter || (it.kind === "project" ? it.task.project_id === projectFilter : projectFilter === "general")) && (!kindFilter || it.kind === kindFilter));
+  const counts = Object.fromEntries(TASK_VIEWS.map((v) => [v.key, filtered.filter((it) => inTaskView(facts(it), v.key, today)).length])) as Record<TaskView, number>;
+  const inView = filtered.filter((it) => inTaskView(facts(it), view, today));
+  const buckets = sort === "due" ? bucketMyTasks(inView) : [{ key: "sorted", label: TASK_SORTS.find((s) => s.key === sort)!.label, tasks: sortTasks(inView, facts, sort) }];
+  const projectOptions = [...new Map(projectTasks.map((t) => [t.project_id, t.project.name])).entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label }));
+  if (mineGeneral.length) projectOptions.push({ value: "general", label: "General tasks (no project)" });
+  const chips: FilterChip[] = [];
+  if (projectFilter) chips.push({ key: "project", label: `Project: ${projectOptions.find((o) => o.value === projectFilter)?.label ?? "…"}`, onRemove: () => setParams({ project: null }) });
+  if (kindFilter) chips.push({ key: "kind", label: kindFilter === "general" ? "General tasks only" : "Project tasks only", onRemove: () => setParams({ kind: null }) });
   const openTask = open && open !== "new" ? ((general ?? []).find((t) => t.id === open) ?? null) : null;
   const gaveOpen = gave.filter((t) => !t.completed_at);
   const gaveDone = gave.filter((t) => t.completed_at);
@@ -145,7 +166,23 @@ export function MyTasksView({
         items.length === 0 ? (
           <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">Nothing assigned to you right now. 🎉</p>
         ) : (
-          buckets.map((b) => (
+          <>
+          <ViewTabs label="Which tasks" tabs={TASK_VIEWS.map((v) => ({ key: v.key, label: v.label, count: counts[v.key] }))} current={view} onPick={(k) => setParams({ view: k === "mine" ? null : k })} />
+          <FilterBar activeCount={chips.length + (sort !== "due" ? 1 : 0)}>
+            <SortSelect value={sort} options={TASK_SORTS} onChange={(k) => setParams({ sort: k === "due" ? null : k })} />
+            {projectOptions.length > 1 && <FilterSelect label="Project" all="All projects" value={projectFilter} onChange={(v) => setParams({ project: v || null })} options={projectOptions} />}
+            {mineGeneral.length > 0 && projectTasks.length > 0 && (
+              <FilterSelect label="Kind" all="Project and general tasks" value={kindFilter} onChange={(v) => setParams({ kind: v || null })} options={[{ value: "project", label: "Project tasks only" }, { value: "general", label: "General tasks only" }]} />
+            )}
+          </FilterBar>
+          <ActiveFilters count={inView.length} noun={inView.length === 1 ? "task" : "tasks"} chips={chips} onClearAll={() => setParams({ project: null, kind: null })} />
+          {view === "blocked" && <p className="-mt-2 text-sm text-muted-foreground">Blocked = a project task set to “Stuck”, or a general task set to “Waiting”.</p>}
+          {inView.length === 0 && (
+            <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground" data-empty-view>
+              {view === "overdue" ? "Nothing overdue. 👍" : view === "today" ? "Nothing due today." : view === "blocked" ? "Nothing is blocked." : view === "nodate" ? "Every task has a date." : "Nothing here."}
+            </p>
+          )}
+          {buckets.map((b) => (
             <section key={b.key} aria-labelledby={`bucket-${b.key}`}>
               <h2 id={`bucket-${b.key}`} className={cn("mb-2 text-sm font-semibold uppercase tracking-wide", b.key === "overdue" ? "text-destructive" : "text-muted-foreground")}>
                 {b.label} <span className="font-normal">({b.tasks.length})</span>
@@ -160,7 +197,8 @@ export function MyTasksView({
                 )}
               </ul>
             </section>
-          ))
+          ))}
+          </>
         )
       ) : (
         <div className="grid gap-5">

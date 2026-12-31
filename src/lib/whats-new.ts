@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-02-saved-views",
+    date: "2027-01-02",
+    title: "🗂️ Saved views, sorting and bulk changes",
+    body: "Tickets, My Tasks, Material requests, Projects and Maintenance now have tabs for the usual lists (with how many are in each), sorting, and the filters you have on shown as chips you can remove. On a phone the filters sit behind one Filters button, so the list starts higher. On a computer you can tick several tickets and assign, change status or priority together (with Undo), change one right in its row, or export the list.",
+    help: "/help#lists",
+  },
+  {
     id: "2027-01-01-queues-tidy",
     date: "2027-01-01",
     title: "📥 Inbox and My Work, tidied",

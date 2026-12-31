@@ -1,12 +1,14 @@
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
+import { ScrollRow } from "@/components/lists/list-controls";
 import { cn } from "@/lib/utils";
 
 /** A row of filter chips (links): the count on each is the list it opens. */
 export function FilterChips({ label, items, current }: { label: string; items: { key: string; label: string; href: string; count?: number }[]; current: string | null }) {
   return (
-    // Phones: one row that scrolls sideways (compact); computers: wrap.
-    <nav aria-label={label} className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0">
+    // Phones: one row that scrolls sideways (compact, with a fade while there's more); computers: wrap.
+    <nav aria-label={label} className="mb-4">
+      <ScrollRow label={label}>
       {items.map((i) => {
         const on = i.key === (current ?? "");
         return (
@@ -26,6 +28,7 @@ export function FilterChips({ label, items, current }: { label: string; items: {
           </Link>
         );
       })}
+      </ScrollRow>
     </nav>
   );
 }

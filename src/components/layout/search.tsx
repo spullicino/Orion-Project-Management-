@@ -126,6 +126,8 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
   }, [userId, aftersales]);
 
   const show = useCallback(() => {
+    // Each time it opens: a fresh, empty search (not what was typed last time).
+    setQ("");
     setRecent(readRecent(localStorage.getItem(RECENT_KEY)));
     setActive(0);
     setOpen(true);

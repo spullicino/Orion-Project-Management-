@@ -93,6 +93,22 @@ export const ticketPatchSchema = z
   .partial();
 export type TicketPatch = z.input<typeof ticketPatchSchema>;
 
+/**
+ * Changing several tickets from the list (and Undo): assignee, priority, and the statuses that send the
+ * customer nothing. Resolve / close stay on the ticket itself (the closing email). At most 100 at once.
+ */
+export const quickTicketPatchSchema = z
+  .object({
+    status: z.enum(["new", "assigned", "in_progress", "waiting"]),
+    priority: priorityEnum,
+    assigned_to: uuid.nullable(),
+  })
+  .partial()
+  .strict()
+  .refine((p) => Object.keys(p).length > 0, "Nothing to change");
+export const ticketChangesSchema = z.array(z.object({ id: uuid, patch: quickTicketPatchSchema })).min(1, "Tick a ticket first").max(100, "At most 100 tickets at once");
+export type TicketChange = z.input<typeof ticketChangesSchema>[number];
+
 export const messageSchema = z.object({
   ticket_id: uuid,
   kind: z.enum(["reply", "note", "customer"]),

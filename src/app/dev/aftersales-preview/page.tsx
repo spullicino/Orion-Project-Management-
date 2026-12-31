@@ -3,7 +3,7 @@ import { AftersalesTabs } from "@/components/aftersales/aftersales-tabs";
 import { CustomerDetail, CustomersView } from "@/components/aftersales/customers-view";
 import { DevMain } from "@/dev/dev-main";
 import { NewTicketButton } from "@/components/aftersales/new-ticket-dialog";
-import { TicketFilters, TicketList } from "@/components/aftersales/ticket-list";
+import { TicketList } from "@/components/aftersales/ticket-list";
 import { TicketView } from "@/components/aftersales/ticket-view";
 import { ModulesView } from "@/components/admin/modules-view";
 import { MailSettings } from "@/components/aftersales/mail-settings";
@@ -146,7 +146,6 @@ export default async function AftersalesPreview({ searchParams }: { searchParams
       <AftersalesTabs />
       <PageHeader title="Tickets" description="Aftersales requests from customers." actions={<NewTicketButton lookups={lookups} openOnLoad={sp.new === "1"} />} />
       <div className="grid gap-4">
-        <TicketFilters view="open" categories={lookups.categories} counts={{ open: 3, mine: 1, unassigned: 1 }} />
         <TicketList tickets={tickets} empty="" nowMs={now} />
       </div>
     </>

@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
 import { ticketRef } from "@/lib/aftersales";
 import { DUE_GROUPS, MAINT_KIND, MAINT_KINDS, dueGroup, planGroup, dueLabel, monthGrid, occurrences, repeatLabel, type DueGroup } from "@/lib/maintenance";
 import { cn, formatDate } from "@/lib/utils";
+import { ActiveFilters, ExportButton, FilterBar, FilterSelect, SortSelect, useUrlState, ViewTabs, type FilterChip } from "@/components/lists/list-controls";
+import { inMaintView, MAINT_SORTS, MAINT_VIEWS, pick, pickMaintView, sortMaint } from "@/lib/list-views";
 import { MAINT_DUE_KIND, TONE } from "@/lib/status";
 import type { AsLookups, MaintListItem } from "@/types/aftersales";
 import { MaintPlanDialog, type PlanPreset } from "./maint-plan-dialog";
@@ -34,7 +35,6 @@ export function MaintenanceView({
   meId,
   today,
   preset,
-  only = null,
 }: {
   plans: MaintListItem[];
   lookups: AsLookups;
@@ -43,13 +43,16 @@ export function MaintenanceView({
   meId: string;
   today: string;
   preset: PlanPreset | null;
-  /** Opened from Today: just this group (e.g. Date to confirm), with a way back to all plans. */
-  only?: DueGroup | null;
 }) {
   const [mode, setMode] = useState<"list" | "calendar">("list");
-  const [q, setQ] = useState("");
-  const [kind, setKind] = useState("");
-  const [person, setPerson] = useState("");
+  // Saved view (?show= — Today's links open one), search, type, person and sort live in the address.
+  const [params, setUrl] = useUrlState();
+  const view = pickMaintView(params.get("show"));
+  const sort = pick(MAINT_SORTS, params.get("sort"), "due");
+  const q = params.get("q") ?? "";
+  const [typed, setTyped] = useState(q);
+  const kind = params.get("type") ?? "";
+  const person = params.get("who") ?? "";
   const [showStopped, setShowStopped] = useState(false);
   const [adding, setAdding] = useState(!!preset && canManage);
 
@@ -62,8 +65,28 @@ export function MaintenanceView({
         (!w || p.title.toLowerCase().includes(w) || p.customer.name.toLowerCase().includes(w) || (p.site?.name ?? "").toLowerCase().includes(w) || (p.supplier ?? "").toLowerCase().includes(w)),
     );
   }, [plans, q, kind, person, meId]);
-  const active = filtered.filter((p) => p.status === "active");
+  const active = filtered.filter((p) => inMaintView(p, view, today));
   const stopped = filtered.filter((p) => p.status !== "active");
+  const counts = Object.fromEntries(MAINT_VIEWS.map((v) => [v.key, filtered.filter((p) => inMaintView(p, v.key, today)).length]));
+  const personLabel = person === "me" ? "Mine" : person === "none" ? "Not given to anyone" : (lookups.people.find((p) => p.id === person)?.name ?? "…");
+  const chips: FilterChip[] = [
+    ...(q ? [{ key: "q", label: `“${q}”`, onRemove: () => (setTyped(""), setUrl({ q: null })) }] : []),
+    ...(kind ? [{ key: "type", label: `Type: ${MAINT_KIND[kind as keyof typeof MAINT_KIND]?.label ?? kind}`, onRemove: () => setUrl({ type: null }) }] : []),
+    ...(person ? [{ key: "who", label: personLabel, onRemove: () => setUrl({ who: null }) }] : []),
+  ];
+
+  const modeButtons = (["list", "calendar"] as const).map((m) => (
+    <button
+      key={m}
+      type="button"
+      aria-pressed={mode === m}
+      onClick={() => setMode(m)}
+      className={cn("flex h-10 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium", mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent")}
+    >
+      {m === "list" ? <List className="size-4" aria-hidden /> : <CalendarDays className="size-4" aria-hidden />}
+      {m === "list" ? "List" : "Calendar"}
+    </button>
+  ));
 
   return (
     <>
@@ -86,45 +109,55 @@ export function MaintenanceView({
         </div>
       </div>
 
-      <div className="mb-4 grid gap-2 sm:flex sm:flex-wrap sm:items-center">
-        <div className="relative sm:w-64">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Customer, site, plan or supplier" aria-label="Search plans" className="pl-9" />
+      <div className="mb-4 grid gap-3">
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <ViewTabs label="Which plans" tabs={MAINT_VIEWS.map((v) => ({ key: v.key, label: v.label, count: counts[v.key] }))} current={view} onPick={(k) => setUrl({ show: k === "all" ? null : k })} />
+          </div>
+          <div className="hidden shrink-0 rounded-lg border p-0.5 md:flex" role="group" aria-label="View">
+            {modeButtons}
+          </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex">
-          <NativeSelect value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Type">
-            <option value="">All types</option>
-            {MAINT_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {MAINT_KIND[k].label}
-              </option>
-            ))}
-          </NativeSelect>
-          <NativeSelect value={person} onChange={(e) => setPerson(e.target.value)} aria-label="Person">
-            <option value="">Everyone</option>
-            <option value="me">Mine</option>
-            <option value="none">Not given to anyone</option>
-            {lookups.people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
-        <div className="flex rounded-lg border p-0.5 sm:ml-auto" role="group" aria-label="View">
-          {(["list", "calendar"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={mode === m}
-              onClick={() => setMode(m)}
-              className={cn("flex h-10 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium", mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent")}
-            >
-              {m === "list" ? <List className="size-4" aria-hidden /> : <CalendarDays className="size-4" aria-hidden />}
-              {m === "list" ? "List" : "Calendar"}
-            </button>
-          ))}
-        </div>
+        <FilterBar
+          activeCount={chips.length + (sort !== "due" ? 1 : 0)}
+          search={
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input
+                value={typed}
+                onChange={(e) => {
+                  setTyped(e.target.value);
+                  setUrl({ q: e.target.value.trim() || null });
+                }}
+                placeholder="Customer, site, plan or supplier"
+                aria-label="Search plans"
+                className="pl-9"
+              />
+            </div>
+          }
+        >
+          <SortSelect value={sort} options={MAINT_SORTS} onChange={(k) => setUrl({ sort: k === "due" ? null : k })} />
+          <FilterSelect label="Type" all="All types" value={kind} onChange={(v) => setUrl({ type: v || null })} options={MAINT_KINDS.map((k) => ({ value: k, label: MAINT_KIND[k].label }))} />
+          <FilterSelect label="Person" all="Everyone" value={person} onChange={(v) => setUrl({ who: v || null })} options={[{ value: "me", label: "Mine" }, { value: "none", label: "Not given to anyone" }, ...lookups.people.map((p) => ({ value: p.id, label: p.name }))]} />
+          <div className="flex rounded-lg border p-0.5 md:hidden" role="group" aria-label="View">
+            {modeButtons}
+          </div>
+        </FilterBar>
+        <ActiveFilters
+          count={active.length}
+          noun={active.length === 1 ? "plan" : "plans"}
+          chips={chips}
+          onClearAll={() => (setTyped(""), setUrl({ q: null, type: null, who: null }))}
+          extra={
+            active.length > 0 && (
+              <ExportButton
+                filename={`maintenance-${view}.csv`}
+                label={`Export ${active.length}`}
+                rows={() => [["Plan", "Type", "Customer", "Site", "Next due", "Repeats", "Given to", "Supplier"], ...active.map((p) => [p.title, MAINT_KIND[p.kind].label, p.customer.name, p.site?.name, p.next_due ? p.due : "Date to confirm", repeatLabel(p.every_unit, p.every_count), p.assigned_name ?? "", p.supplier])]}
+              />
+            )
+          }
+        />
       </div>
 
       {!plans.length ? (
@@ -138,37 +171,43 @@ export function MaintenanceView({
       ) : mode === "list" ? (
         // Computers: plan cards in 2 columns, 3 on very wide screens.
         <div className="@container grid gap-6">
-          {only && (
-            <p role="status" data-filter={only} className="flex flex-wrap items-center gap-2 rounded-xl border bg-primary/5 px-4 py-2 text-sm">
-              Showing only <span className="font-semibold">{DUE_GROUPS.find((g) => g.key === only)?.label}</span>
-              <Link href="/aftersales/maintenance" className="ml-auto inline-flex h-11 items-center text-primary hover:underline md:h-8">
-                Show all plans
-              </Link>
-            </p>
+          {sort !== "due" ? (
+            active.length ? (
+              <ul className="grid gap-2 @[56rem]:grid-cols-2 @[56rem]:gap-3 @[90rem]:grid-cols-3">
+                {sortMaint(active, sort).map((p) => (
+                  <PlanRow key={p.id} p={p} today={today} canManage={canManage} />
+                ))}
+              </ul>
+            ) : (
+              <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">No plans in this list.</p>
+            )
+          ) : (
+            DUE_GROUPS.filter((g) => view === "all" || (view === "upcoming" ? g.key === "soon" || g.key === "later" : g.key === view)).map((g) => {
+              const rows = active.filter((p) => planGroup(p, today) === g.key);
+              if (!rows.length && view === "all" && g.key !== "overdue" && g.key !== "month") return null;
+              if (!rows.length && view === "upcoming") return null;
+              return (
+                <section key={g.key} aria-labelledby={`g-${g.key}`}>
+                  <h2 id={`g-${g.key}`} className="mb-2 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                    {g.label}
+                    <span className={cn(pill, rows.length && (g.key === "overdue" || g.key === "undated") ? DUE_TONE[g.key] : "bg-muted text-muted-foreground")}>{rows.length}</span>
+                  </h2>
+                  {g.key === "undated" && rows.length > 0 && <p className="mb-2 text-sm text-muted-foreground">Waiting for the client to confirm a date. No reminders or jobs until a date is set.</p>}
+                  {rows.length ? (
+                    <ul className="grid gap-2 @[56rem]:grid-cols-2 @[56rem]:gap-3 @[90rem]:grid-cols-3">
+                      {rows.map((p) => (
+                        <PlanRow key={p.id} p={p} today={today} canManage={canManage} />
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">{g.key === "overdue" ? "Nothing overdue 👍" : g.key === "undated" ? "Every plan has a date. 👍" : "Nothing due this month."}</p>
+                  )}
+                </section>
+              );
+            })
           )}
-          {DUE_GROUPS.filter((g) => !only || g.key === only).map((g) => {
-            const rows = active.filter((p) => planGroup(p, today) === g.key);
-            if (!rows.length && !only && g.key !== "overdue" && g.key !== "month") return null;
-            return (
-              <section key={g.key} aria-labelledby={`g-${g.key}`}>
-                <h2 id={`g-${g.key}`} className="mb-2 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                  {g.label}
-                  <span className={cn(pill, rows.length && (g.key === "overdue" || g.key === "undated") ? DUE_TONE[g.key] : "bg-muted text-muted-foreground")}>{rows.length}</span>
-                </h2>
-                {g.key === "undated" && rows.length > 0 && <p className="mb-2 text-sm text-muted-foreground">Waiting for the client to confirm a date. No reminders or jobs until a date is set.</p>}
-                {rows.length ? (
-                  <ul className="grid gap-2 @[56rem]:grid-cols-2 @[56rem]:gap-3 @[90rem]:grid-cols-3">
-                    {rows.map((p) => (
-                      <PlanRow key={p.id} p={p} today={today} canManage={canManage} />
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">{g.key === "overdue" ? "Nothing overdue 👍" : g.key === "undated" ? "Every plan has a date. 👍" : "Nothing due this month."}</p>
-                )}
-              </section>
-            );
-          })}
-          {stopped.length > 0 && (
+          {view === "upcoming" && !active.length && sort === "due" && <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">Nothing coming up.</p>}
+          {stopped.length > 0 && view === "all" && (
             <section>
               <Button variant="ghost" size="sm" onClick={() => setShowStopped((s) => !s)}>
                 {showStopped ? "Hide" : "Show"} paused and ended plans ({stopped.length})
