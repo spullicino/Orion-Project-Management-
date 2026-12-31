@@ -43,10 +43,13 @@ export function MyDayView({
     ...(aftersales && !next ? [{ id: "next", title: "Up next", text: "no more visits booked for you today." }] : []),
     ...(!hasUnscheduled ? [{ id: "unscheduled", title: "Assigned, not scheduled", text: "everything you have is booked in or dated." }] : []),
   ];
+  // Computers: Punch and Up next share the top row. With only one of them, Daily update moves up beside it,
+  // so the top row is never half empty (Prompt 16B). Phones keep the order as written.
+  const top = (attendance ? 1 : 0) + (aftersales && next ? 1 : 0);
   return (
     <div className="grid gap-6 lg:grid-cols-2" data-today-view="mine">
       {attendance && (
-        <Section id="punch" title="Punch" icon={Clock}>
+        <Section id="punch" title="Punch" icon={Clock} className="lg:-order-2">
           <Card>
             <CardContent className="grid gap-3 p-4">
               <PunchPanel compact userId={userId} last={day.lastPunch} nowMs={nowMs} noticeSeen={noticeSeen} />
@@ -61,7 +64,7 @@ export function MyDayView({
       )}
 
       {aftersales && next && (
-        <Section id="next" title="Up next" icon={PlayCircle}>
+        <Section id="next" title="Up next" icon={PlayCircle} className="lg:-order-2">
           <UpNext item={next} />
         </Section>
       )}
@@ -122,7 +125,7 @@ export function MyDayView({
       </div>
 
       {hasUnscheduled && (
-      <Section id="unscheduled" title="Assigned, not scheduled" icon={CalendarX2}>
+      <Section id="unscheduled" title="Assigned, not scheduled" icon={CalendarX2} className={top === 1 || day.update === undefined ? "lg:col-span-2" : undefined}>
         {(
           <Card className="overflow-hidden p-0">
             <ul className="divide-y">
@@ -163,7 +166,7 @@ export function MyDayView({
       )}
 
       {day.update !== undefined && (
-        <Section id="update" title="Daily update" icon={ClipboardPenLine}>
+        <Section id="update" title="Daily update" icon={ClipboardPenLine} className={top === 1 ? "lg:-order-1" : undefined}>
           <Card>
             <CardContent className="flex flex-wrap items-center gap-3 p-4" data-today="update" data-posted={day.update ? "yes" : "no"}>
               {day.update ? (

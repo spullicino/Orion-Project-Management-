@@ -79,12 +79,16 @@ const materialRows = (m: TeamDay["materials"]) => ({
 type Block = { id: string; title: string; icon: LucideIcon; rows: AttentionRow[]; extra?: React.ReactNode; empty: string; aside?: React.ReactNode; limit?: number };
 
 /** Sections with something to act on, in their order, then the numbers; empty sections fold into one "All clear" line at the end. */
-function Layout({ view, blocks, after }: { view: string; blocks: Block[]; after: React.ReactNode }) {
+/**
+ * `more`: panels that flow in the same two balanced columns as the sections (so a short one never leaves a
+ * big gap beside a tall one — Prompt 16B). `after`: full width, below.
+ */
+function Layout({ view, blocks, after, more }: { view: string; blocks: Block[]; after?: React.ReactNode; more?: React.ReactNode }) {
   const active = blocks.filter((b) => b.rows.length || b.extra);
   const clear = blocks.filter((b) => !b.rows.length && !b.extra);
   return (
     <div className="grid gap-6" data-today-view={view}>
-      {active.length > 0 && (
+      {(active.length > 0 || more) && (
         <ExceptionColumns>
           {active.map((b) => (
             <Section key={b.id} id={b.id} title={b.title} icon={b.icon} aside={b.aside}>
@@ -93,6 +97,7 @@ function Layout({ view, blocks, after }: { view: string; blocks: Block[]; after:
               </AttentionList>
             </Section>
           ))}
+          {more}
         </ExceptionColumns>
       )}
       {after}
@@ -146,7 +151,7 @@ export function CrewDayView({ day: d }: { day: TeamDay }) {
           } as Block,
         ]
       : []),
-    { id: "blockers", title: "Blockers", icon: AlertTriangle, rows: actionable([t?.overdue, t?.waiting, m.late]), extra: extras(d), empty: "nothing blocked right now.", limit: RISK_LIMIT, aside: toAttention },
+    { id: "blockers", title: "Blockers", icon: AlertTriangle, rows: actionable([t?.overdue, t?.waiting, m.waiting, m.late]), extra: extras(d), empty: "nothing blocked right now.", limit: RISK_LIMIT, aside: toAttention },
   ];
   return (
     <Layout
@@ -220,8 +225,8 @@ export function CompanyDayView({ day: d, nowMs }: { day: TeamDay; nowMs: number 
     <Layout
       view="company"
       blocks={blocks}
-      after={
-        <div className="grid items-start gap-6 lg:grid-cols-2">
+      more={
+        <>
           <Section id="operation" title="Today's operation" icon={Activity} aside={teamUpdatesLink}>
             <MetricGrid items={metrics} />
           </Section>
@@ -256,7 +261,7 @@ export function CompanyDayView({ day: d, nowMs }: { day: TeamDay; nowMs: number 
               <AllClear>Nothing new for you.</AllClear>
             )}
           </Section>
-        </div>
+        </>
       }
     />
   );

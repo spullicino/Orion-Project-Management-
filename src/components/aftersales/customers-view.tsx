@@ -23,7 +23,7 @@ const CUSTOMER_SORTS: Option<"name" | "tickets" | "sites">[] = [
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { shortWhen } from "@/lib/aftersales-model";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, codeAndName } from "@/lib/utils";
 import type { AsContact, AsCustomer, AsLookups, AsSite, ProjectOption, TicketRow } from "@/types/aftersales";
 import { NewTicketButton } from "./new-ticket-dialog";
 import { WarrantyBadge } from "./pills";
@@ -142,7 +142,7 @@ function ContactDialog({ customerId, contact, onClose }: { customerId: string; c
   );
 }
 
-const projectLabel = (p: ProjectOption) => (p.code ? `${p.code} – ${p.name}` : p.name);
+const projectLabel = (p: ProjectOption) => codeAndName(p.name, p.code);
 
 function SiteDialog({ customerId, site, projects, onClose }: { customerId: string; site: AsSite | null; projects: ProjectOption[]; onClose: () => void }) {
   const router = useRouter();

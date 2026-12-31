@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-23-calmer-attention",
+    date: "2027-01-23",
+    title: "🧭 Calmer Needs attention, tidier Today",
+    body: "Needs attention: overdue tickets are High — Critical (solid red) only when Urgent or more than 3 days overdue — with quieter buttons, and several overdue tasks in one project grouped under its name. Managers' Today shows material requests waiting for someone to act, like the admin view. Today on a computer fills both columns without big gaps. Search and other lists no longer repeat a project code that's already in the name. Aftersales Report and Settings tabs now show only for the people who run Aftersales.",
+    help: "/help#queues",
+  },
+  {
     id: "2027-01-22-launch-check",
     date: "2027-01-22",
     title: "🧹 Small fixes before launch",

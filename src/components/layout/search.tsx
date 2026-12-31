@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasRole } from "@/lib/auth/roles";
 import { isOpenTask } from "@/lib/board";
 import { KIND_LABEL, assignedTaskHits, assignedTicketHits, generalTaskHits, nextIndex, paletteSections, type PaletteItem } from "@/lib/palette";
-import { RECENT_KEY, addRecent, codeVariants, helpHits, projectCodeHits, readRecent, type SearchHit, type SearchKind } from "@/lib/search";
+import { RECENT_KEY, addRecent, codeVariants, helpHits, projectCodeHits, readRecent, type SearchHit, type SearchKind, tidyHit } from "@/lib/search";
 import { OPEN_TICKET_STATUSES } from "@/lib/status";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -128,7 +128,7 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
   const show = useCallback(() => {
     // Each time it opens: a fresh, empty search (not what was typed last time).
     setQ("");
-    setRecent(readRecent(localStorage.getItem(RECENT_KEY)));
+    setRecent(readRecent(localStorage.getItem(RECENT_KEY)).map(tidyHit));
     setActive(0);
     setOpen(true);
     void loadAssigned();
@@ -180,7 +180,7 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
       if (mine !== seq.current) return;
       setBusy(false);
       setMissing(!!error && /search_all/.test(error.message));
-      const found = error ? [] : ((data ?? []) as SearchHit[]);
+      const found = error ? [] : ((data ?? []) as SearchHit[]).map(tidyHit);
       setHits([...found, ...projectCodeHits(byCode, text, found)]);
       setDoneFor(text);
       setActive(0);

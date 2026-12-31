@@ -3,7 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ProgressBar } from "@/components/ui/progress";
 import { todayISO } from "@/lib/board";
 import type { GanttInput } from "@/lib/gantt/layout";
-import { formatDate } from "@/lib/utils";
+import { formatDate, extraCode } from "@/lib/utils";
 import { SharedGantt } from "./shared-gantt";
 
 export type Shared = {
@@ -78,7 +78,7 @@ export function SharedProjectView({ shared, clientLogo }: { shared: Shared; clie
       <div className="mb-6">
         <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{project.name}</h1>
         <p className="mt-1 text-muted-foreground">
-          {[project.client?.name, project.code, `Updated ${formatDate(shared.generated_at)}`].filter(Boolean).join(" · ")}
+          {[project.client?.name, extraCode(project.name, project.code), `Updated ${formatDate(shared.generated_at)}`].filter(Boolean).join(" · ")}
         </p>
       </div>
 

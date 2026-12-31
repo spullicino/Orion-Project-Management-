@@ -174,7 +174,8 @@ describe("Crew view (managers)", () => {
     expect(order(html)).toEqual(["dispatch", "crew", "blockers", "board"]);
   });
   it("exceptions only: zero rows (nobody booked, away, due soon, late materials) are left out", () => {
-    expect(rows(html)).toEqual(["unassigned", "clashes", "unscheduled", "forgot", "not-in", "overdue", "waiting"]);
+    // 16B: waiting material requests (nobody has acted) are a blocker for managers too, as on the admin view.
+    expect(rows(html)).toEqual(["unassigned", "clashes", "unscheduled", "forgot", "not-in", "overdue", "materials-new", "waiting"]);
     expect(html).not.toContain('data-today-row="nobody"');
     expect(html).not.toContain('data-today-row="away"');
   });
@@ -193,7 +194,7 @@ describe("Crew view (managers)", () => {
   it("all clear: a quiet line, not a card of zeros", () => {
     const calm = renderToStaticMarkup(
       createElement(CrewDayView, {
-        day: team({ tickets: { open: 0, unassigned: 0, unscheduled: 0, waiting: 0, overdue: 0, dueSoon: 0 }, bookings: { today: 0, clashes: 0, clashDay: null, nobody: 0, nobodyDay: null }, crew: { inNow: 0, forgot: 0, away: 0, notIn: 0, onLeave: 0 }, updates: { posted: 0, missing: [] } }),
+        day: team({ tickets: { open: 0, unassigned: 0, unscheduled: 0, waiting: 0, overdue: 0, dueSoon: 0 }, bookings: { today: 0, clashes: 0, clashDay: null, nobody: 0, nobodyDay: null }, crew: { inNow: 0, forgot: 0, away: 0, notIn: 0, onLeave: 0 }, updates: { posted: 0, missing: [] }, materials: { open: 2, waiting: 0, late: 0 } }),
       }),
     );
     expect(rows(calm)).toEqual([]);

@@ -12,7 +12,7 @@ import { MATERIAL_STATUS, TICKET_STATUS } from "@/lib/status";
 import type { createClient } from "@/lib/supabase/server";
 import { isOverdue, notPosted } from "@/lib/today";
 import { fullName } from "@/lib/utils";
-import { dailyUpdateDueAt, inScope, mergeVisits, type AttentionItem, type InboxAction, type WorkItem, type WorkScope } from "@/lib/work";
+import { dailyUpdateDueAt, inScope, mergeVisits, overdueTicketSeverity, type AttentionItem, type InboxAction, type WorkItem, type WorkScope } from "@/lib/work";
 import type { GeneralTask } from "@/types/general-tasks";
 import type { MaterialListItem } from "@/types/materials";
 import type { MyTask } from "@/types/board";
@@ -23,6 +23,8 @@ export type WorkAccess = { aftersales: ModuleLevel | null; attendance: ModuleLev
 type Me = Pick<Profile, "id" | "role">;
 
 const OPEN_TICKETS = ["new", "assigned", "in_progress", "waiting"] as const;
+/** Overdue tasks of one project go under one heading on Needs attention (when there are 2+). */
+const taskGroup = (projectId: string, name: string) => ({ key: `project:${projectId}`, label: name, href: `/projects/${projectId}/board` });
 const OPEN_MATERIALS = ["requested", "ordered", "partly_delivered"] as const;
 type Name = { first_name: string | null; last_name: string | null; email?: string | null };
 const nameOf = (p: Name | null | undefined) => (p ? fullName({ first_name: p.first_name, last_name: p.last_name, email: p.email ?? null }) : null);
@@ -460,7 +462,7 @@ export async function loadNeedsAttention(supabase: Db, me: Me, access: WorkAcces
       part("tickets", async () => {
         let q = supabase
           .from("as_tickets")
-          .select("id, number, subject, status, assigned_to, customer_id, created_at, first_response_at, first_response_due, resolve_due, paused_since")
+          .select("id, number, subject, status, priority, assigned_to, customer_id, created_at, first_response_at, first_response_due, resolve_due, paused_since")
           .in("status", [...OPEN_TICKETS])
           .order("created_at")
           .limit(500);
@@ -471,7 +473,10 @@ export async function loadNeedsAttention(supabase: Db, me: Me, access: WorkAcces
         const out: AttentionItem[] = [];
         for (const t of rows) {
           const base = { title: `#${t.number} ${t.subject}`, context: customers.get(t.customer_id ?? "") ?? null, href: `/aftersales/tickets/${t.number}`, owner: t.assigned_to };
-          if (isOverdue(t, nowMs)) out.push({ ...base, key: `overdue-ticket:${t.id}`, kind: "overdue-ticket", since: !t.first_response_at && t.first_response_due && Date.parse(t.first_response_due) < nowMs ? t.first_response_due : t.resolve_due, action: "Open ticket" });
+          if (isOverdue(t, nowMs)) {
+            const since = !t.first_response_at && t.first_response_due && Date.parse(t.first_response_due) < nowMs ? t.first_response_due : t.resolve_due;
+            out.push({ ...base, key: `overdue-ticket:${t.id}`, kind: "overdue-ticket", since, severity: overdueTicketSeverity(t.priority, since, nowMs), action: "Open ticket" });
+          }
           else if (!t.assigned_to) out.push({ ...base, key: `unassigned:${t.id}`, kind: "unassigned", since: t.created_at, action: "Assign" });
           else if (t.status === "waiting") out.push({ ...base, key: `waiting:${t.id}`, kind: "waiting-client", since: t.paused_since ?? t.created_at, action: "Chase customer" });
           // An overdue ticket nobody has is overdue (worse) — still say it has nobody.
@@ -489,7 +494,7 @@ export async function loadNeedsAttention(supabase: Db, me: Me, access: WorkAcces
         const r = await supabase.rpc("get_my_tasks");
         return (need(r) as unknown as MyTask[])
           .filter((t) => !t.completed_at && !t.status?.is_done && t.due_date && t.due_date < today)
-          .map((t) => ({ key: `overdue-task:${t.id}`, kind: "overdue-task" as const, title: t.title, context: t.project.name, since: t.due_date, href: `/projects/${t.project_id}/board?task=${t.id}`, action: "Update", owner: me.id }));
+          .map((t) => ({ key: `overdue-task:${t.id}`, kind: "overdue-task" as const, title: t.title, context: t.project.name, since: t.due_date, href: `/projects/${t.project_id}/board?task=${t.id}`, action: "Update", owner: me.id, group: taskGroup(t.project_id, t.project.name) }));
       }
       const rows = need(
         await supabase
@@ -511,6 +516,7 @@ export async function loadNeedsAttention(supabase: Db, me: Me, access: WorkAcces
         href: `/projects/${t.project_id}/board?task=${t.id}`,
         action: "Update",
         owner: t.task_assignees[0]?.user_id ?? null,
+        group: taskGroup(t.project_id, t.projects.name),
       }));
     }),
   );

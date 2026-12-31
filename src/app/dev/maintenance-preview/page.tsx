@@ -47,7 +47,7 @@ export default async function MaintenancePreview({ searchParams }: { searchParam
   ];
   return (
     <DevMain shell={(await searchParams).shell === "1"} className="mx-auto max-w-5xl p-4 md:p-8">
-      <AftersalesTabs />
+      <AftersalesTabs canManage />
       {page === "home" ? (
         <MaintHome plans={plans} meId="me" today={today} manager />
       ) : page === "report" ? (

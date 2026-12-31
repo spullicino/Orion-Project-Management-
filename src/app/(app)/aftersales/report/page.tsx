@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { ReportView } from "@/components/aftersales/report-view";
 import { PageHeader } from "@/components/layout/page-header";
 import { loadLookups } from "@/lib/data/aftersales";
+import { redirect } from "next/navigation";
+import { canManageAftersales } from "@/lib/aftersales-model";
 import { requireModule } from "@/lib/modules";
 import type { ReportTicket } from "@/lib/aftersales-report";
 import { createClient } from "@/lib/supabase/server";
@@ -18,7 +20,9 @@ function monthRange(ym: string) {
 }
 
 export default async function ReportPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
-  await requireModule("aftersales");
+  const { profile, level } = await requireModule("aftersales");
+  // Report and Settings are for people who run Aftersales; others go back with "no access" (Prompt 16B).
+  if (!canManageAftersales(profile.role, level)) redirect("/home?denied=1");
   const now = nowMs();
   const thisMonth = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Malta", year: "numeric", month: "2-digit" }).format(new Date(now));
   const months = Array.from({ length: 12 }, (_, i) => {

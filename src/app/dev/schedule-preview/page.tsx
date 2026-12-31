@@ -57,7 +57,7 @@ export default async function SchedulePreview({ searchParams }: { searchParams: 
   const view: View = sp.view === "day" || sp.view === "month" ? sp.view : "week";
   return (
     <DevMain shell={sp.shell === "1"} className="mx-auto max-w-5xl p-4 md:p-8">
-      {!off && <AftersalesTabs />}
+      {!off && <AftersalesTabs canManage />}
       {sp.page === "ticket" ? (
         <BookingsSection target={targets[0]} bookings={bookings.slice(0, 1)} people={people} canWork today={today} />
       ) : (

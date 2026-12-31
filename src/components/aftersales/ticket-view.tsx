@@ -32,7 +32,7 @@ import { TICKET_MEANS } from "@/lib/aftersales-model";
 import { hideCidPlaceholders, slaInfo, TICKET_PRIORITIES, TICKET_PRIORITY, TICKET_STATUS, TICKET_STATUSES, ticketRef } from "@/lib/aftersales";
 import { uploadWithProgress } from "@/lib/offline/upload";
 import { greetingName } from "@/lib/mail/rules";
-import { cn } from "@/lib/utils";
+import { cn, codeAndName } from "@/lib/utils";
 import type { AsLookups, TicketDetail, TicketMessage } from "@/types/aftersales";
 import type { TicketPatch } from "@/lib/validation/aftersales";
 import type { TicketStatus } from "@/types/database";
@@ -528,8 +528,7 @@ export function TicketView({
             )}
             {siteProject && (
               <Link href={`/projects/${siteProject.id}/board`} className="inline-flex min-h-9 items-center gap-1 text-sm text-primary hover:underline">
-                <FolderKanban className="size-4 shrink-0" aria-hidden /> Original project: {siteProject.code ? `${siteProject.code} – ` : ""}
-                {siteProject.name}
+                <FolderKanban className="size-4 shrink-0" aria-hidden /> Original project: {codeAndName(siteProject.name, siteProject.code)}
               </Link>
             )}
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t pt-3 text-sm" data-ticket-model>

@@ -30,6 +30,16 @@ export const AFTERSALES_TABS = [
   { href: "/aftersales/settings", label: "Settings" },
 ] as const;
 
+/** Report and Settings: for Aftersales managers, and managers / administrators by role (Prompt 16B). */
+export const AFTERSALES_MANAGE_HREFS: readonly string[] = ["/aftersales/report", "/aftersales/settings"];
+export function canManageAftersales(role: string, level: string | null): boolean {
+  return level === "manager" || role === "manager" || role === "admin";
+}
+/** The tabs this person sees: everyone with Aftersales gets Tickets, Visits and Maintenance. */
+export function aftersalesTabsFor(canManage: boolean) {
+  return AFTERSALES_TABS.filter((t) => canManage || !AFTERSALES_MANAGE_HREFS.includes(t.href));
+}
+
 /** Booked visits split for the Visits page: today, coming up, and past ones nobody started (to sort out). */
 export function visitBuckets(bookings: Booking[], today: string) {
   const day = (b: Booking) => bookingTimes(b).day;

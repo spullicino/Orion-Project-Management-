@@ -46,7 +46,7 @@ describe("Prompt 12 · naming: Visits (not a second Schedule), one Clients & sit
   it("Aftersales tabs: Tickets · Visits · Maintenance · Report · Settings — no Schedule, no customer list", () => {
     expect(AFTERSALES_TABS.map((t) => t.label)).toEqual(["Tickets", "Visits", "Maintenance", "Report", "Settings"]);
     expect(AFTERSALES_TABS.map((t) => t.href)).toContain("/aftersales/visits");
-    expect(src("src/components/aftersales/aftersales-tabs.tsx")).toContain("const TABS = AFTERSALES_TABS.map(");
+    expect(src("src/components/aftersales/aftersales-tabs.tsx")).toContain("const TABS = aftersalesTabsFor(canManage);");
     expect(CUSTOMERS_AND_SITES).toBe("Clients & sites");
   });
   it("each label once across the menu and the Aftersales tabs, for every person with Aftersales", () => {

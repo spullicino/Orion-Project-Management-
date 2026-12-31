@@ -251,6 +251,8 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "Unassigned and overdue tickets, overdue tasks, materials waiting for parts or to be ordered, missed punch-outs, missing Daily Updates and anything not sent from this phone.",
           "Worst first, then the oldest; every row says how long it has been waiting or overdue.",
+          "An overdue ticket is **High**. It's **Critical** (solid red) only when the ticket is **Urgent** or more than 3 days overdue — so red stands out.",
+          "Two or more overdue tasks in one project are grouped under the project's name; press the name to open its board.",
           "Managers see the work they look after; everyone else sees their own. Tap a chip to see one kind only — its number is the list it opens.",
           "A missing Daily Update only shows from 16:00 (Malta time), Monday to Saturday — before that the day isn't over.",
         ],
@@ -1399,6 +1401,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Plans with **Date to confirm**: if a plan is still without a date after 14 days, the person it's given to (or the managers, if nobody has it) gets “Still needs a date” — then once a week until a date is set.",
           "Renewals with a **notice to cancel**: a reminder a week before the last day to cancel, and on the day.",
           "The **Maintenance due** card on Home shows what's due for you (managers also see everything overdue, and plans nobody has), plus how many plans **need a date**. Move or hide it with **Arrange** on Home.",
+          "**Report** and **Settings** (tabs at the top of Aftersales) are for Aftersales managers, managers and administrators. Technicians see Tickets, Visits and Maintenance.",
           "**Maintenance** → **Report**: pick a month to see what was done, how much was on time, what's still open, how many plans are waiting for a date, and a count per person. Download it for Excel or print it.",
         ],
         tip: "Turn the reminders off in **Profile** → **Notifications** (Maintenance). Reminders go to Orion staff only — not to clients.",

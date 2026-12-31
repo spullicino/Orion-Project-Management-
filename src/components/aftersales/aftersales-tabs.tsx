@@ -2,24 +2,23 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AFTERSALES_TABS } from "@/lib/aftersales-model";
+import { aftersalesTabsFor } from "@/lib/aftersales-model";
 import { cn } from "@/lib/utils";
 
 /**
  * Tickets · Visits · Maintenance · Report · Settings. "Visits" (not "Schedule" — that's the calendar
  * in the top bar), and no customer list here: clients have one home, Clients & sites.
+ * Report and Settings only for people who run Aftersales (`canManage`).
  */
-const TABS = AFTERSALES_TABS.map((t) => ({
-  ...t,
-  match: (p: string) => (t.href === "/aftersales" ? p === "/aftersales" || p.startsWith("/aftersales/tickets") : p.startsWith(t.href)),
-}));
+const match = (href: string, p: string) => (href === "/aftersales" ? p === "/aftersales" || p.startsWith("/aftersales/tickets") : p.startsWith(href));
 
-export function AftersalesTabs() {
+export function AftersalesTabs({ canManage }: { canManage: boolean }) {
   const pathname = usePathname();
+  const TABS = aftersalesTabsFor(canManage);
   return (
     <nav aria-label="Aftersales" className="-mx-4 mb-5 flex gap-1 overflow-x-auto border-b px-4 md:mx-0 md:px-0">
       {TABS.map((t) => {
-        const active = t.match(pathname);
+        const active = match(t.href, pathname);
         return (
           <Link
             key={t.href}

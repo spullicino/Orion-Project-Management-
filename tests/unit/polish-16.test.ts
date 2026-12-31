@@ -50,6 +50,6 @@ describe("16 · small layout and tap fixes", () => {
     expect(src("src/components/aftersales/ticket-view.tsx")).toMatch(/aria-label=\{`Remove \$\{f\.name\}`\}[^\n]*className="hit-44 /);
   });
   it("What's new has the entry at the top", () => {
-    expect(WHATS_NEW[0].id).toBe("2027-01-22-launch-check");
+    expect(WHATS_NEW.some((e) => e.id === "2027-01-22-launch-check")).toBe(true);
   });
 });

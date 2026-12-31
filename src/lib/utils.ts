@@ -57,6 +57,12 @@ export function readableTextOn(bg: string): "#0f172a" | "#ffffff" {
 }
 
 /** A code worth showing next to a name: not when the name already says it ("VAL-001 Valletta" + "VAL-001"). */
+/** "VAL-001 – Valletta Office Fit-out", or just the name when the name already has the code in it. */
+export function codeAndName(name: string, code: string | null | undefined) {
+  const c = extraCode(name, code);
+  return c ? `${c} – ${name}` : name;
+}
+
 export function extraCode(name: string, code: string | null | undefined) {
   const c = code?.trim();
   if (!c) return null;

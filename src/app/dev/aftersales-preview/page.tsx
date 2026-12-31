@@ -143,7 +143,7 @@ export default async function AftersalesPreview({ searchParams }: { searchParams
     );
   return (
     <>
-      <AftersalesTabs />
+      <AftersalesTabs canManage />
       <PageHeader title="Tickets" description="Aftersales requests from customers." actions={<NewTicketButton lookups={lookups} openOnLoad={sp.new === "1"} />} />
       <div className="grid gap-4">
         <TicketList tickets={tickets} empty="" nowMs={now} />

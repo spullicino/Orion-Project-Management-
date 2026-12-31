@@ -205,7 +205,7 @@ export const SEVERITY_LABEL: Record<Severity, string> = { critical: "Critical", 
 
 export type AttentionKind = "unassigned" | "overdue-ticket" | "overdue-task" | "waiting-client" | "waiting-parts" | "to-order" | "missing-punch" | "missing-update" | "sync";
 export const ATTENTION_KINDS: { key: AttentionKind; label: string; one: string; severity: Severity; verb: string }[] = [
-  { key: "overdue-ticket", label: "Overdue tickets", one: "Overdue ticket", severity: "critical", verb: "Overdue" },
+  { key: "overdue-ticket", label: "Overdue tickets", one: "Overdue ticket", severity: "high", verb: "Overdue" },
   { key: "unassigned", label: "Unassigned tickets", one: "Unassigned ticket", severity: "high", verb: "Waiting" },
   { key: "overdue-task", label: "Overdue tasks", one: "Overdue task", severity: "high", verb: "Overdue" },
   { key: "waiting-parts", label: "Waiting for parts", one: "Waiting for parts", severity: "high", verb: "Overdue" },
@@ -217,7 +217,7 @@ export const ATTENTION_KINDS: { key: AttentionKind; label: string; one: string; 
 ];
 /** When each kind shows up on Needs attention (said on the page, so nobody has to guess the thresholds). */
 export const ATTENTION_RULES: Record<AttentionKind, string> = {
-  "overdue-ticket": "past its response or fix target (paused tickets don't count)",
+  "overdue-ticket": "past its response or fix target (paused tickets don't count). High; Critical only when it's Urgent or more than 3 days overdue",
   unassigned: "open with nobody on it — from the moment it's created",
   "overdue-task": "past its due day and not done (Malta time)",
   "waiting-parts": "past the needed-by date and not delivered",
@@ -242,7 +242,44 @@ export type AttentionItem = {
   /** Raised above the kind's usual severity (e.g. an urgent material request). */
   severity?: Severity;
   owner?: string | null;
+  /** Rows that belong together (overdue tasks of one project): shown under one heading when there are 2+. */
+  group?: { key: string; label: string; href: string };
 };
+
+/** Overdue tickets are High; Critical is kept for the ones that really are (Prompt 16B). */
+export const CRITICAL_OVERDUE_HOURS = 72;
+export function overdueTicketSeverity(priority: string | null | undefined, since: string | null, nowMs: number): Severity {
+  if (priority === "urgent") return "critical";
+  if (since && nowMs - Date.parse(since) > CRITICAL_OVERDUE_HOURS * 3_600_000) return "critical";
+  return "high";
+}
+
+export type AttentionBlock = { type: "row"; item: AttentionItem } | { type: "group"; key: string; label: string; href: string; items: AttentionItem[] };
+/**
+ * The list as shown: rows that share a group (2+ overdue tasks in one project) come together under one
+ * heading, placed where the group's first (worst, oldest) row would be. Order is otherwise unchanged.
+ */
+export function groupAttention(items: AttentionItem[]): AttentionBlock[] {
+  const sizes = new Map<string, number>();
+  for (const i of items) if (i.group) sizes.set(i.group.key, (sizes.get(i.group.key) ?? 0) + 1);
+  const out: AttentionBlock[] = [];
+  const open = new Map<string, Extract<AttentionBlock, { type: "group" }>>();
+  for (const i of items) {
+    const g = i.group;
+    if (!g || (sizes.get(g.key) ?? 0) < 2) {
+      out.push({ type: "row", item: i });
+      continue;
+    }
+    let block = open.get(g.key);
+    if (!block) {
+      block = { type: "group", key: g.key, label: g.label, href: g.href, items: [] };
+      open.set(g.key, block);
+      out.push(block);
+    }
+    block.items.push(i);
+  }
+  return out;
+}
 
 export const severityOf = (i: AttentionItem): Severity => i.severity ?? attentionKind(i.kind).severity;
 

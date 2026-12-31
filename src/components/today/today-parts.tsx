@@ -14,9 +14,9 @@ const TONE_COUNT: Record<Tone, string> = {
 };
 
 /** A Today section: a heading and its content, in the order the view lists them. */
-export function Section({ id, title, icon: Icon, children, aside }: { id: string; title: string; icon: LucideIcon; children: React.ReactNode; aside?: React.ReactNode }) {
+export function Section({ id, title, icon: Icon, children, aside, className }: { id: string; title: string; icon: LucideIcon; children: React.ReactNode; aside?: React.ReactNode; className?: string }) {
   return (
-    <section aria-labelledby={`today-${id}`} data-today-section={id} className="min-w-0">
+    <section aria-labelledby={`today-${id}`} data-today-section={id} className={cn("min-w-0", className)}>
       <div className="mb-2 flex min-h-8 items-center gap-2">
         <Icon className="size-5 shrink-0 text-primary" aria-hidden />
         <h2 id={`today-${id}`} className="flex-1 text-base font-semibold">
@@ -132,9 +132,10 @@ export type Metric = { key: string; label: string; value: number; href: string }
 export function MetricGrid({ items }: { items: Metric[] }) {
   if (!items.length) return null;
   return (
-    <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+    // Wrapping cards that grow to fill their row: 5 numbers never leave an empty slot (Prompt 16B).
+    <ul className="flex flex-wrap gap-2" data-metric-grid>
       {items.map((m) => (
-        <li key={m.key}>
+        <li key={m.key} className="min-w-0 flex-1 basis-[calc(50%-0.25rem)] sm:basis-36">
           <Link
             href={m.href}
             data-today-metric={m.key}

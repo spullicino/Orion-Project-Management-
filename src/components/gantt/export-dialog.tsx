@@ -32,7 +32,7 @@ import {
   type TextSize,
 } from "@/lib/gantt/export";
 import { shiftDate, type ColorBy, type GanttInput, type Zoom } from "@/lib/gantt/layout";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, extraCode } from "@/lib/utils";
 import type { Project } from "@/types/board";
 
 // ---------------------------------------------------------------------------
@@ -283,7 +283,7 @@ function ExportForm({
 
   const opts: ExportOptions = useMemo(() => ({ ...s, today, range, groupIds }), [s, today, range, groupIds]);
   const meta: ExportMeta = useMemo(
-    () => ({ projectName: project.name, clientName: project.client?.name, code: project.code, generatedOn: formatDate(new Date()), orionLogo: logos.orion, clientLogo: logos.client }),
+    () => ({ projectName: project.name, clientName: project.client?.name, code: extraCode(project.name, project.code), generatedOn: formatDate(new Date()), orionLogo: logos.orion, clientLogo: logos.client }),
     [project, logos],
   );
   // Days over a long stretch squeezed into one sheet's width come out tiny: say so, and offer a fix.

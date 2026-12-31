@@ -105,10 +105,16 @@ export function NotificationSettings({
       </CardHeader>
       <CardContent className="grid gap-5">
         {/* Searches every part of this card, not only the groups. */}
-        <label className="relative block">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a setting (e.g. leave, quiet, email, test)" aria-label="Find a setting" className="pl-9" />
-        </label>
+        {/* Short placeholder (never cut off); the examples go underneath (Prompt 16B). */}
+        <div className="grid gap-1">
+          <label className="relative block">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" aria-describedby="prefs-find-hint" className="pl-9" data-prefs-find />
+          </label>
+          <p id="prefs-find-hint" className="text-xs text-muted-foreground">
+            e.g. leave, quiet, email, test
+          </p>
+        </div>
         {!found.any && <p className="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground" data-prefs-nomatch>No setting matches “{q}”. Try <em>visit</em>, <em>quiet</em>, <em>email</em> or <em>urgent</em>.</p>}
 
         {/* This device */}

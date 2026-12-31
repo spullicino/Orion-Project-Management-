@@ -1,7 +1,7 @@
 "use client";
 
 import { imageToPngDataUrl } from "@/lib/gantt/export";
-import { formatDate, fullName } from "@/lib/utils";
+import { formatDate, fullName, extraCode } from "@/lib/utils";
 import { MATERIAL_STATUS, type MaterialRequestDetail } from "@/types/materials";
 
 const qty = (n: number) => Number(n).toLocaleString("en-GB", { maximumFractionDigits: 2 });
@@ -46,7 +46,7 @@ export async function buildMaterialPdf(r: MaterialRequestDetail) {
 
   // Details block.
   const rows: [string, string | null][] = [
-    ["Project", [r.project.name, r.project.code].filter(Boolean).join(" · ")],
+    ["Project", [r.project.name, extraCode(r.project.name, r.project.code)].filter(Boolean).join(" · ")],
     ["Client", r.project.client],
     ["Requested by", r.requester ? [fullName(r.requester), r.requester.phone].filter(Boolean).join(" · ") : null],
     ["Needed by", r.needed_by ? `${formatDate(r.needed_by)}${r.urgent ? "  (URGENT)" : ""}` : r.urgent ? "URGENT" : null],

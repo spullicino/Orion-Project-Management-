@@ -2,6 +2,7 @@
  * Search everywhere (database update 0071): grouping the results, and
  * matching the Help guides (in the browser). Pure, so it can be tested.
  */
+import { codeAndName } from "@/lib/utils";
 import type { AppRole } from "@/types/database";
 
 export type SearchKind = "ticket" | "customer" | "site" | "contact" | "project" | "task" | "material" | "help";
@@ -28,6 +29,17 @@ export function fold(s: string): string {
 }
 
 /** Results in display order: groups in SEARCH_GROUPS order, best first inside each; an exact ticket number on top. */
+/**
+ * Search results as shown. The database writes a project as "CODE – name"; when the name already has the
+ * code ("OG5376 – OG5376 Fit-out"), just the name (Prompt 16B).
+ */
+export function tidyHit(h: SearchHit): SearchHit {
+  if (h.kind !== "project") return h;
+  const m = /^(.+?) – (.+)$/.exec(h.title);
+  return m && extraCodeGone(m[2], m[1]) ? { ...h, title: m[2] } : h;
+}
+const extraCodeGone = (name: string, code: string) => name.toLowerCase().includes(code.trim().toLowerCase());
+
 export function groupHits(hits: SearchHit[]): { key: string; label: string; hits: SearchHit[] }[] {
   const groups = SEARCH_GROUPS.map((g) => ({
     key: g.key,
@@ -106,7 +118,7 @@ export function projectCodeHits(rows: { id: string; code: string | null; name: s
     .map((p) => ({
       kind: "project" as const,
       id: p.id,
-      title: p.code ? `${p.code} – ${p.name}` : p.name,
+      title: codeAndName(p.name, p.code),
       subtitle: p.status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()),
       link: `/projects/${p.id}/board`,
       score: variants.some((v) => flat(p.code) === v.replace("-", "")) ? 1 : 0.95,
