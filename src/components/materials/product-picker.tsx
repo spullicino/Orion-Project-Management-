@@ -4,7 +4,9 @@ import { Check, PackageSearch, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { pushRecent, readRecent } from "@/lib/recents";
-import { matchesWords, searchWords } from "@/lib/text-search";
+import { searchProducts } from "@/app/(app)/products/actions";
+import { findProducts, mergeProducts } from "@/lib/product-search";
+import { searchWords } from "@/lib/text-search";
 import { cn } from "@/lib/utils";
 import type { Product } from "@/types/materials";
 import { logSearch, useTypingLog } from "./typing-log";
@@ -21,7 +23,10 @@ export function ProductPicker({
   label,
   invalid = false,
   onLeaveEmpty,
+  onFound,
 }: {
+  /** Products the server search found that weren't in the list (to keep them on the phone). */
+  onFound?: (found: Product[]) => void;
   invalid?: boolean;
   /** Focus left the box with nothing in it (for "say what you need" straight away). */
   onLeaveEmpty?: (next: HTMLElement | null) => void;
@@ -45,18 +50,39 @@ export function ProductPicker({
   const listId = useId();
   const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  // While online, the whole catalogue is searched on the server too (the phone's copy can be cut
+  // short); what it finds is added to the list. A moment after the last key, so typing isn't slowed.
+  const [found, setFound] = useState<Product[]>([]);
+  const query = searchWords(text).join(" ");
+  useEffect(() => {
+    if (!open || query.length < 2 || (typeof navigator !== "undefined" && !navigator.onLine)) return;
+    let live = true;
+    const t = setTimeout(async () => {
+      const res = await searchProducts(query).catch(() => null);
+      const list = res?.ok ? (res.data ?? []) : [];
+      if (live && list.length) {
+        setFound((f) => mergeProducts(f, list));
+        onFound?.(list);
+      }
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [open, query, onFound]);
+  const all = useMemo(() => mergeProducts(products, found), [products, found]);
+
   // Nothing typed yet: the products this phone asked for lately come first.
   const [recent] = useState(() => readRecent("products"));
-  const matches = useMemo(() => {
-    const words = searchWords(text);
-    if (!words.length && recent.length) {
-      const byId = new Map(products.map((p) => [p.id, p]));
+  const { matches, total } = useMemo(() => {
+    if (!searchWords(text).length) {
+      const byId = new Map(all.map((p) => [p.id, p]));
       const rec = recent.map((id) => byId.get(id)).filter((p): p is Product => !!p);
-      return [...rec, ...products.filter((p) => !recent.includes(p.id))].slice(0, 30);
+      return { matches: [...rec, ...all.filter((p) => !recent.includes(p.id))].slice(0, 30), total: all.length };
     }
-    const list = products.filter((p) => matchesWords(`${p.name} ${p.category ?? ""} ${p.code ?? ""}`, words));
-    return list.slice(0, 30);
-  }, [products, text, recent]);
+    const r = findProducts(all, text, 30);
+    return { matches: r.shown, total: r.total };
+  }, [all, text, recent]);
   const recentCount = text.trim() ? 0 : matches.filter((p) => recent.includes(p.id)).length;
 
   const pick = (p: Product) => {
@@ -65,10 +91,10 @@ export function ProductPicker({
     setOpen(false);
   };
 
-  const showList = open && products.length > 0 && (matches.length > 0 || text.trim().length > 0);
+  const showList = open && all.length > 0 && (matches.length > 0 || text.trim().length > 0);
   useEffect(() => {
-    if (open) logSearch(label, text, matches.map((p) => p.name));
-  }, [open, text, matches, label]);
+    if (open) logSearch(label, text, matches.map((p) => p.name), total, all.length);
+  }, [open, text, matches, total, all.length, label]);
   return (
     <div className="relative flex-1" data-list-open={showList ? "" : undefined}>
       <Input
@@ -111,7 +137,7 @@ export function ProductPicker({
         className={cn(productId && "border-emerald-600/60 pr-9")}
       />
       <span id={`${listId}-hint`} className="sr-only">
-        {showList ? (matches.length ? `${matches.length} products match — press down arrow to choose one.` : "Not in the product list.") : ""}
+        {showList ? (matches.length ? `${total} products match — press down arrow to choose one.` : "Not in the product list.") : ""}
       </span>
       {productId && <Check className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-emerald-700 dark:text-emerald-400" aria-label="From the product list" />}
       {showList && (
@@ -153,6 +179,11 @@ export function ProductPicker({
               <span className="shrink-0 text-xs text-muted-foreground">{p.unit}</span>
             </li>,
           ])}
+          {searchWords(text).length > 0 && total > matches.length && (
+            <li role="presentation" className="px-3 py-2 text-xs text-muted-foreground" data-more-products>
+              Best {matches.length} of {total} — type another word to narrow it down.
+            </li>
+          )}
           {!matches.length && (
             <li className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground">
               <PackageSearch className="size-4 shrink-0" aria-hidden /> Not in the product list — it&apos;ll be sent as you typed it.

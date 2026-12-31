@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertCircle, Camera, FolderKanban, ImagePlus, Loader2, Plus, Send, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { editMaterialRequest, loadSuppliers } from "@/app/(app)/materials/actions";
 import { useOutbox } from "@/components/diary/outbox-provider";
@@ -21,8 +21,9 @@ import { cn } from "@/lib/utils";
 import { materialFormErrors } from "@/lib/validation/material-form";
 import { MAX_MATERIAL_PHOTOS } from "@/lib/validation/materials";
 import { COMMON_UNITS, type Product } from "@/types/materials";
+import { mergeProducts } from "@/lib/product-search";
 import { ProductPicker } from "./product-picker";
-import { TypingLogPanel } from "./typing-log";
+import { LoggedInput, TypingLogPanel } from "./typing-log";
 
 const PRODUCTS_CACHE = "orion:products";
 /** The product list is kept on the phone so the picker works without signal. */
@@ -122,6 +123,8 @@ export function MaterialForm({
 }) {
   const { enqueueMaterial } = useOutbox();
   const [catalogue] = useState<Product[]>(() => (productList?.length ? productList : typeof window === "undefined" ? [] : cachedProducts()));
+  // Products the server search found beyond the phone's list are kept on the phone for next time (and offline).
+  const keepFound = useCallback((found: Product[]) => rememberProducts(mergeProducts(cachedProducts(), found)), []);
   const [projectId, setProjectId] = useState(fixedProject ?? (projects?.length === 1 ? projects[0].id : ""));
   const [items, setItems] = useState<MaterialFormItem[]>(() => (start.items?.length ? start.items.map(withRowKey) : [blank()]));
   const [neededBy, setNeededBy] = useState(start.needed_by ?? "");
@@ -312,6 +315,7 @@ export function MaterialForm({
                 <div className="flex gap-2">
                   <ProductPicker
                     products={catalogue}
+                    onFound={keepFound}
                     value={it.name}
                     productId={it.product_id ?? null}
                     label={`Item ${i + 1}`}
@@ -367,7 +371,7 @@ export function MaterialForm({
                     </span>
                   </p>
                 )}
-                <Input value={it.note} onChange={(e) => setItem(i, { note: e.target.value })} placeholder="Note (optional) — size, colour, brand…" aria-label={`Note for item ${i + 1}`} maxLength={300} />
+                <LoggedInput value={it.note} onChange={(e) => setItem(i, { note: e.target.value })} placeholder="Note (optional) — size, colour, brand…" aria-label={`Note for item ${i + 1}`} maxLength={300} />
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm text-muted-foreground">Get it from</span>
                   <div className="w-44">

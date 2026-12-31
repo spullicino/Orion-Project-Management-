@@ -16,7 +16,7 @@ describe("material item text", () => {
     expect(product).toContain("onChange({ name: e.target.value, product: null });");
   });
   it("multi-word search still matches every word", () => {
-    expect(product).toContain("const words = searchWords(text);");
+    expect(product).toContain("findProducts(all, text, 30)");
   });
   it("Send trims the ends but keeps inner spaces; multi-word names pass validation", () => {
     expect(materialFormErrors({ needProject: false, projectId: "", items: [{ name: "Retest item - discard", quantity: "2" }] })).toEqual({});

@@ -37,7 +37,8 @@ describe("product search: every word, any order, part of a word", () => {
     expect(searchItems(items, "fit out").rest.map((i) => i.id)).toEqual(["2"]);
   });
   it("the product list uses it", () => {
-    expect(product).toContain("matchesWords(`${p.name} ${p.category ?? \"\"} ${p.code ?? \"\"}`, words)");
+    // 10F: through findProducts (same word matching, ranked) — see forms-10f.
+    expect(product).toContain("findProducts(all, text, 30)");
   });
 });
 

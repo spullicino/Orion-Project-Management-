@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-09-whole-catalogue",
+    date: "2027-01-09",
+    title: "🗂️ Product search covers the whole catalogue",
+    body: "A material request's item search used to see only the first 1,000 products (A–Z), so some — like the Twin & Earth cable rolls — never showed up. It now searches every product, best matches first, and says when there are more than it shows.",
+    help: "/help#forms",
+  },
+  {
     id: "2027-01-08-item-names",
     date: "2027-01-08",
     title: "📦 Item names typed on iPhones keep their spaces",
