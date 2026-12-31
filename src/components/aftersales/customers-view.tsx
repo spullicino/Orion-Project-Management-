@@ -405,7 +405,7 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, today, 
         search={
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <Input value={search.text} onChange={(e) => search.change(e.target.value)} onBlur={search.flush} placeholder="Customer, contact, email or site" aria-label="Find a customer" className="pl-9" />
+            <Input value={search.text} onChange={(e) => search.change(e.target.value)} onBlur={search.flush} placeholder="Search customers" title="Customer, contact, email or site" aria-label="Find a customer" className="pl-9" />
           </div>
         }
       >

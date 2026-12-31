@@ -144,7 +144,7 @@ describe("filters you can see; phones; shareable", () => {
   it("chips with × and a result count; Filters button with how many are on; scroll fade", () => {
     const c = src("src/components/lists/list-controls.tsx");
     expect(c).toContain("aria-label={`Remove filter: ${c.label}`}");
-    expect(c).toContain("data-result-count={count}");
+    expect(c).toContain("data-result-count={pending ? undefined : count}");
     expect(c).toContain("data-filters-button");
     expect(c).toContain("data-scroll-fade");
     // 8B: each change is a history step.

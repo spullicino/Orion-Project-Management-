@@ -150,7 +150,7 @@ export function TicketsBrowser({
             }}
           >
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <Input value={search.text} onChange={(e) => search.change(e.target.value)} onBlur={search.flush} placeholder="OGT number, subject, customer or site" aria-label="Search tickets" className="pl-9" enterKeyHint="search" />
+            <Input value={search.text} onChange={(e) => search.change(e.target.value)} onBlur={search.flush} placeholder="Search tickets" title="OGT number, subject, customer or site" aria-label="Search tickets (OGT number, subject, customer or site)" className="pl-9" enterKeyHint="search" />
           </form>
         }
       >
@@ -160,6 +160,7 @@ export function TicketsBrowser({
         <FilterSelect label="Priority" all="All priorities" value={params.get("priority") ?? ""} onChange={(v) => set({ priority: v || null })} options={TICKET_PRIORITIES.map((p) => ({ value: p, label: TICKET_PRIORITY[p].label }))} />
       </FilterBar>
       <ActiveFilters
+        pending={pending}
         count={rows.length}
         noun={rows.length === 1 ? "ticket" : rows.length >= 300 ? "tickets (the first 300 — narrow it down)" : "tickets"}
         chips={chips}

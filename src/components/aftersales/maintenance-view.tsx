@@ -129,7 +129,7 @@ export function MaintenanceView({
                 value={search.text}
                 onChange={(e) => search.change(e.target.value)}
                 onBlur={search.flush}
-                placeholder="Customer, site, plan or supplier"
+                placeholder="Search plans" title="Customer, site, plan or supplier"
                 aria-label="Search plans"
                 className="pl-9"
               />

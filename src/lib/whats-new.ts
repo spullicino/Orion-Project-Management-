@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-02-lists-fixes",
+    date: "2027-01-02",
+    title: "🧹 List fixes",
+    body: "Clear all and removing a filter on Aftersales now always update the list and its counts. Tab rows on phones show an arrow on each side with more (tap it to scroll). Tasks I gave shows an empty Still open properly, Group by project works with any sort, and lists say “Updating…” while they catch up.",
+    help: "/help#lists",
+  },
+  {
     id: "2027-01-02-lists-tidy",
     date: "2027-01-02",
     title: "🗂️ Lists, tidied",

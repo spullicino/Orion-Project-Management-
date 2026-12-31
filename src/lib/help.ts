@@ -111,7 +111,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "The tabs at the top are saved views — e.g. Tickets: **New, Unassigned, Today, Overdue, Waiting, Mine, All**. The number on a tab is the list it opens (with the filters you have on).",
           "Every filter that's on shows as a chip under the search, with how many rows there are. Tap **×** on a chip to remove it, or **Clear all**.",
-          "On a phone, tap **Filters** for sort and filters (the number on it says how many are on). Swipe the tabs sideways for more — the fade at the edge means there's more.",
+          "On a phone, tap **Filters** for sort and filters (the number on it says how many are on). Swipe the tabs sideways for more — an arrow at the edge means there's more that way (tap it to scroll).",
           "The address keeps the view, filters and sort, so you can bookmark a list or send the link to a colleague. **Back** steps through the views and filters you chose.",
           "A sort other than the usual one shows as a chip too (e.g. “Sorted: Oldest first”) — the number on **Filters** is the number of chips.",
           "**Blocked** (My Tasks) = a project task set to “Stuck”, or a general task set to “Waiting”. **Today** (Tickets) = a visit booked today, or a response / fix due today (Malta time).",

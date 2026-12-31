@@ -150,7 +150,7 @@ export function ProjectsBrowser({ projects, templateList = null, empty }: { proj
             search={
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <Input value={search.text} onChange={(e) => search.change(e.target.value)} onBlur={search.flush} placeholder="Find a project — name, code or client" aria-label="Find a project" className="pl-9 pr-10" />
+                <Input value={search.text} onChange={(e) => search.change(e.target.value)} onBlur={search.flush} placeholder="Search projects" title="Name, code or client" aria-label="Find a project" className="pl-9 pr-10" />
                 {search.text && (
                   <button type="button" aria-label="Clear search" onClick={search.clear} className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground">
                     <X className="size-4" aria-hidden />
@@ -185,7 +185,7 @@ export function ProjectsBrowser({ projects, templateList = null, empty }: { proj
           </FilterBar>
           <ActiveFilters
             count={shown.length}
-            noun={shown.length === 1 ? "project" : "projects"}
+            noun={templates ? (shown.length === 1 ? "template" : "templates") : shown.length === 1 ? "project" : "projects"}
             chips={chips}
             onClearAll={() => {
               search.reset();

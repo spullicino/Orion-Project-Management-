@@ -28,8 +28,7 @@ describe("1. resolved / closed tickets are never changed from the list", () => {
 
 describe("2. tab strips on phones", () => {
   it("a fade on each side with more to see; the chosen tab is scrolled into view (deep links too)", () => {
-    expect(controls).toContain('data-scroll-fade="left"');
-    expect(controls).toContain('data-scroll-fade="right"');
+    expect(controls).toContain("data-scroll-fade={side}"); // 8C: one per side (left / right)
     expect(controls).toContain("querySelector<HTMLElement>('[aria-selected=\"true\"], [aria-current=\"page\"]')");
     expect(controls).toContain("}, [current]);");
     expect(controls).toContain('<ScrollRow label={label} role="tablist" current={current}>');

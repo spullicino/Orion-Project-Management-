@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownUp, Download, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDownUp, ChevronLeft, ChevronRight, Download, Loader2, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
@@ -102,20 +102,53 @@ export function useServerUrlState() {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [qs, setQs] = useOptimistic(params.toString(), (_now: string, next: string) => next);
-  const set = useCallback(
-    (patch: Patch) => {
-      const next = apply(qs, patch);
-      if (next === qs) return;
+  // The address we last asked for. Each change starts from it — never from what an older render saw —
+  // so two quick changes (a chip, then Clear all) can't undo each other.
+  const intended = useRef(params.toString());
+  const url = params.toString();
+  const go = useCallback(
+    (next: string) => {
       start(() => {
         setQs(next);
         // A step in the history: Back returns to the previous view / filters.
         router.push(next ? `${pathname}?${next}` : pathname, { scroll: false });
       });
     },
-    [qs, pathname, router, setQs],
+    [pathname, router, setQs],
+  );
+  // Back / Forward: the address the browser went to is now the one we want.
+  useEffect(() => {
+    const onPop = () => void (intended.current = window.location.search.replace(/^\?/, ""));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  // When loading has finished, the address (and so the list, counts and chips) must be the one asked
+  // for. If a change was overtaken and didn't land, ask once more — never leave the list behind it.
+  const retried = useRef<string | null>(null);
+  useEffect(() => {
+    if (pending || url === intended.current) return;
+    if (retried.current === intended.current) {
+      intended.current = url; // tried twice: accept what the page shows rather than loop
+      return;
+    }
+    retried.current = intended.current;
+    go(intended.current);
+  }, [url, pending, go]);
+  const set = useCallback(
+    (patch: Patch) => {
+      const next = apply(intended.current, patch);
+      if (next === intended.current) return;
+      intended.current = next;
+      retried.current = null;
+      go(next);
+    },
+    [go],
   );
   return [new URLSearchParams(qs), set, pending] as const;
 }
+
+/** Width of the edge fade + arrow (w-16). */
+const FADE_PX = 64;
 
 /** A row that scrolls sideways on phones, with a fade at the edge while there's more to see. */
 export function ScrollRow({ label, children, className, role = "navigation", current }: { label: string; children: React.ReactNode; className?: string; role?: "navigation" | "tablist" | "group"; /** The chosen tab: brought into view on arrival (deep links) and when it changes. */ current?: string | null }) {
@@ -126,8 +159,11 @@ export function ScrollRow({ label, children, className, role = "navigation", cur
     const on = el?.querySelector<HTMLElement>('[aria-selected="true"], [aria-current="page"]');
     if (!el || !on || el.scrollWidth <= el.clientWidth) return;
     const left = on.offsetLeft - el.offsetLeft;
-    // Only when it's (partly) out of sight: centre it.
-    if (left < el.scrollLeft || left + on.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = left - (el.clientWidth - on.offsetWidth) / 2;
+    // Only when it's (partly) out of sight or under an edge arrow (FADE_PX, where there's more that
+    // way): centre it.
+    const edgeL = el.scrollLeft > 4 ? FADE_PX : 0;
+    const edgeR = el.scrollLeft + el.clientWidth < el.scrollWidth - 4 ? FADE_PX : 0;
+    if (left < el.scrollLeft + edgeL || left + on.offsetWidth > el.scrollLeft + el.clientWidth - edgeR) el.scrollLeft = left - (el.clientWidth - on.offsetWidth) / 2;
   }, [current]);
   useEffect(() => {
     const el = ref.current;
@@ -147,9 +183,26 @@ export function ScrollRow({ label, children, className, role = "navigation", cur
       <div ref={ref} role={role === "navigation" ? undefined : role} aria-label={label} className="flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:flex-wrap md:overflow-visible md:px-0 md:pb-0">
         {children}
       </div>
-      {/* A fade on each side that has more to see (phones). */}
-      {more.left && <span className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-background via-background/70 to-transparent md:hidden" aria-hidden data-scroll-fade="left" />}
-      {more.right && <span className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-background via-background/70 to-transparent md:hidden" aria-hidden data-scroll-fade="right" />}
+      {/* Phones: on each side that has more to see, a fade and a round arrow (tap it to scroll). The
+          chips are white like the page, so a fade alone can't be seen — the arrow is the visible sign.
+          At either end it goes away, so the first / last tab is never covered. */}
+      {(["left", "right"] as const).map((side) =>
+        more[side] ? (
+          <span key={side} data-scroll-fade={side} className={cn("pointer-events-none absolute inset-y-0 flex w-16 items-center md:hidden", side === "left" ? "left-0 justify-start bg-gradient-to-r" : "right-0 justify-end bg-gradient-to-l", "from-background via-background/90 to-transparent")}>
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={side === "left" ? "Scroll back" : "More — scroll on"}
+              onClick={() => ref.current?.scrollBy({ left: (side === "left" ? -0.7 : 0.7) * (ref.current?.clientWidth ?? 300), behavior: "smooth" })}
+              className="pointer-events-auto flex size-11 items-center justify-center"
+            >
+              <span className="flex size-7 items-center justify-center rounded-full border bg-card text-muted-foreground shadow-md">
+                {side === "left" ? <ChevronLeft className="size-4" aria-hidden /> : <ChevronRight className="size-4" aria-hidden />}
+              </span>
+            </button>
+          </span>
+        ) : null,
+      )}
     </div>
   );
 }
@@ -186,19 +239,30 @@ export function ViewTabs({ label, tabs, current, onPick }: { label: string; tabs
   );
 }
 
+/** Chips and Clear all don't take focus: otherwise the search box hands over its text as it loses
+ *  focus — mid-click — which moved the button away (no click) or raced the change. */
+const keepFocus = (e: React.MouseEvent) => e.preventDefault();
+
 export type FilterChip = { key: string; label: string; onRemove: () => void };
 
 /** How many rows, and every filter that's on — each removable. Never hidden, phones included. */
-export function ActiveFilters({ count, noun, chips, onClearAll, extra }: { count: number; noun: string; chips: FilterChip[]; onClearAll?: () => void; extra?: React.ReactNode }) {
+export function ActiveFilters({ count, noun, chips, onClearAll, extra, pending = false }: { count: number; noun: string; chips: FilterChip[]; onClearAll?: () => void; extra?: React.ReactNode; /** The list is catching up with a change: say so (the count is the old one until it arrives). */ pending?: boolean }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm" data-active-filters data-result-count={count} role="status" aria-live="polite">
-      <span className="font-medium" data-result-text>
-        {count} {noun}
-      </span>
+    <div className="flex flex-wrap items-center gap-2 text-sm" data-active-filters data-result-count={pending ? undefined : count} role="status" aria-live="polite">
+      {pending ? (
+        <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground" data-list-loading>
+          <Loader2 className="size-4 animate-spin" aria-hidden /> Updating…
+        </span>
+      ) : (
+        <span className="font-medium" data-result-text>
+          {count} {noun}
+        </span>
+      )}
       {chips.map((c) => (
         <button
           key={c.key}
           type="button"
+          onMouseDown={keepFocus}
           onClick={c.onRemove}
           data-filter-chip={c.key}
           aria-label={`Remove filter: ${c.label}`}
@@ -208,7 +272,7 @@ export function ActiveFilters({ count, noun, chips, onClearAll, extra }: { count
         </button>
       ))}
       {chips.length > 0 && onClearAll && (
-        <button type="button" onClick={onClearAll} className="inline-flex h-11 items-center px-2 text-sm text-muted-foreground underline-offset-2 hover:underline md:h-8" data-clear-filters>
+        <button type="button" onMouseDown={keepFocus} onClick={onClearAll} className="inline-flex h-11 shrink-0 items-center whitespace-nowrap px-2 text-sm text-muted-foreground underline-offset-2 hover:underline md:h-8" data-clear-filters>
           Clear all
         </button>
       )}

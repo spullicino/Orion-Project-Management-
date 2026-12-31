@@ -163,8 +163,8 @@ export function MaterialsView({
     } catch {}
   }, []);
   const [folded, setFolded] = useState<Set<string>>(new Set());
-  // Grouped by project only in the default order (a chosen sort shows one list in that order).
-  const grouped = !projectId && groupOn && !projectFilter && sort === "needed";
+  // Grouped by project (projects with urgent / overdue requests first), each group in the chosen sort.
+  const grouped = !projectId && groupOn && !projectFilter;
   const groups = useMemo(() => groupByProject(shown), [shown]);
 
   const card = (r: MaterialListItem, showProject: boolean) => (
@@ -323,7 +323,7 @@ export function MaterialsView({
                     } catch {}
                   }}
                 />
-                Group by project
+                Group by project{sort !== "needed" && <span className="text-muted-foreground">(sorted inside each)</span>}
               </label>
             )}
           </FilterBar>

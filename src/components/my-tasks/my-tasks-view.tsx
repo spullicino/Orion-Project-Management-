@@ -134,8 +134,9 @@ export function MyTasksView({
   const gaveSort = pick(TASK_SORTS, params.get("gsort"), "due");
   const gaveWho = params.get("to") ?? "";
   const gavePeople = [...new Map(gave.flatMap((t) => t.assignees.map((a) => [a.id, fullName(a)] as const))).entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label }));
+  // The list (and its count) is the chosen view: Still open / Done / All.
   const gaveShown = sortTasks(
-    gave.filter((t) => !gaveWho || t.assignees.some((a) => a.id === gaveWho)),
+    gave.filter((t) => (!gaveWho || t.assignees.some((a) => a.id === gaveWho)) && (gaveView === "all" || (gaveView === "done" ? !!t.completed_at : !t.completed_at))),
     (t) => ({ done: !!t.completed_at, due: t.due_date, statusName: null, priority: t.priority, project: null, title: t.title }),
     gaveSort,
   );
@@ -230,11 +231,16 @@ export function MyTasksView({
                 <FilterSelect label="Given to" all="Everyone" value={gaveWho} onChange={(v) => setParams({ to: v || null })} options={gavePeople} />
               </FilterBar>
               <ActiveFilters count={gaveShown.length} noun={gaveShown.length === 1 ? "task" : "tasks"} chips={gaveChips} onClearAll={() => setParams({ to: null, gsort: null })} />
+              {gaveShown.length === 0 && (
+                <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground" data-empty-view>
+                  {gaveWho ? "None for this person here." : gaveView === "open" ? "Nothing still open — everything you gave is done. 👍" : gaveView === "done" ? "Nothing done in the last 30 days." : "No tasks."}
+                </p>
+              )}
             </>
           )}
           {[
-            { key: "open", label: "Still open", list: gaveView === "done" ? [] : gaveShown.filter((t) => !t.completed_at) },
-            { key: "done", label: "Done (last 30 days)", list: gaveView === "open" ? [] : gaveShown.filter((t) => t.completed_at) },
+            { key: "open", label: "Still open", list: gaveShown.filter((t) => !t.completed_at) },
+            { key: "done", label: "Done (last 30 days)", list: gaveShown.filter((t) => t.completed_at) },
           ]
             .filter((g) => g.list.length)
             .map((g) => (
