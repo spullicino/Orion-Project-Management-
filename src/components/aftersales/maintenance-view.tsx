@@ -1,15 +1,15 @@
 "use client";
 
-import { ArrowDown, ArrowUp, BarChart3, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, List, Plus, Search, SearchX, Wrench, X } from "lucide-react";
+import { ArrowDown, ArrowUp, BarChart3, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, List, Plus, SearchX, Wrench, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
+import { noMatch } from "@/lib/empty-copy";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ticketRef } from "@/lib/aftersales";
 import { DUE_GROUPS, MAINT_KIND, MAINT_KINDS, dueGroup, planGroup, dueLabel, monthGrid, occurrences, repeatLabel, type DueGroup } from "@/lib/maintenance";
 import { cn, formatDate } from "@/lib/utils";
-import { ActiveFilters, ExportButton, FilterBar, FilterSelect, sortChip, SortSelect, useSearchText, useUrlState, ViewTabs, type FilterChip } from "@/components/lists/list-controls";
+import { ActiveFilters, ExportButton, FilterBar, SearchBox, FilterSelect, sortChip, SortSelect, useSearchText, useUrlState, ViewTabs, type FilterChip } from "@/components/lists/list-controls";
 import { everyMonths, inMaintView, MAINT_SORTS, MAINT_VIEWS, maintSortOptions, pick, pickMaintView, type MaintSort } from "@/lib/list-views";
 import { bookHref, MAINT_COLUMNS, sortMaintTable, type MaintSortKey } from "@/lib/aftersales-model";
 import { MAINT_DUE_KIND, TONE } from "@/lib/status";
@@ -85,15 +85,19 @@ export function MaintenanceView({
     ...sortChip(sortOptions, sort, "due", () => setUrl({ sort: null, dir: null }), dir === "desc"),
   ];
 
-  // Nothing in this list: with filters on, say so and offer to clear them (Prompt 15).
-  const filtersOn = chips.some((c) => c.key !== "sort");
-  const listEmpty = filtersOn && !active.length && plans.some((p) => inMaintView(p, view, today)) ? (
+  const typed = search.text.trim();
+  const otherFilters = chips.filter((c) => c.key !== "sort" && c.key !== "q").map((c) => c.label);
+  const inViewTotal = plans.filter((p) => inMaintView(p, view, today)).length;
+  const nm = noMatch({ noun: "plans", query: typed, filters: otherFilters, total: inViewTotal, list: MAINT_VIEWS.find((v) => v.key === view)?.label });
+  const searching = !!typed || otherFilters.length > 0;
+  const listEmpty = searching && !active.length ? (
     <EmptyState
       kind="filtered"
       icon={SearchX}
-      title="No plans match these filters"
-      description={`There are plans in this list, but not with ${chips.filter((c) => c.key !== "sort").map((c) => c.label).join(" and ")}.`}
-      action={{ label: "Clear filters", icon: X, onClick: () => (search.reset(), setUrl({ q: null, type: null, who: null })) }}
+      title={nm.title}
+      description={nm.description}
+      action={{ label: nm.clearLabel, icon: X, onClick: () => (typed ? search.clear() : setUrl({ type: null, who: null })) }}
+      secondaryAction={nm.alsoClearAll ? { label: "Clear all filters", onClick: () => (search.reset(), setUrl({ q: null, type: null, who: null })) } : undefined}
     />
   ) : (
     <EmptyState size="sm" icon={Wrench} title="No plans in this list" description="Other lists have plans — or add a new one." action={canManage ? { label: "New plan", icon: Plus, onClick: () => setAdding(true) } : undefined} />
@@ -136,7 +140,7 @@ export function MaintenanceView({
       <div className="mb-4 grid gap-3">
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
-            <ViewTabs label="Which plans" tabs={MAINT_VIEWS.map((v) => ({ key: v.key, label: v.label, count: counts[v.key] }))} current={view} onPick={(k) => setUrl({ show: k === "all" ? null : k })} />
+            <ViewTabs label="Which plans" filtered={searching} tabs={MAINT_VIEWS.map((v) => ({ key: v.key, label: v.label, count: counts[v.key], total: plans.filter((p) => inMaintView(p, v.key, today)).length }))} current={view} onPick={(k) => setUrl({ show: k === "all" ? null : k })} />
           </div>
           <div className="hidden shrink-0 rounded-lg border p-0.5 md:flex" role="group" aria-label="View">
             {modeButtons}
@@ -145,17 +149,7 @@ export function MaintenanceView({
         <FilterBar
           activeCount={chips.length}
           search={
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-              <Input
-                value={search.text}
-                onChange={(e) => search.change(e.target.value)}
-                onBlur={search.flush}
-                placeholder="Search plans" title="Client, site, plan or supplier"
-                aria-label="Search plans"
-                className="pl-9"
-              />
-            </div>
+            <SearchBox value={search.text} onChange={search.change} onBlur={search.flush} onClear={search.clear} placeholder="Search plans" title="Client, site, plan or supplier" label="Search plans" />
           }
         >
           {/* Wide enough for the longest name ("Due date · latest first") — never cut off. */}
@@ -231,6 +225,8 @@ export function MaintenanceView({
             ) : (
               listEmpty
             )
+          ) : searching && !active.length ? (
+            listEmpty
           ) : (
             DUE_GROUPS.filter((g) => view === "all" || (view === "upcoming" ? g.key === "soon" || g.key === "later" : g.key === view)).map((g) => {
               const rows = active.filter((p) => planGroup(p, today) === g.key);
@@ -256,7 +252,7 @@ export function MaintenanceView({
               );
             })
           )}
-          {view === "upcoming" && !active.length && sort === "due" && <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">Nothing coming up.</p>}
+          {view === "upcoming" && !active.length && sort === "due" && !searching && <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">Nothing coming up.</p>}
           {stopped.length > 0 && view === "all" && (
             <section>
               <Button variant="ghost" size="sm" onClick={() => setShowStopped((s) => !s)}>
@@ -304,6 +300,14 @@ function MaintTable({ rows, today, sort, dir, canBook, back, onSort, muted = fal
   if (!rows.length) return <>{empty ?? <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">No plans in this list.</p>}</>;
   return (
     <div className={cn("overflow-hidden rounded-xl border bg-card", muted && "mt-2 opacity-80")}>
+      {/* What the short column names mean (Prompt 15B). */}
+      {!muted && (
+        <p className="border-b px-3 py-2 text-xs text-muted-foreground" data-maint-legend>
+          <b className="font-semibold text-foreground">Plan</b> = a job that repeats (a service visit, equipment service or renewal) ·{" "}
+          <b className="font-semibold text-foreground">Due</b> = its next date ·{" "}
+          <b className="font-semibold text-foreground">Given to</b> = who does it (“Not given to anyone” = choose someone on the plan).
+        </p>
+      )}
       <table className="w-full text-sm" data-maint-table>
         <thead className="bg-muted/60 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           <tr>
@@ -355,7 +359,7 @@ function MaintTable({ rows, today, sort, dir, canBook, back, onSort, muted = fal
                   )}
                 </td>
                 <td className="px-3 py-2 text-muted-foreground">
-                  {p.assigned_name ?? "Nobody"}
+                  {p.assigned_name ?? <span className="text-amber-800 dark:text-amber-300">Not given to anyone</span>}
                   {p.open_ticket && (
                     <Link href={`/aftersales/tickets/${p.open_ticket.number}`} className="block text-xs font-medium text-primary hover:underline">
                       Job {ticketRef(p.open_ticket.number)}

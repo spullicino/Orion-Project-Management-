@@ -145,3 +145,25 @@
 @media (prefers-reduced-motion: no-preference) {
   .banner-fade { animation: banner-fade 0.5s ease-out; }
 }
+
+/* An invisible hit area of at least 44 × 44px around a small control (Prompt 15B): it looks the same,
+   but a finger or glove that lands just outside it still counts. */
+@utility hit-44 {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    top: min(0px, calc((100% - 44px) / 2));
+    bottom: min(0px, calc((100% - 44px) / 2));
+    left: min(0px, calc((100% - 44px) / 2));
+    right: min(0px, calc((100% - 44px) / 2));
+  }
+}
+
+/* Links inside running text (Prompt 15B): vertical padding on an inline element makes it easier to hit
+   without moving the text around it. Links styled as blocks, flex rows or buttons have their own size. */
+@layer base {
+  :where(main) :where(p, li, dd, td, span, div) > a[href]:not([class*="flex"]):not([class*="block"]):not([class*="grid"]):not([class*="hidden"]):not([class*="size-"]):not([class*="absolute"]) {
+    padding-block: 0.875rem;
+  }
+}

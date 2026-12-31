@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Building2, CalendarClock, Copy, FolderKanban, Globe, KeyRound, Loader2, Mail, MapPin, Pencil, Phone, Plus, Search, Trash2, UserRound } from "lucide-react";
+import { ArrowLeft, Building2, CalendarClock, Copy, FolderKanban, Globe, KeyRound, Loader2, Mail, MapPin, Pencil, Phone, Plus, Trash2, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -12,7 +12,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { ActiveFilters, FilterBar, sortChip, SortSelect, useSearchText, useUrlState } from "@/components/lists/list-controls";
+import { ActiveFilters, FilterBar, SearchBox, sortChip, SortSelect, useSearchText, useUrlState } from "@/components/lists/list-controls";
 import { pick, type Option } from "@/lib/list-views";
 
 const CUSTOMER_SORTS: Option<"name" | "tickets" | "sites">[] = [
@@ -404,10 +404,7 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVis
       <FilterBar
         activeCount={chips.length}
         search={
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <Input value={search.text} onChange={(e) => search.change(e.target.value)} onBlur={search.flush} placeholder="Search clients" title="Client, contact, email or site" aria-label="Find a client" className="pl-9" />
-          </div>
+          <SearchBox value={search.text} onChange={search.change} onBlur={search.flush} onClear={search.clear} placeholder="Search clients" title="Client, contact, email or site" label="Find a client" />
         }
       >
         <SortSelect value={sort} options={CUSTOMER_SORTS} onChange={(k) => setUrl({ sort: k === "name" ? null : k })} />

@@ -3,14 +3,13 @@
 import { NEW_TICKET_EVENT } from "@/components/aftersales/new-ticket-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingArea, Skeleton } from "@/components/ui/skeleton";
-import { Globe, Inbox, Mail, Plus, Search, SearchX, UserRound, X } from "lucide-react";
+import { Globe, Inbox, Mail, Plus, SearchX, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { updateTickets } from "@/app/(app)/aftersales/actions";
-import { ActiveFilters, BulkBar, ExportButton, FilterBar, FilterSelect, sortChip, SortSelect, useSearchText, useServerUrlState, ViewTabs, type FilterChip } from "@/components/lists/list-controls";
-import { Input } from "@/components/ui/input";
+import { ActiveFilters, BulkBar, ExportButton, FilterBar, SearchBox, FilterSelect, sortChip, SortSelect, useSearchText, useServerUrlState, ViewTabs, type FilterChip } from "@/components/lists/list-controls";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useConfirm } from "@/components/ui/confirm";
 import { slaInfo, TICKET_PRIORITIES, TICKET_PRIORITY, TICKET_STATUS, TICKET_VIEWS, ticketRef, type TicketView } from "@/lib/aftersales";
@@ -140,7 +139,7 @@ export function TicketsBrowser({
   return (
     <div className="grid gap-3">
       {dialog}
-      <ViewTabs label="Which tickets" tabs={tabs} current={shownView} onPick={(k) => set({ view: k === "open" ? null : k })} />
+      <ViewTabs label="Which tickets" filtered={filtersOn > 0} tabs={tabs} current={shownView} onPick={(k) => set({ view: k === "open" ? null : k })} />
       <FilterBar
         activeCount={chips.length}
         search={
@@ -152,8 +151,7 @@ export function TicketsBrowser({
               search.flush();
             }}
           >
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <Input value={search.text} onChange={(e) => search.change(e.target.value)} onBlur={search.flush} placeholder="Search tickets" title="OGT number, subject, customer or site" aria-label="Search tickets (OGT number, subject, customer or site)" className="pl-9" enterKeyHint="search" />
+            <SearchBox value={search.text} onChange={search.change} onBlur={search.flush} onClear={search.clear} placeholder="Search tickets" title="OGT number, subject, customer or site" label="Search tickets (OGT number, subject, customer or site)" enterKeyHint="search" />
           </form>
         }
       >
@@ -266,7 +264,7 @@ export function TicketsBrowser({
                   {!quickStatus(t.status) ? (
                     <>
                       <span className="w-28 text-sm" data-readonly="priority">{TICKET_PRIORITY[t.priority].label}</span>
-                      <span className="w-44 truncate text-sm text-muted-foreground" data-readonly="assignee">{t.assignee ?? "Nobody"}</span>
+                      <span className="w-44 truncate text-sm text-muted-foreground" data-readonly="assignee">{t.assignee ?? "Nobody yet"}</span>
                     </>
                   ) : (
                   <>

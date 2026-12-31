@@ -8,10 +8,15 @@ import {
   FileSpreadsheet,
   Loader2,
   Pencil,
+  Package,
   Plus,
-  Search,
+  SearchX,
   Upload,
+  X,
 } from "lucide-react";
+import { ActiveFilters, SearchBox, type FilterChip } from "@/components/lists/list-controls";
+import { EmptyState } from "@/components/ui/empty-state";
+import { countOf, noMatch } from "@/lib/empty-copy";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -25,7 +30,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
+import { cn, extraCode } from "@/lib/utils";
 import {
   parseProductLines,
   rowsToProducts,
@@ -71,6 +76,16 @@ export function ProductsView({ initial }: { initial: Product[] }) {
       );
   }, [products, q, category, showRetired]);
 
+  const activeCount = products.filter((p) => p.active).length;
+  const retiredCount = products.length - activeCount;
+  /** What the search and category choose from (active only, unless retired are shown). */
+  const pool = showRetired ? products.length : activeCount;
+  const chips: FilterChip[] = [
+    ...(q.trim() ? [{ key: "q", label: `“${q.trim()}”`, onRemove: () => setQ("") }] : []),
+    ...(category ? [{ key: "category", label: `Category: ${category}`, onRemove: () => setCategory("") }] : []),
+  ];
+  const filtering = chips.length > 0;
+
   const upsert = (p: Product) =>
     setProducts((ps) =>
       ps.some((x) => x.id === p.id)
@@ -96,18 +111,8 @@ export function ProductsView({ initial }: { initial: Product[] }) {
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 basis-56">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search products"
-            aria-label="Search products"
-            className="pl-9"
-          />
+        <div className="min-w-0 flex-1 basis-56">
+          <SearchBox value={q} onChange={setQ} onClear={() => setQ("")} placeholder="Search products" title="Name, code or category" label="Search products" />
         </div>
         {categories.length > 0 && (
           <div className="w-48">
@@ -132,16 +137,46 @@ export function ProductsView({ initial }: { initial: Product[] }) {
       </div>
 
       <p className="text-sm text-muted-foreground">
-        {products.filter((p) => p.active).length} products in the list. Workers
+        {activeCount} products in the list{retiredCount ? ` (and ${retiredCount} retired)` : ""}. Workers
         pick from these when they request materials.
       </p>
+      {/* "0 of 131 products" and every filter that's on — each removable (Prompt 15B). */}
+      {filtering && (
+        <ActiveFilters
+          count={shown.length}
+          noun={countOf(shown.length, pool, "products", true).replace(/^\d+ /, "")}
+          chips={chips}
+          onClearAll={() => {
+            setQ("");
+            setCategory("");
+          }}
+        />
+      )}
 
       {shown.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
-          {products.length
-            ? "No products match."
-            : "No products yet. Add them one by one, or import a list from Excel."}
-        </p>
+        products.length && filtering ? (
+          (() => {
+            const nm = noMatch({ noun: "products", query: q, filters: chips.filter((c) => c.key !== "q").map((c) => c.label), total: pool });
+            return (
+              <EmptyState
+                kind="filtered"
+                icon={SearchX}
+                title={nm.title}
+                description={nm.description}
+                action={{ label: nm.clearLabel, icon: X, onClick: () => (q.trim() ? setQ("") : setCategory("")) }}
+                secondaryAction={nm.alsoClearAll ? { label: "Clear all filters", onClick: () => (setQ(""), setCategory("")) } : undefined}
+              />
+            );
+          })()
+        ) : (
+          <EmptyState
+            icon={Package}
+            title={products.length ? "Every product is retired" : "No products yet"}
+            description={products.length ? "Turn on Show retired to see them and bring one back." : "Workers pick from this list when they request materials. Add them one by one, or import a list from Excel."}
+            action={products.length ? { label: "Show retired", onClick: () => setShowRetired(true) } : { label: "Add product", icon: Plus, onClick: () => setEditing("new") }}
+            secondaryAction={products.length ? undefined : { label: "Import from Excel", icon: FileSpreadsheet, onClick: () => setImporting(true) }}
+          />
+        )
       ) : (
         <ul className="divide-y rounded-xl border bg-card">
           {shown.map((p) => (
@@ -155,7 +190,7 @@ export function ProductsView({ initial }: { initial: Product[] }) {
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">{p.name}</span>
                 <span className="block text-xs text-muted-foreground">
-                  {[p.unit, p.category, p.code, p.active ? null : "Retired"]
+                  {[p.unit, p.category, extraCode(p.name, p.code) && `Code ${p.code}`, p.active ? null : "Retired"]
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
@@ -163,14 +198,18 @@ export function ProductsView({ initial }: { initial: Product[] }) {
               <Button
                 variant="ghost"
                 size="icon"
+                className="sm:w-auto sm:px-3"
                 onClick={() => setEditing(p)}
                 aria-label={`Edit ${p.name}`}
+                title="Edit"
               >
-                <Pencil />
+                <Pencil aria-hidden />
+                <span className="hidden sm:inline">Edit</span>
               </Button>
               <Button
                 variant="ghost"
                 size="icon"
+                className="sm:w-auto sm:px-3"
                 aria-label={
                   p.active ? `Retire ${p.name}` : `Bring back ${p.name}`
                 }
@@ -186,7 +225,8 @@ export function ProductsView({ initial }: { initial: Product[] }) {
                   );
                 }}
               >
-                {p.active ? <Archive /> : <ArchiveRestore />}
+                {p.active ? <Archive aria-hidden /> : <ArchiveRestore aria-hidden />}
+                <span className="hidden sm:inline">{p.active ? "Retire" : "Bring back"}</span>
               </Button>
             </li>
           ))}

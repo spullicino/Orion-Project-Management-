@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, ChevronsUpDown, Loader2, Search } from "lucide-react";
+import { extraCode } from "@/lib/utils";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { listSwitchableProjects, type SwitchProject } from "@/app/(app)/projects/switcher-actions";
@@ -64,8 +65,8 @@ export function ProjectSwitcher({ currentId }: { currentId: string }) {
                     <span className="size-3 shrink-0 rounded-full" style={{ background: p.color }} aria-hidden />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{p.name}</span>
-                      {(p.code || p.status !== "active") && (
-                        <span className="block truncate text-xs text-muted-foreground">{[p.code, p.status !== "active" ? p.status.replace("_", " ") : null].filter(Boolean).join(" · ")}</span>
+                      {(extraCode(p.name, p.code) || p.status !== "active") && (
+                        <span className="block truncate text-xs text-muted-foreground">{[extraCode(p.name, p.code), p.status !== "active" ? p.status.replace("_", " ") : null].filter(Boolean).join(" · ")}</span>
                       )}
                     </span>
                     {p.id === currentId && <Check className="size-4 shrink-0 text-primary" aria-label="You're here" />}

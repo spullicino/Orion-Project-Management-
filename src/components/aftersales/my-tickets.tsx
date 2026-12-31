@@ -19,7 +19,7 @@ export function MyTickets({ tickets, nowMs, limit, className }: { tickets: MyTic
             <span className="block text-lg font-semibold leading-tight">My tickets</span>
             <span className="block text-sm text-muted-foreground">
               {tickets.length} open Aftersales {tickets.length === 1 ? "ticket" : "tickets"}
-              {overdue > 0 && <span className="font-semibold text-destructive"> · {overdue} overdue</span>}
+              {overdue > 0 && <span className="font-semibold text-destructive"> · {overdue} past reply or fix time</span>}
             </span>
           </span>
           <ArrowRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />

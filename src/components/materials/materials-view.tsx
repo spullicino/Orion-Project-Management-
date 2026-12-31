@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
+import { noMatch } from "@/lib/empty-copy";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { loadMaterialRequests } from "@/app/(app)/materials/actions";
@@ -142,7 +143,7 @@ export function MaterialsView({
 
   const narrowed = useMemo(() => list.filter((r) => (!projectFilter || r.project.id === projectFilter) && (!urgentOnly || r.urgent)), [list, projectFilter, urgentOnly]);
   const shown = useMemo(() => sortMaterials(narrowed.filter((r) => inMaterialView(r, filter, meId, today)), sort), [narrowed, filter, meId, today, sort]);
-  const viewTabs = [...MATERIAL_VIEWS, ...(manageable.length > 0 ? [{ key: "pick" as const, label: "To pick (our stores)" }] : [])].map((v) => ({ key: v.key, label: v.label, count: narrowed.filter((r) => inMaterialView(r, v.key, meId, today)).length }));
+  const viewTabs = [...MATERIAL_VIEWS, ...(manageable.length > 0 ? [{ key: "pick" as const, label: "To pick (our stores)" }] : [])].map((v) => ({ key: v.key, label: v.label, count: narrowed.filter((r) => inMaterialView(r, v.key, meId, today)).length, total: list.filter((r) => inMaterialView(r, v.key, meId, today)).length }));
   const projectsInList = useMemo(
     () =>
       [...new Map(list.map((r) => [r.project.id, r.project])).values()].sort(
@@ -306,7 +307,7 @@ export function MaterialsView({
 
       {tab === "requests" ? (
         <>
-          <ViewTabs label="Which requests" tabs={viewTabs} current={filter} onPick={(k) => setUrl({ show: k === "open" ? null : k })} />
+          <ViewTabs label="Which requests" filtered={!!projectFilter || urgentOnly} tabs={viewTabs} current={filter} onPick={(k) => setUrl({ show: k === "open" ? null : k })} />
           <FilterBar activeCount={chips.length}>
             <SortSelect value={sort} options={MATERIAL_SORTS} onChange={(k) => setUrl({ sort: k === "needed" ? null : k })} />
             {!projectId && projectsInList.length > 1 && (
@@ -348,33 +349,36 @@ export function MaterialsView({
           />
 
           {shown.length === 0 ? (
-            // What's empty, why, and what to do next (Prompt 15): with filters on, say so and offer to clear
-            // them; an empty list says how requests get here and offers New request.
-            (projectFilter || urgentOnly) && list.length ? (
-              <EmptyState
-                kind="filtered"
-                icon={SearchX}
-                title="No requests match these filters"
-                description={`${[projectFilter && "One project", urgentOnly && "Urgent only"].filter(Boolean).join(" and ")} — in “${viewTabs.find((v) => v.key === filter)?.label ?? "this list"}”. Clear the filters to see every request here.`}
-                action={{ label: "Clear filters", icon: X, onClick: () => setUrl({ project: null, urgent: null }) }}
-              />
-            ) : (
-              <EmptyState
-                icon={Package}
-                title={filter === "pick" ? "Nothing waiting to be picked from our stores" : list.length ? `No requests in “${viewTabs.find((v) => v.key === filter)?.label ?? "this list"}”` : "No material requests yet"}
-                description={
-                  filter === "pick"
-                    ? "Requests to be supplied from our own stores show here once they're approved."
-                    : list.length
-                      ? "Other lists have requests — this one is empty right now."
-                      : canRequest
-                        ? "Ask the office for anything you need delivered to site; you'll see it here, with its status, until it's delivered."
-                        : "Requests for your projects show here. You can request materials on projects you work on."
-                }
-                action={canRequest ? { label: "Request material", icon: Plus, onClick: () => setForm({ start: { mode: "new" }, projectId, key: Date.now() }) } : undefined}
-                secondaryAction={list.length && filter !== "all" ? { label: "See all requests", onClick: () => setUrl({ show: "all" }) } : undefined}
-              />
-            )
+            // What's empty, why, and what next — from real counts (Prompt 15B): "match these filters" only when
+            // this tab has requests without them; "See all requests" only when it would show some, and it
+            // clears the filters too, so it always lands on a list with rows.
+            (() => {
+              const tabLabel = viewTabs.find((v) => v.key === filter)?.label ?? "this list";
+              const inTab = list.filter((r) => inMaterialView(r, filter, meId, today)).length;
+              const filterLabels = chips.filter((c) => c.key !== "sort").map((c) => c.label);
+              const seeAll = list.length > 0 && (filter !== "all" || filterLabels.length > 0) ? { label: `See all requests (${list.length})`, onClick: () => setUrl({ show: "all", project: null, urgent: null }) } : undefined;
+              if (filterLabels.length && inTab > 0) {
+                const nm = noMatch({ noun: "requests", filters: filterLabels, total: inTab, list: tabLabel });
+                return <EmptyState kind="filtered" icon={SearchX} title={nm.title} description={nm.description} action={{ label: "Clear filters", icon: X, onClick: () => setUrl({ project: null, urgent: null }) }} secondaryAction={filter !== "all" ? seeAll : undefined} />;
+              }
+              return (
+                <EmptyState
+                  icon={Package}
+                  title={filter === "pick" ? "Nothing waiting to be picked from our stores" : list.length ? `No requests in “${tabLabel}”` : "No material requests yet"}
+                  description={
+                    filter === "pick"
+                      ? "Requests to be supplied from our own stores show here once they're approved."
+                      : list.length
+                        ? `${list.length === 1 ? "1 request is" : `${list.length} requests are`} in other lists${filterLabels.length ? " — this list is empty even without your filters" : ""}.`
+                        : canRequest
+                          ? "Ask the office for anything you need delivered to site; you'll see it here, with its status, until it's delivered."
+                          : "Requests for your projects show here. You can request materials on projects you work on."
+                  }
+                  action={canRequest ? { label: "Request material", icon: Plus, onClick: () => setForm({ start: { mode: "new" }, projectId, key: Date.now() }) } : undefined}
+                  secondaryAction={seeAll}
+                />
+              );
+            })()
           ) : grouped ? (
             <div className="grid gap-4">
               {groups.map((g) => {
@@ -426,7 +430,7 @@ export function MaterialsView({
                           )}
                           {g.late > 0 && (
                             <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-destructive">
-                              {g.late} overdue
+                              {g.late} {g.late === 1 ? "request" : "requests"} overdue
                             </span>
                           )}
                         </span>

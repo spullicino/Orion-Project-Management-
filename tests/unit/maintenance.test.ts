@@ -19,7 +19,7 @@ describe("maintenance dates", () => {
     expect(dueGroup("2027-01-05", today, 30)).toBe("month"); // within its reminder days
     expect(dueGroup("2027-01-05", today, 7)).toBe("soon");
     expect(dueGroup("2027-06-01", today)).toBe("later");
-    expect(dueLabel("2026-12-08", today)).toBe("3 days overdue");
+    expect(dueLabel("2026-12-08", today)).toBe("Overdue by 3 days");
     expect(dueLabel("2026-12-11", today)).toBe("Due today");
     expect(dueLabel("2027-06-11", today)).toBe("Due in 6 months");
   });

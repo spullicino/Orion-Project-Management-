@@ -196,7 +196,7 @@ export function MyTasksView({
           />
         ) : (
           <>
-          <ViewTabs label="Which tasks" tabs={TASK_VIEWS.map((v) => ({ key: v.key, label: v.label, count: counts[v.key] }))} current={view} onPick={(k) => setParams({ view: k === "mine" ? null : k })} />
+          <ViewTabs label="Which tasks" filtered={!!projectFilter || !!kindFilter} tabs={TASK_VIEWS.map((v) => ({ key: v.key, label: v.label, count: counts[v.key], total: items.filter((it) => inTaskView(facts(it), v.key, today)).length }))} current={view} onPick={(k) => setParams({ view: k === "mine" ? null : k })} />
           <FilterBar activeCount={chips.length}>
             <SortSelect value={sort} options={TASK_SORTS} onChange={(k) => setParams({ sort: k === "due" ? null : k })} />
             {projectOptions.length > 1 && <FilterSelect label="Project" all="All projects" value={projectFilter} onChange={(v) => setParams({ project: v || null })} options={projectOptions} />}

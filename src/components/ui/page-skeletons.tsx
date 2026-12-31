@@ -215,3 +215,34 @@ export function MaterialsSkeleton() {
     </LoadingArea>
   );
 }
+
+/** Products (managers): the buttons, search and category, then one row per product with Edit / Retire. */
+export function ProductsSkeleton() {
+  return (
+    <LoadingArea label="Loading products" kind="products">
+      <Header button={false} />
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Skeleton className="h-11 w-36" />
+        <Skeleton className="h-11 w-44" />
+        <Skeleton className="h-11 w-40" />
+      </div>
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Skeleton className="h-11 min-w-56 flex-1" />
+        <Skeleton className="h-11 w-48" />
+        <Skeleton className="h-11 w-32" />
+      </div>
+      <div className="divide-y overflow-hidden rounded-xl border bg-card">
+        {range(10).map((i) => (
+          <div key={i} className="flex items-center gap-3 px-3 py-2">
+            <div className="grid flex-1 gap-1.5">
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-3 w-1/4" />
+            </div>
+            <Skeleton className="size-11 sm:w-20" />
+            <Skeleton className="size-11 sm:w-24" />
+          </div>
+        ))}
+      </div>
+    </LoadingArea>
+  );
+}

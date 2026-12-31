@@ -9,9 +9,10 @@ describe("utils", () => {
     expect(initials({ email: "zed@y.z" })).toBe("Z");
   });
 
-  it("formats dates as DD/MM/YYYY in Malta time", () => {
+  it("formats dates as \"1 Jan 2027\" in Malta time", () => {
     // 23:30 UTC on 31 Dec is already 1 Jan in Malta (UTC+1)
-    expect(formatDate("2026-12-31T23:30:00Z")).toBe("01/01/2027");
+    expect(formatDate("2026-12-31T23:30:00Z")).toBe("1 Jan 2027");
+    expect(formatDate("2027-03-05")).toBe("5 Mar 2027");
   });
 
   it("keeps the first error per field", () => {

@@ -201,6 +201,8 @@ export const HELP_TOPICS: HelpTopic[] = [
           "**Loading:** grey shapes in the layout of the page, with a **Loading…** label at the top. Switching tabs or filters keeps the list you had (a little faded) until the new one is ready.",
           "**Empty:** a dashed box that says what's missing, why, and a button for the next step — e.g. **New ticket**, **Add visit**, **Request material** or **View assigned**.",
           "**Nothing matches your filters:** the box says so and has **Clear filters** — the records are still there.",
+          "**Nothing matches your search:** the box repeats what you typed and says how many there are without it (e.g. “0 of 131 products”). Press **Clear search**, the **×** in the box, or the **×** on the chip.",
+          "**Numbers on the tabs:** with a search or filter on, they count only what matches — a line under the tabs says so.",
           "**A problem:** a red-edged card, “Sorry, this page couldn't load”, with **Try again**. It never means there are no records.",
         ],
       },

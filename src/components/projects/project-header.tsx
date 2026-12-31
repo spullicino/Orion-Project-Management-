@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { healthSummary, projectHealth } from "@/lib/health";
 import { PROJECT_STATUS } from "@/lib/status";
-import { formatDate, fullName } from "@/lib/utils";
+import { extraCode, formatDate, fullName } from "@/lib/utils";
 
 /**
  * The project's header (shared detail shell): code, name, status / health, client, dates, who runs it
@@ -51,7 +51,7 @@ export function ProjectHeader({ canPost }: { canPost: boolean }) {
       reference={
         <span className="inline-flex items-center gap-2">
           <span className="size-3 shrink-0 rounded-full" style={{ background: p.color }} aria-hidden />
-          {p.code ?? "Project"}
+          {extraCode(p.name, p.code) ?? "Project"}
         </span>
       }
       title={

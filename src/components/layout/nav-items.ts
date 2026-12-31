@@ -243,3 +243,9 @@ export function isActive(pathname: string, href: string) {
   if (href === "/admin" && (pathname.startsWith("/admin/activity") || pathname.startsWith("/admin/audit"))) return false;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
+
+/** A name short enough for the collapsed menu on wide screens ("Material requests" → "Materials"). */
+export function railLabel(label: string) {
+  const SHORT: Record<string, string> = { "Needs attention": "Attention", "Material requests": "Materials", "Time & Attendance": "Time", "Daily Update": "Daily", "Clients & sites": "Clients", "Audit log": "Audit" };
+  return SHORT[label] ?? label;
+}

@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-21-polish-fixes",
+    date: "2027-01-21",
+    title: "🔎 Searches that say what they looked for",
+    body: "When a search finds nothing (Maintenance, Products, Tickets…), the page repeats what you typed, says how many there are without it (“0 of 131 products”) and offers Clear search — or tap × in the box. Tab numbers say when they only count what matches your filters. Dates always show the year (“5 Jan 2027”), overdue reads the same everywhere (“Overdue by 3 days”), and chips, switches, links and the search × are easier to hit.",
+    help: "/help#lists",
+  },
+  {
     id: "2027-01-20-polish",
     date: "2027-01-20",
     title: "✨ Clearer loading, empty lists and bigger buttons",

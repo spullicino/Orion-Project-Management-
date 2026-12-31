@@ -23,7 +23,7 @@ export function MaintHome({ plans, meId, today, manager, limit = 3 }: { plans: M
   if (!rows.length && !undated) return null;
   const parts = [
     mine ? `${mine} for you` : null,
-    manager && overdue ? `${overdue} overdue` : null,
+    manager && overdue ? `${overdue} ${overdue === 1 ? "plan" : "plans"} overdue` : null,
     manager && unassigned ? `${unassigned} nobody has` : null,
   ].filter(Boolean);
   const undatedText = `${undated} plan${undated === 1 ? "" : "s"} need${undated === 1 ? "s" : ""} a date`;

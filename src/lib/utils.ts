@@ -18,10 +18,13 @@ export function initials(p: { first_name?: string | null; last_name?: string | n
 }
 
 /** Formats a date as DD/MM/YYYY in Malta time. */
+/** A date with its year, in words — "1 Jan 2027" (Malta time). Never "01/01/2027", which reads both ways. */
 export function formatDate(value: string | Date | null | undefined) {
   if (!value) return "";
-  const d = typeof value === "string" ? new Date(value) : value;
-  return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Malta", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
+  // A bare date ("2027-01-01") is that day, wherever you are; a timestamp is the Malta date.
+  const bare = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const d = typeof value === "string" ? new Date(bare ? `${value}T12:00:00Z` : value) : value;
+  return new Intl.DateTimeFormat("en-GB", { timeZone: bare ? "UTC" : "Europe/Malta", day: "numeric", month: "short", year: "numeric" }).format(d);
 }
 
 /** Collapses form errors from Zod into { field: message }. */
@@ -51,4 +54,11 @@ export function readableTextOn(bg: string): "#0f172a" | "#ffffff" {
   const onWhite = 1.05 / (L + 0.05);
   const onDark = (L + 0.05) / (luminance("#0f172a") + 0.05);
   return onWhite >= onDark ? "#ffffff" : "#0f172a";
+}
+
+/** A code worth showing next to a name: not when the name already says it ("VAL-001 Valletta" + "VAL-001"). */
+export function extraCode(name: string, code: string | null | undefined) {
+  const c = code?.trim();
+  if (!c) return null;
+  return name.toLowerCase().includes(c.toLowerCase()) ? null : c;
 }

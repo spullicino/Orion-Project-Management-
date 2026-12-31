@@ -77,7 +77,7 @@ export function roughDuration(ms: number): string {
   const h = Math.round(min / 60);
   if (h < 48) return `${h} h`;
   const d = Math.round(h / 24);
-  return `${d} days`;
+  return d === 1 ? "1 day" : `${d} days`;
 }
 
 /** What's next for an open ticket: its first reply, or else getting it fixed. null when resolved/closed. */
@@ -95,7 +95,7 @@ export function slaInfo(t: SlaFields, nowMs: number): SlaInfo | null {
   const overdue = !paused && left <= 0;
   const soon = !paused && !overdue && left < 2 * 3_600_000;
   const what = kind === "first" ? "Reply" : "Fix";
-  const label = paused ? (t.status === "waiting" ? "Clock stopped — waiting for customer" : "Clock stopped") : overdue ? `${what} overdue ${roughDuration(left)}` : `${what} due in ${roughDuration(left)}`;
+  const label = paused ? (t.status === "waiting" ? "Clock stopped — waiting for customer" : "Clock stopped") : overdue ? `${what} overdue by ${roughDuration(left)}` : `${what} due in ${roughDuration(left)}`;
   return { kind, due, overdue, soon, paused, label };
 }
 

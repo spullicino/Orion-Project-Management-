@@ -16,9 +16,9 @@ describe("1. Aftersales: Clear all and chip × change the address, list and coun
     expect(controls).toContain("go(intended.current);");
     expect(controls).toContain('window.addEventListener("popstate", onPop);');
   });
-  it("chips and Clear all don't take focus, so the search box can't send its text mid-click", () => {
+  it("chips, Clear all and the search × don't take focus, so the search box can't send its text mid-click", () => {
     expect(controls).toContain("const keepFocus = (e: React.MouseEvent) => e.preventDefault();");
-    expect(controls.match(/onMouseDown=\{keepFocus\}/g)!.length).toBe(2);
+    expect(controls.match(/onMouseDown=\{keepFocus\}/g)!.length).toBe(3);
   });
   it("Clear all empties the box and clears every ticket filter in one step", () => {
     expect(tickets).toContain("search.reset();\n          set({ q: null, category: null, priority: null, customer: null, who: null, sort: null });");

@@ -30,7 +30,7 @@ export function WarrantyBadge({ end, today, className }: { end: string | null; t
   );
 }
 
-/** "Reply due in 3 h" (amber when under 2 h), "Reply overdue 2 h" (red), or the clock stopped while waiting. */
+/** "Reply due in 3 h" (amber when under 2 h), "Reply overdue by 2 h" (red), or the clock stopped while waiting. */
 export function SlaPill({ info, className, showPaused }: { info: SlaInfo | null; className?: string; showPaused?: boolean }) {
   if (!info || (info.paused && !info.visit && !showPaused)) return null;
   if (info.visit)

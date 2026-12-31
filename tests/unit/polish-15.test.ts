@@ -53,7 +53,7 @@ describe("15 · empty and filtered-empty say what, why and what next", () => {
     ["src/components/materials/materials-view.tsx", ["Request material", "Clear filters"]],
     ["src/components/my-tasks/my-tasks-view.tsx", ["View assigned", "Clear filters"]],
     ["src/components/projects/projects-browser.tsx", ["Clear search"]],
-    ["src/components/aftersales/maintenance-view.tsx", ["New plan", "Clear filters"]],
+    ["src/components/aftersales/maintenance-view.tsx", ["New plan", "Clear all filters"]],
     ["src/components/board/board-view.tsx", ["Clear filters"]],
   ])("%s", (file, actions) => {
     const s = src(file);
@@ -86,7 +86,7 @@ describe("15 · readable, hittable, keyboard-visible", () => {
     expect(css).toMatch(/:focus-visible\s*\{\s*outline:\s*3px solid var\(--ring\);\s*outline-offset:\s*2px;/);
   });
   it("switches have a 44px hit area", () => {
-    expect(src("src/components/ui/switch.tsx")).toContain("after:-inset-2");
+    expect(src("src/components/ui/switch.tsx")).toContain("hit-44");
   });
   it("buttons are 44px on phones", () => {
     const b = src("src/components/ui/button.tsx");
@@ -127,7 +127,7 @@ describe("15 · words that suit a computer as well as a phone", () => {
 
 describe("15 · release notes", () => {
   it("What's new leads with this, linked to Help", () => {
-    expect(WHATS_NEW[0].id).toBe("2027-01-20-polish");
+    expect(WHATS_NEW.find((e) => e.id === "2027-01-20-polish")?.help).toBe("/help#lists");
     expect(WHATS_NEW[0].help).toBe("/help#lists");
     expect(src("src/lib/help.ts")).toContain("Loading, empty or a problem — how to tell");
   });

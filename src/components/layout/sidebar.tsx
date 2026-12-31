@@ -13,7 +13,7 @@ import { UserAvatar } from "@/components/ui/avatar";
 import { ROLE_LABEL } from "@/lib/auth/roles";
 import { cn, fullName } from "@/lib/utils";
 import type { Profile } from "@/types/database";
-import { activeHref, badgeText, createActions, SIDEBAR_COOKIE, sidebarGroups, type NavItem } from "./nav-items";
+import { activeHref, badgeText, createActions, railLabel, SIDEBAR_COOKIE, sidebarGroups, type NavItem } from "./nav-items";
 import { CreateMenu } from "./create-menu";
 import { CountBadge } from "./bottom-tabs";
 import { RefreshButton } from "@/components/pwa/refresh";
@@ -68,7 +68,8 @@ function NavLink({ item, active, badges, notifications, unread, collapsed, sourc
         "relative flex h-11 items-center gap-3 rounded-lg text-sm font-medium transition-colors",
         // Keyboard focus: a ring with a gap. Current page: tinted background, bold and a bar on the left.
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
-        collapsed ? "justify-center px-0" : "px-3",
+        // Collapsed: icons only — but on wide screens there's room for a short name under each (Prompt 15B).
+        collapsed ? "justify-center px-0 2xl:h-auto 2xl:min-h-14 2xl:flex-col 2xl:gap-1 2xl:py-1.5" : "px-3",
         active
           ? "bg-primary/10 font-semibold text-primary before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-full before:bg-primary"
           : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -78,7 +79,16 @@ function NavLink({ item, active, badges, notifications, unread, collapsed, sourc
         <Icon className="size-5" aria-hidden />
         {collapsed && <ItemBadge href={item.href} badges={badges} notifications={notifications} unread={unread} collapsed />}
       </span>
-      <span className={collapsed ? "sr-only" : "min-w-0 flex-1 truncate"}>{item.label}</span>
+      {collapsed ? (
+        <>
+          <span className="sr-only">{item.label}</span>
+          <span aria-hidden className="hidden max-w-full truncate px-1 text-center text-xs leading-tight 2xl:block" data-rail-label>
+            {railLabel(item.label)}
+          </span>
+        </>
+      ) : (
+        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      )}
       {!collapsed && <ItemBadge href={item.href} badges={badges} notifications={notifications} unread={unread} collapsed={false} />}
     </Link>
   );
@@ -202,7 +212,7 @@ export function Sidebar({
   }
 
   return (
-    <aside ref={asideRef} className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col border-r bg-card md:flex", collapsed ? "w-[4.5rem]" : "w-64")}>
+    <aside ref={asideRef} className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col border-r bg-card md:flex", collapsed ? "w-[4.5rem] 2xl:w-28" : "w-64")}>
       <div className={cn("shrink-0 py-4", collapsed ? "px-2" : "px-5")}>
         <div className={cn("flex gap-1", collapsed ? "flex-col items-center" : "items-center justify-between")}>
           <Link href="/home" aria-label="Orion Projects home" className="flex rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

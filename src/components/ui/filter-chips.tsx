@@ -68,7 +68,7 @@ export function FilterChips<T extends string>(props: Single<T> | Multi<T>) {
             disabled={o.disabled}
             onClick={() => tap(o.value)}
             className={cn(
-              "inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-sm font-medium transition-colors md:h-9 md:px-3",
+              "inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-sm font-medium transition-colors lg:h-9 md:px-3",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
               "disabled:cursor-not-allowed disabled:opacity-50",
               on ? "border-primary bg-primary text-primary-foreground" : "bg-card text-foreground hover:bg-accent",

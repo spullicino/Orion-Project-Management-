@@ -62,7 +62,7 @@ export function FacetChips({ label, items, current }: { label: string; items: Fa
               data-chip={i.key || "all"}
               data-count={i.count}
               className={cn(
-                "inline-flex h-11 shrink-0 cursor-pointer touch-manipulation items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm font-medium md:h-9 md:px-4",
+                "inline-flex h-11 shrink-0 cursor-pointer touch-manipulation items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm font-medium lg:h-9 md:px-4",
                 on ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
               )}
             >

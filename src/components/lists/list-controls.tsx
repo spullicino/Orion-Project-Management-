@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowDownUp, ChevronLeft, ChevronRight, Download, Loader2, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDownUp, ChevronLeft, ChevronRight, Download, Filter, Loader2, Search, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { toCsv, type Option } from "@/lib/list-views";
 import { cn } from "@/lib/utils";
@@ -208,22 +209,33 @@ export function ScrollRow({ label, children, className, role = "navigation", cur
   );
 }
 
-export type ViewTab = { key: string; label: string; count?: number | null; href?: string };
+export type ViewTab = { key: string; label: string; count?: number | null; href?: string; /** Without the search and filters (shown on hover / to screen readers when filtering). */ total?: number | null };
 
-/** Saved views as tabs, each with the number of rows it opens. */
-export function ViewTabs({ label, tabs, current, onPick }: { label: string; tabs: ViewTab[]; current: string; onPick?: (key: string) => void }) {
-  return (
+/**
+ * Saved views as tabs, each with the number of rows it opens. With a search or filters on, the numbers
+ * are what matches — and a line above says so (Prompt 15B), so a smaller number never looks like data went missing.
+ */
+export function ViewTabs({ label, tabs, current, onPick, filtered = false }: { label: string; tabs: ViewTab[]; current: string; onPick?: (key: string) => void; filtered?: boolean }) {
+  const strip = (
     <ScrollRow label={label} role="tablist" current={current}>
       {tabs.map((t) => {
         const on = t.key === current;
         const cls = cn(
-          "inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm font-medium md:h-9 md:px-4",
+          "inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm font-medium lg:h-9 md:px-4",
           on ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
         );
         const inner = (
           <>
             {t.label}
-            {t.count != null && <span className={cn("rounded-full px-1.5 text-xs tabular-nums", on ? "bg-primary-foreground/20" : "bg-muted")}>{t.count}</span>}
+            {t.count != null && (
+              <span
+                className={cn("rounded-full px-1.5 text-xs tabular-nums", on ? "bg-primary-foreground/20" : "bg-muted", filtered && "italic")}
+                title={filtered ? (t.total != null ? `${t.count} of ${t.total} match your search and filters` : "Matching your search and filters") : undefined}
+              >
+                {t.count}
+                {filtered && <span className="sr-only">{t.total != null ? ` of ${t.total}` : ""} matching</span>}
+              </span>
+            )}
           </>
         );
         return t.href && !onPick ? (
@@ -238,6 +250,15 @@ export function ViewTabs({ label, tabs, current, onPick }: { label: string; tabs
       })}
     </ScrollRow>
   );
+  if (!filtered) return strip;
+  return (
+    <div className="grid min-w-0 gap-1" data-tabs-filtered>
+      {strip}
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Filter className="size-3.5 shrink-0" aria-hidden /> Tab numbers count only what matches your search and filters.
+      </p>
+    </div>
+  );
 }
 
 /** Chips and Clear all don't take focus: otherwise the search box hands over its text as it loses
@@ -245,6 +266,24 @@ export function ViewTabs({ label, tabs, current, onPick }: { label: string; tabs
 const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 
 export type FilterChip = { key: string; label: string; onRemove: () => void };
+
+/**
+ * The search box every list uses (Prompt 15B): a magnifier, the text, and — once something is typed — a
+ * full 44px × to clear it. The × keeps focus in the box, so typing can carry on.
+ */
+export function SearchBox({ value, onChange, onBlur, onClear, placeholder, label, title, enterKeyHint }: { value: string; onChange: (v: string) => void; onBlur?: () => void; onClear: () => void; placeholder: string; label: string; title?: string; enterKeyHint?: "search" }) {
+  return (
+    <div className="relative">
+      <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+      <Input value={value} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} placeholder={placeholder} title={title} aria-label={label} className="pl-9 pr-11" enterKeyHint={enterKeyHint} data-search-box />
+      {value && (
+        <button type="button" onMouseDown={keepFocus} onClick={onClear} aria-label="Clear search" title="Clear search" className="absolute right-0 top-0 flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground" data-search-clear>
+          <X className="size-4" aria-hidden />
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** How many rows, and every filter that's on — each removable. Never hidden, phones included. */
 export function ActiveFilters({ count, noun, chips, onClearAll, extra, pending = false }: { count: number; noun: string; chips: FilterChip[]; onClearAll?: () => void; extra?: React.ReactNode; /** The list is catching up with a change: say so (the count is the old one until it arrives). */ pending?: boolean }) {
@@ -267,13 +306,13 @@ export function ActiveFilters({ count, noun, chips, onClearAll, extra, pending =
           onClick={c.onRemove}
           data-filter-chip={c.key}
           aria-label={`Remove filter: ${c.label}`}
-          className="inline-flex h-11 items-center gap-1 rounded-full border border-primary/40 bg-primary/5 pl-3 pr-2 text-sm font-medium text-primary hover:bg-primary/10 md:h-8"
+          className="hit-44 inline-flex h-11 items-center gap-1 rounded-full border border-primary/40 bg-primary/5 pl-3 pr-2 text-sm font-medium text-primary hover:bg-primary/10 lg:h-9"
         >
           {c.label} <X className="size-4" aria-hidden />
         </button>
       ))}
       {chips.length > 0 && onClearAll && (
-        <button type="button" onMouseDown={keepFocus} onClick={onClearAll} className="inline-flex h-11 shrink-0 items-center whitespace-nowrap px-2 text-sm text-muted-foreground underline-offset-2 hover:underline md:h-8" data-clear-filters>
+        <button type="button" onMouseDown={keepFocus} onClick={onClearAll} className="hit-44 inline-flex h-11 shrink-0 items-center whitespace-nowrap px-2 text-sm text-muted-foreground underline-offset-2 hover:underline lg:h-9" data-clear-filters>
           Clear all
         </button>
       )}

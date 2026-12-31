@@ -51,10 +51,10 @@ describe("response targets on screen", async () => {
 
   it("shows the next target: first reply, then the fix", () => {
     expect(slaInfo(base, now)).toMatchObject({ kind: "first", overdue: false, soon: false, label: "Reply due in 3 h" });
-    expect(slaInfo({ ...base, first_response_due: at(-2) }, now)).toMatchObject({ overdue: true, label: "Reply overdue 2 h" });
+    expect(slaInfo({ ...base, first_response_due: at(-2) }, now)).toMatchObject({ overdue: true, label: "Reply overdue by 2 h" });
     expect(slaInfo({ ...base, first_response_due: at(1) }, now)).toMatchObject({ soon: true });
     expect(slaInfo({ ...base, first_response_at: at(-1) }, now)).toMatchObject({ kind: "resolve", label: "Fix due in 30 h" });
-    expect(slaInfo({ ...base, first_response_at: at(-1), resolve_due: at(-72) }, now)).toMatchObject({ overdue: true, label: "Fix overdue 3 days" });
+    expect(slaInfo({ ...base, first_response_at: at(-1), resolve_due: at(-72) }, now)).toMatchObject({ overdue: true, label: "Fix overdue by 3 days" });
   });
   it("is quiet while waiting for the customer, and gone once resolved", () => {
     expect(slaInfo({ ...base, status: "waiting", paused_since: at(-1), first_response_due: at(-5) }, now)).toMatchObject({ paused: true, overdue: false });

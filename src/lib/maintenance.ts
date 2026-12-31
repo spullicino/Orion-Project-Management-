@@ -76,14 +76,14 @@ export const DUE_GROUPS: { key: DueGroup; label: string }[] = [
   { key: "later", label: "Later" },
 ];
 
-/** "Due today", "Due in 5 days", "3 days overdue", "Due in 2 months" — or "Date to confirm" when there's no date yet. */
+/** "Due today", "Due in 5 days", "Overdue by 3 days", "Due in 2 months" — or "Date to confirm" when there's no date yet. */
 export function dueLabel(due: string | null, today: string) {
   if (!due) return "Date to confirm";
   const n = daysBetween(today, due);
   if (n === 0) return "Due today";
   if (n === 1) return "Due tomorrow";
-  if (n === -1) return "1 day overdue";
-  if (n < 0) return `${-n} days overdue`;
+  if (n === -1) return "Overdue by 1 day";
+  if (n < 0) return `Overdue by ${-n} days`;
   if (n < 45) return `Due in ${n} days`;
   const months = Math.round(n / 30.4);
   if (months === 1) return "Due in a month";
