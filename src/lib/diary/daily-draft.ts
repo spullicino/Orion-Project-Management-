@@ -2,9 +2,18 @@
  * The Daily Update's unsent draft, kept on this phone per project: opening the form for project B never
  * shows what was typed for project A. ("" = no project chosen yet; "__other__" = an other job.)
  */
-import type { NeedRow } from "./materials-needed";
+import { isBlankNeed, type NeedRow } from "./materials-needed";
 
-export type DailyDraft = { workDone: string; hours: string; issues: string; needs: NeedRow[] };
+export type DailyDraft = {
+  workDone: string;
+  hours: string;
+  issues: string;
+  needs: NeedRow[];
+  /** Other job only. */
+  jobName?: string;
+  jobLocation?: string;
+  ticketId?: string;
+};
 
 /** Before Prompt 11B there was one draft for every project. */
 export const LEGACY_DRAFT_KEY = "orion:daily-draft";
@@ -15,7 +24,7 @@ export const emptyDraft = (): DailyDraft => ({ workDone: "", hours: "", issues: 
 /** Anything worth keeping (or asking about before it's thrown away)? */
 export function draftHasContent(d: Partial<DailyDraft> | null | undefined): boolean {
   if (!d) return false;
-  return !!(d.workDone?.trim() || d.hours?.trim() || d.issues?.trim() || (d.needs ?? []).some((r) => r && (r.name?.trim() || r.quantity?.trim())));
+  return !!(d.workDone?.trim() || d.hours?.trim() || d.issues?.trim() || d.jobName?.trim() || d.jobLocation?.trim() || d.ticketId || (d.needs ?? []).some((r) => r && !isBlankNeed(r)));
 }
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -29,7 +38,10 @@ function parse(raw: string | null): DailyDraft | null {
       workDone: typeof d.workDone === "string" ? d.workDone : "",
       hours: typeof d.hours === "string" ? d.hours : "",
       issues: typeof d.issues === "string" ? d.issues : "",
-      needs: Array.isArray(d.needs) ? d.needs.filter((r) => r && typeof r.name === "string" && typeof r.key === "string") : [],
+      needs: Array.isArray(d.needs) ? d.needs.filter((r) => r && typeof r.name === "string" && typeof r.key === "string" && typeof r.quantity === "string" && !isBlankNeed(r)) : [],
+      jobName: typeof d.jobName === "string" ? d.jobName : "",
+      jobLocation: typeof d.jobLocation === "string" ? d.jobLocation : "",
+      ticketId: typeof d.ticketId === "string" ? d.ticketId : "",
     };
   } catch {
     return null;
@@ -53,7 +65,7 @@ export function loadDraft(store: Store, projectId: string): DailyDraft | null {
 
 /** Saves (or, when empty, removes) this project's draft. */
 export function saveDraft(store: Store, projectId: string, d: DailyDraft) {
-  if (draftHasContent(d)) store.setItem(draftKey(projectId), JSON.stringify({ ...d, needs: d.needs.filter((r) => r.name.trim() || r.quantity.trim()) }));
+  if (draftHasContent(d)) store.setItem(draftKey(projectId), JSON.stringify({ ...d, needs: d.needs.filter((r) => !isBlankNeed(r)) }));
   else store.removeItem(draftKey(projectId));
 }
 
@@ -81,3 +93,20 @@ export function postStatus(q: { missing: string[]; photos: number; files: number
   if (q.missing.length) return { ready: false, text: `Still needed: ${q.missing.join(", ")}` };
   return { ready: true, text: ["Ready to post", ...going].join(" · ") };
 }
+
+/** "work done, hours, 2 materials, 1 photo" — what a draft holds, for the project-switch question. */
+export function draftParts(d: Partial<DailyDraft>, photos = 0, files = 0): string[] {
+  const needs = (d.needs ?? []).filter((r) => !isBlankNeed(r)).length;
+  return [
+    d.jobName?.trim() ? "the job" : "",
+    d.workDone?.trim() ? "work done" : "",
+    d.hours?.trim() ? "hours" : "",
+    d.issues?.trim() ? "issues" : "",
+    needs ? `${needs} ${needs === 1 ? "material" : "materials"}` : "",
+    photos ? `${photos} ${photos === 1 ? "photo" : "photos"}` : "",
+    files ? `${files} ${files === 1 ? "file" : "files"}` : "",
+  ].filter(Boolean);
+}
+
+/** "a, b and c" */
+export const listJoin = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);

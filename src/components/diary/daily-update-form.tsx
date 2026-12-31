@@ -19,8 +19,8 @@ import { pushRecent } from "@/lib/recents";
 import { cn } from "@/lib/utils";
 import { DAILY_FILE_MAX_BYTES, DAILY_FILE_TYPES, MAX_FILES_PER_UPDATE, MAX_PHOTOS_PER_UPDATE } from "@/lib/validation/diary";
 import { fileSize } from "@/lib/files";
-import { blankNeed, groupNeeds, isBlankNeed, MAX_NEED_ROWS, needErrors, needSummary, withName, type NeedRow } from "@/lib/diary/materials-needed";
-import { clearDraft, draftHasContent, loadDraft, parseHours, postStatus, saveDraft } from "@/lib/diary/daily-draft";
+import { blankNeed, duplicateOf, groupNeeds, isBlankNeed, MAX_NEED_ROWS, mergeDuplicate, needErrors, needSummary, withName, type NeedRow } from "@/lib/diary/materials-needed";
+import { clearDraft, draftHasContent, draftParts, listJoin, loadDraft, parseHours, postStatus, saveDraft } from "@/lib/diary/daily-draft";
 import { useConfirm } from "@/components/ui/confirm";
 import { mergeProducts } from "@/lib/product-search";
 import { COMMON_UNITS, type Product } from "@/types/materials";
@@ -101,14 +101,27 @@ export function DailyUpdateForm({
   /** Until the saved project and its draft are restored, nothing is saved over them. */
   const [restored, setRestored] = useState(false);
 
-  /** Puts a project's saved draft into the form (or empties it). */
+  /**
+   * Photos and files of the other projects' drafts while this page is open (they can't go in the phone's
+   * text storage). Switching back to a project brings its photos back.
+   */
+  const attachments = useRef(new Map<string, { photos: ProcessedPhoto[]; docs: { id: string; file: File }[] }>());
+
+  /** Puts a project's saved draft into the form (or empties it). Exactly its rows: no extra blank one. */
   const showDraft = useCallback((id: string) => {
     const d = safeStorage(() => loadDraft(localStorage, id), null);
     setWorkDone(d?.workDone ?? "");
     setHours(d?.hours ?? "");
     setIssues(d?.issues ?? "");
+    setJobName(d?.jobName ?? "");
+    setJobLocation(d?.jobLocation ?? "");
+    setTicketId(d?.ticketId ?? "");
     const saved = (d?.needs ?? []).filter((r) => !isBlankNeed(r)).slice(0, MAX_NEED_ROWS);
-    setNeeds(saved.length ? [...saved, newNeed()] : [newNeed()]);
+    setNeeds(saved.length ? saved : [newNeed()]);
+    const att = attachments.current.get(id);
+    attachments.current.delete(id);
+    setPhotos(att?.photos ?? []);
+    setDocs(att?.docs ?? []);
   }, []);
 
   // The project chosen last time on this phone (unless the link names one), and that project's unsent draft.
@@ -136,34 +149,65 @@ export function DailyUpdateForm({
   // Unsent text and materials are kept for this project (in case the app is closed mid-way).
   useEffect(() => {
     if (!restored) return;
-    safeStorage(() => saveDraft(localStorage, projectId, { workDone, hours, issues, needs }), undefined);
-  }, [restored, projectId, workDone, hours, issues, needs]);
+    safeStorage(() => saveDraft(localStorage, projectId, { workDone, hours, issues, needs, jobName, jobLocation, ticketId }), undefined);
+  }, [restored, projectId, workDone, hours, issues, needs, jobName, jobLocation, ticketId]);
 
   const setNeed = (i: number, patch: Partial<NeedRow>) => setNeeds((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  const startedNeeds = needs.filter((r) => !isBlankNeed(r));
-  const typed = draftHasContent({ workDone, hours, issues, needs });
+  const current = { workDone, hours, issues, needs, jobName, jobLocation, ticketId };
+  const typed = draftHasContent(current);
+  const nameOf = (id: string) => (id === OTHER ? "Other job" : (projects.find((p) => p.id === id)?.name ?? "No project"));
 
   /**
-   * Another project: materials belong to one project, so they're cleared (after asking). What's typed
-   * goes with you; if nothing is typed yet, that project's own draft is shown. The choice is remembered.
+   * Another project: each project keeps its own draft. What's here is kept for this project (text and
+   * materials on the phone; photos and files while the page is open) and the other project's own draft is
+   * shown. If either has something in it, this is said first. Nothing is posted. The choice is remembered.
    */
   async function changeProject(id: string) {
     if (id === projectId) return;
-    if (startedNeeds.length) {
-      const from = projectId === OTHER ? "this job" : (projects.find((p) => p.id === projectId)?.name ?? "this project");
-      const ok = await confirm(`Clear ${startedNeeds.length === 1 ? "the material" : `the ${startedNeeds.length} materials`}?`, {
-        body: `${startedNeeds.map((r) => r.name.trim() || "An item").join(", ")} ${startedNeeds.length === 1 ? "is" : "are"} for ${from}. A material request belongs to one project, so changing the project clears ${startedNeeds.length === 1 ? "it" : "them"}.`,
-        confirmLabel: "Change project and clear",
-        cancelLabel: "Keep this project",
+    const mine = draftParts(current, photos.length, docs.length);
+    const theirsDraft = safeStorage(() => loadDraft(localStorage, id), null);
+    const theirAtt = attachments.current.get(id);
+    const theirs = draftParts(theirsDraft ?? {}, theirAtt?.photos.length ?? 0, theirAtt?.docs.length ?? 0);
+    if (mine.length || theirs.length) {
+      const from = nameOf(projectId);
+      const to = nameOf(id);
+      const ok = await confirm(`Switch to ${to}?`, {
+        body: [
+          mine.length ? `Your draft for ${from} (${listJoin(mine)}) is kept for ${from} — switch back to carry on with it.` : "",
+          theirs.length ? `${to}'s own draft (${listJoin(theirs)}) is shown.` : `${to} starts empty.`,
+          "Nothing is posted.",
+        ]
+          .filter(Boolean)
+          .join(" "),
+        confirmLabel: "Switch project",
+        cancelLabel: `Stay on ${from}`,
+        tone: "safe",
       });
       if (!ok) return;
     }
-    const carry = draftHasContent({ workDone, hours, issues, needs: [] });
-    safeStorage(() => clearDraft(localStorage, projectId), undefined);
+    safeStorage(() => saveDraft(localStorage, projectId, current), undefined);
+    if (photos.length || docs.length) attachments.current.set(projectId, { photos, docs });
+    v.reset();
     setProjectId(id);
     safeStorage(() => localStorage.setItem(LAST_PROJECT, id), undefined);
-    if (carry) setNeeds([newNeed()]);
-    else showDraft(id);
+    showDraft(id);
+  }
+
+  /** Picked or typed an item: a product already listed (same unit and date) is added to that row instead. */
+  function nameItem(i: number, name: string, product: Product | null) {
+    const next = needs.map((x, j) => (j === i ? (product ? withName(x, name, product.id, product.unit) : withName(x, name, null)) : x));
+    const merged = product ? mergeDuplicate(next, i) : null;
+    if (!merged) return setNeeds(next);
+    setNeeds(merged.rows);
+    toast.info(`${name} is already in material ${merged.into + 1} — added there (now ${merged.total} ${next[i].unit}).`);
+  }
+
+  /** "Merge" on a typed repeat: the same as picking it. */
+  function mergeRow(i: number) {
+    const merged = mergeDuplicate(needs, i);
+    if (!merged) return;
+    setNeeds(merged.rows);
+    toast.info(`Added to material ${merged.into + 1} (now ${merged.total} ${needs[i].unit}).`);
   }
 
   function resetForm() {
@@ -494,7 +538,7 @@ export function DailyUpdateForm({
                           value={r.name}
                           productId={r.product_id}
                           label={`Material ${i + 1}`}
-                          onChange={({ name, product }) => setNeeds((rs) => rs.map((x, j) => (j === i ? (product ? withName(x, name, product.id, product.unit) : withName(x, name, null)) : x)))}
+                          onChange={({ name, product }) => nameItem(i, name, product)}
                           inline
                           invalid={!!v.error(`needs.${i}.name`)}
                         />
@@ -505,10 +549,21 @@ export function DailyUpdateForm({
                         </Button>
                       )}
                     </div>
-                    {v.error(`needs.${i}.name`) && (
-                      <p className="flex items-start gap-1.5 text-sm text-destructive" data-field-error>
-                        <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> {v.error(`needs.${i}.name`)}
-                      </p>
+                    {duplicateOf(needs, i) >= 0 ? (
+                      // A repeat is said straight away (not only on Post), with a one-tap fix.
+                      <div className="flex flex-wrap items-center gap-2 text-sm text-destructive" data-field-error data-need-duplicate={duplicateOf(needs, i) + 1}>
+                        <AlertCircle className="size-4 shrink-0" aria-hidden />
+                        <span className="min-w-0 flex-1">Already in material {duplicateOf(needs, i) + 1} — the same item can&apos;t be listed twice.</span>
+                        <Button type="button" variant="outline" className="h-11" onClick={() => mergeRow(i)} data-need-merge>
+                          Add to material {duplicateOf(needs, i) + 1}
+                        </Button>
+                      </div>
+                    ) : (
+                      v.error(`needs.${i}.name`) && (
+                        <p className="flex items-start gap-1.5 text-sm text-destructive" data-field-error>
+                          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> {v.error(`needs.${i}.name`)}
+                        </p>
+                      )
                     )}
                     <div className="grid grid-cols-[5.5rem_1fr] gap-2 sm:grid-cols-[6rem_9rem_1fr]">
                       <label className="grid gap-1 text-xs text-muted-foreground">

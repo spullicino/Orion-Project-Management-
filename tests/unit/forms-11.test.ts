@@ -10,7 +10,7 @@ const TODAY = "2027-01-11";
 describe("Prompt 11 · Materials needed rows", () => {
   it("empty rows are ignored; a started row must say what and how many", () => {
     expect(needErrors([blankNeed("a"), blankNeed("b")], TODAY)).toEqual({});
-    expect(needErrors([row({ name: "Cable, Twin & Earth 2.5mm 100m roll" })], TODAY)).toEqual({ "needs.0.quantity": "How many?" });
+    expect(needErrors([row({ name: "Cable, Twin & Earth 2.5mm 100m roll", quantity: "" })], TODAY)).toEqual({ "needs.0.quantity": "How many?" });
     expect(needErrors([row({ quantity: "3" })], TODAY)).toEqual({ "needs.0.name": "Say which item is needed" });
     expect(needErrors([row({ name: "Screws", quantity: "0" })], TODAY)).toEqual({ "needs.0.quantity": "Enter a number above 0" });
     expect(needErrors([row({ name: "Screws", quantity: "2,5" })], TODAY)).toEqual({}); // comma decimals (phones)
@@ -199,6 +199,6 @@ describe("Prompt 11 · naming, entry points, form", () => {
     expect(f).toContain("const canNeed = !!project;");
     expect(f).toContain("materials: groups.map((g) => ({ id: crypto.randomUUID(), needed_by: g.needed_by, items: g.items })),");
     // The unsent draft keeps the material rows too.
-    expect(f).toContain("saveDraft(localStorage, projectId, { workDone, hours, issues, needs })");
+    expect(f).toContain("saveDraft(localStorage, projectId, { workDone, hours, issues, needs, jobName, jobLocation, ticketId })");
   });
 });

@@ -90,7 +90,6 @@ describe("11B · draft per project, Discard, project change", () => {
   it("form: Discard asks first; changing project with materials asks, then clears them; the choice is saved straight away", () => {
     const f = src("src/components/diary/daily-update-form.tsx");
     expect(f).toContain('const ok = await confirm("Discard this update?"');
-    expect(f).toContain('confirmLabel: "Change project and clear"');
     expect(f).toContain('onChange={(id) => void changeProject(id ?? "")}');
     expect(f).toContain("safeStorage(() => localStorage.setItem(LAST_PROJECT, id), undefined);");
     expect(f).toContain("if (didRestore.current) return;");
@@ -127,10 +126,10 @@ describe("11B · Post bar status, hours, quantity, product list", () => {
     expect(f).toContain('errors.hours = "Hours must be a number from 0 to 24, e.g. 7.5"');
     expect(f).not.toMatch(/aria-label="Other number of hours"\s+type="number"/);
   });
-  it("quantity: 1 when an item is given (never 0); cleared again with the name; blank still prompts", () => {
+  it("quantity: 1 when an item is given (never 0); blank still prompts", () => {
     const r = withName(blankNeed("k"), "Back boxes");
     expect(r.quantity).toBe("1");
-    expect(withName(r, "").quantity).toBe("");
+    expect(withName(r, "").quantity).toBe("1");
     expect(withName({ ...r, quantity: "5" }, "Back boxes 35mm").quantity).toBe("5");
     expect(withName({ ...r, quantity: "5" }, "").quantity).toBe("5"); // typed by the person: kept
     expect(withName(blankNeed("k"), "Cable roll", "p1", "roll")).toMatchObject({ product_id: "p1", unit: "roll", quantity: "1" });
@@ -141,7 +140,7 @@ describe("11B · Post bar status, hours, quantity, product list", () => {
   it("the product list opens in the page under the item, so it never covers Qty / Unit", () => {
     const pp = src("src/components/materials/product-picker.tsx");
     expect(pp).toContain('inline ? "relative mt-1 max-h-64 shadow-sm" : "absolute inset-x-0 top-full z-50 mt-1 shadow-lg"');
-    expect(src("src/components/diary/daily-update-form.tsx")).toMatch(/withName\(x, name, null\)\) : x\)\)\)\}\s+inline/);
+    expect(src("src/components/diary/daily-update-form.tsx")).toMatch(/onChange=\{\(\{ name, product \}\) => nameItem\(i, name, product\)\}\s+inline/);
   });
   it("0073 link and fallback are unchanged", () => {
     const a = src("src/app/(app)/materials/actions.ts");

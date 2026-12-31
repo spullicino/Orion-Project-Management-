@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-13-daily-drafts-per-project",
+    date: "2027-01-13",
+    title: "📝 Each project keeps its own Daily Update draft",
+    body: "Switching project in the Daily Update now keeps what you'd written for the first project and brings back the other project's own draft — work done, hours, materials and photos. It says so first; nothing is posted. Choosing the same product twice under Materials needed adds to the first line instead, and every material starts at quantity 1.",
+    help: "/help#daily-update",
+  },
+  {
     id: "2027-01-12-daily-update-fixes",
     date: "2027-01-12",
     title: "✅ Daily Update and Diary fixes",
