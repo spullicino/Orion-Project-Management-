@@ -143,7 +143,8 @@ export function MaintenanceView({
             </div>
           }
         >
-          <SortSelect value={sort} options={sortOptions} onChange={(k) => setUrl({ sort: k === "due" ? null : k, dir: null })} />
+          {/* Wide enough for the longest name ("Due date · latest first") — never cut off. */}
+          <SortSelect value={sort} options={sortOptions} onChange={(k) => setUrl({ sort: k === "due" ? null : k, dir: null })} className="md:w-80" />
           <FilterSelect label="Type" all="All types" value={kind} onChange={(v) => setUrl({ type: v || null })} options={MAINT_KINDS.map((k) => ({ value: k, label: MAINT_KIND[k].label }))} />
           <FilterSelect label="Person" all="Everyone" value={person} onChange={(v) => setUrl({ who: v || null })} options={[{ value: "me", label: "Mine" }, { value: "none", label: "Not given to anyone" }, ...lookups.people.map((p) => ({ value: p.id, label: p.name }))]} />
           <div className="flex rounded-lg border p-0.5 md:hidden" role="group" aria-label="View">
@@ -188,6 +189,7 @@ export function MaintenanceView({
             sort={sort}
             dir={dir}
             canBook={canBook}
+            back={`/aftersales/maintenance${params.toString() ? `?${params}` : ""}`}
             onSort={(k) => {
               const key: MaintSort = k === "client" ? "customer" : k;
               const nextDir = key === sort && dir === "asc" ? "desc" : "asc";
@@ -282,7 +284,7 @@ const columnSort = (k: MaintSortKey): MaintSort => (k === "client" ? "customer" 
  * Plans as a table on computers: click a column to sort (again to reverse). Overdue rows are marked;
  * Book visit opens the Schedule's booking form for that plan. Nothing about the plans changes here.
  */
-function MaintTable({ rows, today, sort, dir, canBook, onSort, muted = false }: { rows: MaintListItem[]; today: string; sort: MaintSort; dir: "asc" | "desc"; canBook: boolean; onSort?: (k: MaintSortKey) => void; muted?: boolean }) {
+function MaintTable({ rows, today, sort, dir, canBook, back, onSort, muted = false }: { rows: MaintListItem[]; today: string; sort: MaintSort; dir: "asc" | "desc"; canBook: boolean; /** This list's address, for Cancel to come back to. */ back?: string; onSort?: (k: MaintSortKey) => void; muted?: boolean }) {
   const shown = orderPlans(rows, sort, dir).map((p) => ({ p, due: p.next_due ? p.due : null }));
   if (!rows.length) return <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">No plans in this list.</p>;
   return (
@@ -348,7 +350,7 @@ function MaintTable({ rows, today, sort, dir, canBook, onSort, muted = false }: 
                 <td className="px-3 py-2 text-right">
                   {canBook && p.status === "active" && p.kind !== "renewal" ? (
                     <Button variant="outline" asChild>
-                      <Link href={bookHref(p.id, due, today)} data-maint-book>
+                      <Link href={bookHref(p.id, due, today, back)} data-maint-book>
                         <CalendarPlus aria-hidden /> Book visit
                       </Link>
                     </Button>

@@ -223,7 +223,7 @@ export function createActions(a: Access, opts: { pathname?: string; desktop?: bo
   if (a.aftersales)
     out.push(
       ctx.customerId
-        ? { key: "ticket", label: "Ticket", description: "For this customer", href: `/clients/${ctx.customerId}?new=1`, icon: Ticket }
+        ? { key: "ticket", label: "Ticket", description: "For this client", href: `/clients/${ctx.customerId}?new=1`, icon: Ticket }
         : { key: "ticket", label: "Ticket", description: "A new Aftersales ticket", href: "/aftersales?new=1", icon: Ticket },
     );
   if (tech) out.push({ key: "daily", label: "Daily Update", description: p ? "Post today's update for this project" : "Post what you did today", href: p ? `/daily-update?project=${p}` : "/daily-update", icon: ClipboardPenLine });

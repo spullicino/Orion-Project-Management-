@@ -146,7 +146,7 @@ export function CustomerPicker({
                 close();
               }}
             >
-              <div className="flex gap-2" role="group" aria-label="Type of customer">
+              <div className="flex gap-2" role="group" aria-label="Type of client">
                 {(["company", "person"] as const).map((k) => (
                   <Button key={k} type="button" size="sm" variant={form.kind === k ? "default" : "outline"} onClick={() => setForm({ ...form, kind: k })}>
                     {k === "company" ? "Company" : "Private person"}
@@ -173,13 +173,13 @@ export function CustomerPicker({
                   <Input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} maxLength={40} />
                 </label>
               </div>
-              <p className="text-xs text-muted-foreground">Emails from this address will go to this customer automatically (once Gmail is connected).</p>
+              <p className="text-xs text-muted-foreground">Emails from this address will go to this client automatically (once Gmail is connected).</p>
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={() => setAdding(false)} disabled={busy}>
                   Back
                 </Button>
                 <Button type="submit" disabled={busy || !form.name.trim()}>
-                  {busy && <Loader2 className="animate-spin" aria-hidden />} Add customer
+                  {busy && <Loader2 className="animate-spin" aria-hidden />} Add client
                 </Button>
               </div>
             </form>

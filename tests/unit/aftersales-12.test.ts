@@ -196,7 +196,7 @@ describe("Prompt 12 · Maintenance table on computers, cards on phones", () => {
     expect(m).toContain('<div className="hidden lg:block">');
     expect(m).toContain('<div className="@container grid gap-6 lg:hidden">');
     expect(m).toContain('aria-sort={on ? (dir === "asc" ? "ascending" : "descending") : "none"}');
-    expect(m).toContain("<Link href={bookHref(p.id, due, today)} data-maint-book>");
+    expect(m).toContain("<Link href={bookHref(p.id, due, today, back)} data-maint-book>");
     expect(m).toContain('canBook && p.status === "active" && p.kind !== "renewal"');
     expect(src("src/app/(app)/aftersales/maintenance/page.tsx")).toContain('canBook={hasRole(profile.role, "technician")}');
     expect(src("src/app/(app)/schedule/page.tsx")).toContain("bookPlan={sp.plan && UUID.test(sp.plan) ? sp.plan : null}");
@@ -260,13 +260,14 @@ describe("12B · Maintenance sort direction and Book visit", () => {
     expect(m).toContain("orderPlans(active, sort, dir).map((p) => ("); // phones follow the same order
   });
   it("Book visit: the plan's due date (today if past), and Cancel returns to Maintenance", () => {
-    expect(bookHref("p1", "2027-03-01", "2027-01-14")).toBe("/schedule?book=1&plan=p1&date=2027-03-01&back=maintenance");
-    expect(bookHref("p1", "2027-01-02", "2027-01-14")).toBe("/schedule?book=1&plan=p1&date=2027-01-14&back=maintenance");
-    expect(bookHref("p1", null, "2027-01-14")).toBe("/schedule?book=1&plan=p1&date=2027-01-14&back=maintenance");
+    const B = "&back=%2Faftersales%2Fmaintenance";
+    expect(bookHref("p1", "2027-03-01", "2027-01-14")).toBe(`/schedule?book=1&plan=p1&date=2027-03-01${B}`);
+    expect(bookHref("p1", "2027-01-02", "2027-01-14")).toBe(`/schedule?book=1&plan=p1&date=2027-01-14${B}`);
+    expect(bookHref("p1", null, "2027-01-14")).toBe(`/schedule?book=1&plan=p1&date=2027-01-14${B}`);
     const sv = src("src/components/aftersales/schedule-view.tsx");
     expect(sv).toContain("openBook && canWork ? { date: date > today ? date : today, target:");
     expect(sv).toContain("if (saved !== true && returnTo) router.push(returnTo);");
-    expect(src("src/app/(app)/schedule/page.tsx")).toContain('returnTo={sp.back === "maintenance" ? "/aftersales/maintenance" : null}');
+    expect(src("src/app/(app)/schedule/page.tsx")).toContain("returnTo={maintenanceReturn(sp.back)}");
     const d = src("src/components/aftersales/booking-dialog.tsx");
     expect(d).toContain("onClose(true);");
     expect(d).toContain("onClose={() => onClose()}");
@@ -288,5 +289,46 @@ describe("12B · one Schedule visit button; visit title and Sign-off", () => {
     expect(v).toContain('<CardTitle className="text-base">Sign-off</CardTitle>');
     expect(v).toContain('<h2 className="text-base font-semibold">Sign-off</h2>');
     expect(v).toContain('"Not finished yet (no signature needed)"');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Prompt 12C
+// ---------------------------------------------------------------------------
+import { maintenanceReturn } from "@/lib/aftersales-model";
+
+describe("12C · Cancel returns to Maintenance as it was; sort name fits; Client in New ticket", () => {
+  it("Book visit carries this list's address; only a Maintenance address is accepted back", () => {
+    const back = "/aftersales/maintenance?sort=customer&dir=desc&type=equipment&q=fire+ext";
+    const href = bookHref("p1", "2027-03-01", "2027-01-14", back);
+    expect(href).toBe("/schedule?book=1&plan=p1&date=2027-03-01&back=%2Faftersales%2Fmaintenance%3Fsort%3Dcustomer%26dir%3Ddesc%26type%3Dequipment%26q%3Dfire%2Bext");
+    // What the Schedule page reads (Next decodes the query once).
+    expect(maintenanceReturn(new URLSearchParams(href.split("?")[1]).get("back"))).toBe(back);
+    expect(bookHref("p1", null, "2027-01-14")).toBe("/schedule?book=1&plan=p1&date=2027-01-14&back=%2Faftersales%2Fmaintenance");
+    expect(maintenanceReturn("maintenance")).toBe("/aftersales/maintenance"); // links from 12B
+    for (const badBack of ["https://evil.example", "//evil.example", "/admin", "/aftersales/maintenance/../admin", "/aftersales/maintenance?x=<script>", "javascript:alert(1)", ""]) expect(maintenanceReturn(badBack), badBack).toBeNull();
+    expect(maintenanceReturn(undefined)).toBeNull();
+    const m = src("src/components/aftersales/maintenance-view.tsx");
+    expect(m).toContain('back={`/aftersales/maintenance${params.toString() ? `?${params}` : ""}`}');
+    expect(m).toContain("<Link href={bookHref(p.id, due, today, back)} data-maint-book>");
+    expect(src("src/app/(app)/schedule/page.tsx")).toContain("returnTo={maintenanceReturn(sp.back)}");
+  });
+  it("the sort dropdown is wide enough for “Due date · latest first”", () => {
+    expect(src("src/components/aftersales/maintenance-view.tsx")).toContain('onChange={(k) => setUrl({ sort: k === "due" ? null : k, dir: null })} className="md:w-80" />');
+    expect(src("src/components/lists/list-controls.tsx")).toContain('<label className={cn("relative block md:w-60", className)}>'); // cn: the wider width wins
+  });
+  it("New ticket (also from a client's page) says Client; wording about the person stays", () => {
+    const d = src("src/components/aftersales/new-ticket-dialog.tsx");
+    expect(d).toContain('<Field id="nt-customer" label="Client"');
+    expect(d).toContain('label="What did the client report?"');
+    expect(d).toContain("This client has no sites yet (add them on the client's page).");
+    expect(d).not.toMatch(/label="[^"]*[Cc]ustomer/);
+    const pk = src("src/components/aftersales/customer-picker.tsx");
+    expect(pk).toContain("} Add client");
+    expect(pk).toContain('aria-label="Type of client"');
+    expect(src("src/components/layout/nav-items.ts")).toContain('description: "For this client"');
+    // Intentional: about the person, not the record.
+    expect(src("src/lib/aftersales.ts")).toMatch(/Waiting for (the )?customer/i);
+    expect(src("src/components/aftersales/visit-view.tsx")).toContain("Customer's signature");
   });
 });

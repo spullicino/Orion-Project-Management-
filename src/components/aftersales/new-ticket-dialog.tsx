@@ -139,11 +139,11 @@ function NewTicketDialog({ lookups, presetCustomer, onClose }: { lookups: AsLook
         />
       </Field>
       {customer && (
-        <Field id="nt-site" label="Site" hint={sites.length ? (sites.length === 1 ? "Their only site — filled in." : undefined) : "This customer has no sites yet (add them on the customer's page)."}>
+        <Field id="nt-site" label="Site" hint={sites.length ? (sites.length === 1 ? "Their only site — filled in." : undefined) : "This client has no sites yet (add them on the client's page)."}>
           <SearchPicker items={siteItems} value={siteId || null} onChange={(id) => setSiteId(id ?? "")} placeholder={sites.length ? "Choose the site" : "No sites yet"} title="Which site?" searchPlaceholder="Find a site or address" icon={MapPin} disabled={!sites.length} />
         </Field>
       )}
-      <Field id="nt-report" label="What did the customer report?">
+      <Field id="nt-report" label="What did the client report?">
         <Textarea value={report} onChange={(e) => setReport(e.target.value)} rows={3} maxLength={20000} placeholder="e.g. Panel shows fault on zone 3 since yesterday evening" />
       </Field>
       <Field id="nt-assign" label="Assign to" hint="Optional — you can assign it later.">

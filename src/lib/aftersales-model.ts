@@ -99,8 +99,20 @@ export function sortMaintTable<T extends MaintSortable>(rows: T[], key: MaintSor
   return [...rows].sort((a, b) => cmp(a, b) || a.title.localeCompare(b.title));
 }
 
-/** Book visit: the Schedule's form for this plan, on its due date (today if that's past); Cancel comes back to Maintenance. */
-export function bookHref(planId: string, due: string | null, today: string) {
+export const MAINTENANCE_HOME = "/aftersales/maintenance";
+
+/**
+ * Book visit: the Schedule's form for this plan, on its due date (today if that's past). Cancel comes back
+ * to `back` — Maintenance as it was (its sort, direction, filters and search).
+ */
+export function bookHref(planId: string, due: string | null, today: string, back: string = MAINTENANCE_HOME) {
   const day = due && due > today ? due : today;
-  return `/schedule?book=1&plan=${planId}&date=${day}&back=maintenance`;
+  return `/schedule?${new URLSearchParams({ book: "1", plan: planId, date: day, back })}`;
+}
+
+/** Where Cancel may go back to: only a Maintenance address (never another site or page). "maintenance": the plain list. */
+export function maintenanceReturn(back: string | null | undefined): string | null {
+  if (!back) return null;
+  if (back === "maintenance") return MAINTENANCE_HOME;
+  return /^\/aftersales\/maintenance(\?[A-Za-z0-9_\-.~%&=+]*)?$/.test(back) ? back : null;
 }

@@ -109,7 +109,7 @@ describe("Ctrl K palette", () => {
   it("before typing: Create, Assigned to me, Recent, Go to", () => {
     const s = paletteSections({ ...base, query: "" });
     expect(s.map((x) => x.label)).toEqual(["Create", "Assigned to me", "Recent", "Go to"]);
-    expect(s[0].items.map((i) => (i.type === "create" ? i.title : ""))).toEqual(["Create task", "Create ticket", "Add daily update", "Request material", "Book visit", "Create project", "Add customer"]);
+    expect(s[0].items.map((i) => (i.type === "create" ? i.title : ""))).toEqual(["Create task", "Create ticket", "Add daily update", "Request material", "Book visit", "Create project", "Add client"]);
     expect(s[3].items.map((i) => (i.type === "nav" ? i.title : ""))).toContain("Clients & sites");
     // Empty or still loading: the section stays, with a note (not hidden).
     const empty = paletteSections({ ...base, query: "", assigned: [], recent: [], assignedState: "loading" });

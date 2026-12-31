@@ -35,7 +35,7 @@ const VERB: Record<string, string> = {
   material: "Request material",
   visit: "Book visit",
   project: "Create project",
-  customer: "Add customer",
+  customer: "Add client",
 };
 export const commandTitle = (a: PaletteAction) => VERB[a.key] ?? `Create ${a.label.toLowerCase()}`;
 

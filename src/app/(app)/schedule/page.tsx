@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ScheduleView, type MaintDue } from "@/components/aftersales/schedule-view";
+import { maintenanceReturn } from "@/lib/aftersales-model";
 import { hasRole } from "@/lib/auth/roles";
 import { requireActiveProfile } from "@/lib/auth/session";
 import { loadLookups } from "@/lib/data/aftersales";
@@ -92,7 +93,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       focus={sp.booking && UUID.test(sp.booking) ? sp.booking : null}
       openBook={sp.book === "1"}
       bookPlan={sp.plan && UUID.test(sp.plan) ? sp.plan : null}
-      returnTo={sp.back === "maintenance" ? "/aftersales/maintenance" : null}
+      returnTo={maintenanceReturn(sp.back)}
     />
   );
 }
