@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Building2, Copy, FolderKanban, Globe, KeyRound, Loader2, Mail, MapPin, Pencil, Phone, Plus, Search, Trash2, UserRound } from "lucide-react";
+import { ArrowLeft, Building2, CalendarClock, Copy, FolderKanban, Globe, KeyRound, Loader2, Mail, MapPin, Pencil, Phone, Plus, Search, Trash2, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -22,6 +22,7 @@ const CUSTOMER_SORTS: Option<"name" | "tickets" | "sites">[] = [
 ];
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { shortWhen } from "@/lib/aftersales-model";
 import { cn, formatDate } from "@/lib/utils";
 import type { AsContact, AsCustomer, AsLookups, AsSite, ProjectOption, TicketRow } from "@/types/aftersales";
 import { NewTicketButton } from "./new-ticket-dialog";
@@ -239,7 +240,7 @@ function SoldDialog({ site, customers, onClose }: { site: AsSite; customers: AsC
             if (!res.ok) return void toast.error(res.error);
             toast.success(res.message ?? "Saved");
             onClose();
-            router.push(`/aftersales/customers/${res.data!.customer}`);
+            router.push(`/clients/${res.data!.customer}`);
           }}
         >
           <div className="flex flex-wrap gap-2" role="group" aria-label="New owner">
@@ -362,9 +363,9 @@ function PortalCard({ customer, contacts }: { customer: AsCustomer; contacts: As
 // Customers list
 // ---------------------------------------------------------------------------
 
-const CUSTOMER_COLS = "@[56rem]:grid @[56rem]:grid-cols-[1.25rem_minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,2fr)_7rem] @[56rem]:gap-4";
+const CUSTOMER_COLS = "@[56rem]:grid @[56rem]:grid-cols-[1.25rem_minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_8.5rem] @[56rem]:gap-4";
 
-export function CustomersView({ lookups, projectCounts = {}, openCounts, today, openNew = false }: { lookups: AsLookups; projectCounts?: Record<string, number>; openCounts: Record<string, number>; today: string; /** Opened from + Create → Customer (?new=1). */ openNew?: boolean }) {
+export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVisits = {}, today, openNew = false }: { lookups: AsLookups; projectCounts?: Record<string, number>; openCounts: Record<string, number>; /** Each client's next booked visit (ISO start). */ nextVisits?: Record<string, string>; today: string; /** Opened from + Create → Customer (?new=1). */ openNew?: boolean }) {
   const router = useRouter();
   // Search and sort in the address (shareable).
   const [params, setUrl] = useUrlState();
@@ -397,7 +398,7 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, today, 
     <div className="grid gap-4">
       <div className="flex justify-end">
         <Button onClick={() => setAdding(true)}>
-          <Plus aria-hidden /> New customer
+          <Plus aria-hidden /> New client
         </Button>
       </div>
       <FilterBar
@@ -405,7 +406,7 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, today, 
         search={
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <Input value={search.text} onChange={(e) => search.change(e.target.value)} onBlur={search.flush} placeholder="Search customers" title="Customer, contact, email or site" aria-label="Find a customer" className="pl-9" />
+            <Input value={search.text} onChange={(e) => search.change(e.target.value)} onBlur={search.flush} placeholder="Search clients" title="Client, contact, email or site" aria-label="Find a client" className="pl-9" />
           </div>
         }
       >
@@ -413,7 +414,7 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, today, 
       </FilterBar>
       <ActiveFilters
         count={shown.length}
-        noun={shown.length === 1 ? "customer" : "customers"}
+        noun={shown.length === 1 ? "client" : "clients"}
         chips={chips}
         onClearAll={() => {
           search.reset();
@@ -424,12 +425,15 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, today, 
         // Phones: name with one line of details. Computers with room: columns (Customer · Projects & sites · Contacts · Open tickets).
         <div className="@container">
         <ul className="grid divide-y overflow-hidden rounded-xl border bg-card">
-          <li aria-hidden className={cn(CUSTOMER_COLS, "hidden bg-muted/60 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground @[56rem]:grid")}>
-            <span />
-            <span>Customer</span>
-            <span>Projects &amp; sites</span>
-            <span>Contacts</span>
-            <span className="text-right">Open tickets</span>
+          <li aria-hidden className="hidden items-center bg-muted/60 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground @[56rem]:flex">
+            <span className={cn(CUSTOMER_COLS, "flex-1")}>
+              <span />
+              <span>Client</span>
+              <span>Projects &amp; sites</span>
+              <span>Contacts</span>
+              <span>Next visit</span>
+            </span>
+            <span className="w-28 shrink-0 text-right">Open tickets</span>
           </li>
           {shown.map((c) => {
             const sites = lookups.sites.filter((s) => s.customer_id === c.id);
@@ -439,33 +443,46 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, today, 
             const siteText = `${sites.length} ${sites.length === 1 ? "site" : "sites"}${underWarranty ? ` (${underWarranty} under warranty)` : ""}`;
             const contactText = contacts.length ? contacts.map((k) => k.name || k.email).join(", ") : null;
             return (
-              <li key={c.id}>
-                <Link href={`/aftersales/customers/${c.id}`} className={cn("flex min-w-0 items-center gap-3 p-3 hover:bg-accent/50 md:px-4", CUSTOMER_COLS)}>
+              <li key={c.id} className="flex items-center hover:bg-accent/50" data-client-row={c.id}>
+                <Link href={`/clients/${c.id}`} className={cn("flex min-w-0 flex-1 items-center gap-3 p-3 md:px-4", CUSTOMER_COLS)}>
                   {c.kind === "company" ? <Building2 className="size-5 shrink-0 text-muted-foreground" aria-hidden /> : <UserRound className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{c.name}</span>
                     <span className="block truncate text-xs text-muted-foreground @[56rem]:hidden">{[projects, siteText, contactText].filter(Boolean).join(" · ")}</span>
+                    {nextVisits[c.id] && (
+                      <span className="flex items-center gap-1 text-xs font-medium text-primary @[56rem]:hidden" data-next-visit>
+                        <CalendarClock className="size-3.5" aria-hidden /> Next visit {shortWhen(nextVisits[c.id], today)}
+                      </span>
+                    )}
                   </span>
                   <span className="hidden min-w-0 truncate text-sm text-muted-foreground @[56rem]:block">{[projects, siteText].filter(Boolean).join(" · ")}</span>
                   <span className="hidden min-w-0 truncate text-sm text-muted-foreground @[56rem]:block" title={contactText ?? undefined}>{contactText ?? "—"}</span>
-                  <span className="shrink-0 @[56rem]:text-right">
-                    {openCounts[c.id] ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{openCounts[c.id]} open</span> : null}
+                  <span className="hidden min-w-0 truncate text-sm @[56rem]:block" data-next-visit-col>
+                    {nextVisits[c.id] ? <span className="font-medium text-primary">{shortWhen(nextVisits[c.id], today)}</span> : <span className="text-muted-foreground">—</span>}
                   </span>
                 </Link>
+                {/* The client's work queue: its open tickets in Aftersales. */}
+                <span className="w-28 shrink-0 pr-3 text-right md:pr-4">
+                  {openCounts[c.id] ? (
+                    <Link href={`/aftersales?customer=${c.id}`} className="inline-flex h-11 items-center justify-end" title={`Open tickets for ${c.name}`} data-client-queue>
+                      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary hover:bg-primary/20">{openCounts[c.id]} open</span>
+                    </Link>
+                  ) : null}
+                </span>
               </li>
             );
           })}
         </ul>
         </div>
       ) : (
-        <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{q ? `No customer matches “${q}”.` : "No customers yet. They're added from tickets, or tap New customer."}</p>
+        <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{q ? `No client matches “${q}”.` : "No clients yet. They're added from tickets, or tap New client."}</p>
       )}
       {adding && (
         <CustomerDialog
           customer={null}
           onClose={(id) => {
             setAdding(false);
-            if (id) router.push(`/aftersales/customers/${id}`);
+            if (id) router.push(`/clients/${id}`);
           }}
         />
       )}
@@ -519,7 +536,7 @@ export function CustomerDetail({
   return (
     <div className="grid gap-4">
       {dialog}
-      <Link href="/aftersales/customers" className="inline-flex h-11 items-center gap-1 justify-self-start text-sm text-muted-foreground hover:text-foreground">
+      <Link href="/clients" className="inline-flex h-11 items-center gap-1 justify-self-start text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> Customers
       </Link>
       <header className="flex flex-wrap items-start gap-3">
@@ -692,7 +709,7 @@ export function CustomerDetail({
             const res = await deleteCustomer(customer.id);
             if (!res.ok) return void toast.error(res.error);
             toast.success("Customer deleted");
-            router.push("/aftersales/customers");
+            router.push("/clients");
           }}
         >
           <Trash2 aria-hidden /> Delete customer

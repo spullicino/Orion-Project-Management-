@@ -2,16 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { AFTERSALES_TABS } from "@/lib/aftersales-model";
 import { cn } from "@/lib/utils";
 
-const TABS = [
-  { href: "/aftersales", label: "Tickets", match: (p: string) => p === "/aftersales" || p.startsWith("/aftersales/tickets") },
-  { href: "/schedule", label: "Schedule", match: (p: string) => p.startsWith("/schedule") },
-  { href: "/aftersales/maintenance", label: "Maintenance", match: (p: string) => p.startsWith("/aftersales/maintenance") },
-  { href: "/aftersales/customers", label: "Customers & sites", match: (p: string) => p.startsWith("/aftersales/customers") },
-  { href: "/aftersales/report", label: "Report", match: (p: string) => p.startsWith("/aftersales/report") },
-  { href: "/aftersales/settings", label: "Settings", match: (p: string) => p.startsWith("/aftersales/settings") },
-];
+/**
+ * Tickets · Visits · Maintenance · Report · Settings. "Visits" (not "Schedule" — that's the calendar
+ * in the top bar), and no customer list here: clients have one home, Clients & sites.
+ */
+const TABS = AFTERSALES_TABS.map((t) => ({
+  ...t,
+  match: (p: string) => (t.href === "/aftersales" ? p === "/aftersales" || p.startsWith("/aftersales/tickets") : p.startsWith(t.href)),
+}));
 
 export function AftersalesTabs() {
   const pathname = usePathname();

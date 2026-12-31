@@ -223,16 +223,23 @@ export function inMaintView(p: MaintListItem, view: MaintView, today: string): b
   const g = planGroup(p, today);
   return view === "upcoming" ? g === "soon" || g === "later" : g === view;
 }
-export type MaintSort = "due" | "customer" | "title";
+export type MaintSort = "due" | "customer" | "title" | "frequency";
 export const MAINT_SORTS: Option<MaintSort>[] = [
   { key: "due", label: "Due date" },
   { key: "customer", label: "Customer A–Z" },
   { key: "title", label: "Plan A–Z" },
+  { key: "frequency", label: "Most frequent" },
 ];
+/** How often a plan repeats, in months (null = once only). */
+export function everyMonths(p: Pick<MaintListItem, "every_unit" | "every_count">): number | null {
+  if (!p.every_unit || !p.every_count) return null;
+  return p.every_unit === "weeks" ? (p.every_count * 7) / 30.4 : p.every_unit === "years" ? p.every_count * 12 : p.every_count;
+}
 export function sortMaint(rows: MaintListItem[], sort: MaintSort): MaintListItem[] {
   const out = [...rows];
   if (sort === "customer") return out.sort((a, b) => byText(a.customer.name, b.customer.name) || byText(a.title, b.title));
   if (sort === "title") return out.sort((a, b) => byText(a.title, b.title));
+  if (sort === "frequency") return out.sort((a, b) => (everyMonths(a) ?? Infinity) - (everyMonths(b) ?? Infinity) || byText(a.title, b.title));
   return out.sort((a, b) => byDate(a.next_due ? a.due : null, b.next_due ? b.due : null));
 }
 

@@ -2,8 +2,8 @@ import { Activity, Bell, Inbox, ListTodo, TriangleAlert, Boxes, CalendarDays, Ca
 import { hasRole } from "@/lib/auth/roles";
 import type { AppRole } from "@/types/database";
 
-/** The real customer list (Aftersales → Customers & sites). */
-export const CUSTOMERS_AND_SITES = "Customers & sites";
+/** The one client list, for people with Aftersales: /clients (clients, their sites, contacts, tickets and visits). */
+export const CUSTOMERS_AND_SITES = "Clients & sites";
 /** /clients for managers without Aftersales: names and logos of project customers only. */
 export const PROJECT_CUSTOMERS = "Project customers";
 
@@ -58,8 +58,9 @@ export const SECONDARY_NAV: NavItem[] = [
  * for other managers it's the read-only list of project customers.
  */
 export function secondaryNav(role: AppRole, aftersales = false): NavItem[] {
-  return SECONDARY_NAV.filter((i) => !i.minRole || hasRole(role, i.minRole)).map((i) =>
-    i.href === "/clients" && aftersales ? { ...i, label: CUSTOMERS_AND_SITES, description: undefined } : i,
+  // Clients & sites is for everyone with Aftersales (whatever their role); Project customers for managers.
+  return SECONDARY_NAV.filter((i) => !i.minRole || hasRole(role, i.minRole) || (i.href === "/clients" && aftersales)).map((i) =>
+    i.href === "/clients" && aftersales ? { ...i, label: CUSTOMERS_AND_SITES, description: "Clients, sites, open tickets and next visits", minRole: undefined } : i,
   );
 }
 
@@ -193,10 +194,11 @@ const under = (pathname: string, base: string) => pathname === base || pathname.
 export function createContext(pathname: string): CreateContext {
   const project = new RegExp(`^/projects/(${UUID_RE})(/[^?]*)?$`, "i").exec(pathname);
   if (project) return { projectId: project[1], ...(under(project[2] ?? "", "/materials") ? { first: "material" as const } : {}) };
-  const customer = new RegExp(`^/aftersales/customers/(${UUID_RE})(/|$)`, "i").exec(pathname);
+  const customer = new RegExp(`^/(?:clients|aftersales/customers)/(${UUID_RE})(/|$)`, "i").exec(pathname);
   if (customer) return { customerId: customer[1], first: "ticket" };
+  if (under(pathname, "/clients")) return { first: "customer" };
   if (under(pathname, "/materials")) return { first: "material" };
-  if (under(pathname, "/aftersales/schedule") || under(pathname, "/schedule")) return { first: "visit" };
+  if (under(pathname, "/aftersales/schedule") || under(pathname, "/aftersales/visits") || under(pathname, "/schedule")) return { first: "visit" };
   if (under(pathname, "/aftersales")) return { first: "ticket" };
   return {};
 }
@@ -221,14 +223,14 @@ export function createActions(a: Access, opts: { pathname?: string; desktop?: bo
   if (a.aftersales)
     out.push(
       ctx.customerId
-        ? { key: "ticket", label: "Ticket", description: "For this customer", href: `/aftersales/customers/${ctx.customerId}?new=1`, icon: Ticket }
+        ? { key: "ticket", label: "Ticket", description: "For this customer", href: `/clients/${ctx.customerId}?new=1`, icon: Ticket }
         : { key: "ticket", label: "Ticket", description: "A new Aftersales ticket", href: "/aftersales?new=1", icon: Ticket },
     );
   if (tech) out.push({ key: "daily", label: "Daily Update", description: p ? "Post today's update for this project" : "Post what you did today", href: p ? `/daily-update?project=${p}` : "/daily-update", icon: ClipboardPenLine });
   if (tech) out.push({ key: "material", label: "Material request", description: p ? "For this project" : "Get materials delivered to site", href: p ? `/projects/${p}/materials?new=1` : "/materials?new=1", icon: Package });
   if (a.aftersales && tech) out.push({ key: "visit", label: "Visit", description: "Book a visit on the Schedule", href: "/schedule?book=1", icon: CalendarPlus });
   if (opts.desktop && manager) out.push({ key: "project", label: "Project", description: "Start a new project", href: "/projects/new", icon: FolderPlus });
-  if (opts.desktop && a.aftersales) out.push({ key: "customer", label: "Customer", description: "Add sites and contacts on its page", href: "/aftersales/customers?new=1", icon: Building2 });
+  if (opts.desktop && a.aftersales) out.push({ key: "customer", label: "Customer", description: "Add sites and contacts on its page", href: "/clients?new=1", icon: Building2 });
   // The action for this part of the app comes first (if the person can do it).
   if (ctx.first) out.sort((x, y) => Number(y.key === ctx.first) - Number(x.key === ctx.first));
   return out;

@@ -2,39 +2,57 @@
 
 import { CalendarClock, CalendarPlus } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import type { AsPerson, BookTarget, Booking } from "@/types/aftersales";
 import { BookingDetails, BookingRow } from "./booking-card";
 import { BookingDialog } from "./booking-dialog";
 
-/** Booked visits on a ticket or maintenance plan, with "Book a visit". */
+/** Opens "Schedule visit" on the page's Visits section (the ticket header's button). */
+export const SCHEDULE_VISIT_EVENT = "orion:schedule-visit";
+
+/**
+ * Booked visits on a ticket or maintenance plan, with "Book a visit". On a ticket (`primary`) it's the
+ * first thing to do: a solid "Schedule visit", also opened from the header (SCHEDULE_VISIT_EVENT).
+ */
 export function BookingsSection({
   target,
   bookings,
   people,
   canWork,
   today,
+  primary = false,
+  embedded = false,
 }: {
   target: BookTarget;
   bookings: Booking[];
   people: AsPerson[];
   canWork: boolean;
   today: string;
+  primary?: boolean;
+  /** Inside a Visits card: no border of its own. */
+  embedded?: boolean;
 }) {
   const [booking, setBooking] = useState(false);
+  useEffect(() => {
+    if (!primary || !canWork) return;
+    const open = () => setBooking(true);
+    window.addEventListener(SCHEDULE_VISIT_EVENT, open);
+    return () => window.removeEventListener(SCHEDULE_VISIT_EVENT, open);
+  }, [primary, canWork]);
   const [openId, setOpen] = useState<string | null>(null);
   const open = bookings.find((b) => b.id === openId) ?? null;
   if (!canWork && !bookings.length) return null;
   return (
-    <section className="grid gap-2 rounded-xl border bg-card p-3" aria-label="Booked visits">
+    <section className={cn("grid gap-2", !embedded && "rounded-xl border bg-card p-3")} aria-label="Booked visits">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <CalendarClock className="size-4 text-primary" aria-hidden /> Booked visits ({bookings.length})
+          <CalendarClock className="size-4 text-primary" aria-hidden /> {primary ? "Booked" : "Booked visits"} ({bookings.length})
         </h2>
         {canWork && (
-          <Button size="sm" variant="outline" onClick={() => setBooking(true)}>
-            <CalendarPlus aria-hidden /> Book a visit
+          <Button variant={primary ? "default" : "outline"} className={primary ? "h-11" : undefined} size={primary ? undefined : "sm"} onClick={() => setBooking(true)} data-schedule-visit>
+            <CalendarPlus aria-hidden /> {primary ? "Schedule visit" : "Book a visit"}
           </Button>
         )}
       </div>

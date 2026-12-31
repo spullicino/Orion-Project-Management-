@@ -16,7 +16,7 @@ import { REMOTE_METHOD } from "@/lib/visits";
 const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Malta" }).format(new Date(iso));
 
 /** Job visits on a ticket: each one timed, written up and signed on the phone. */
-export function VisitsSection({ ticketId, ticketNumber, visits, canWork }: { ticketId: string; ticketNumber: number; visits: VisitSummary[]; canWork: boolean }) {
+export function VisitsSection({ ticketId, ticketNumber, visits, canWork, embedded = false }: { ticketId: string; ticketNumber: number; visits: VisitSummary[]; canWork: boolean; /** Inside the ticket's Visits card: no border of its own. */ embedded?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"onsite" | "remote" | null>(null);
   const [choosing, setChoosing] = useState(false);
@@ -31,19 +31,19 @@ export function VisitsSection({ ticketId, ticketNumber, visits, canWork }: { tic
     router.push(`/aftersales/tickets/${ticketNumber}/visits/${res.data!.id}`);
   };
   return (
-    <section className="grid gap-2 rounded-xl border bg-card p-3" aria-label="Job visits">
+    <section className={cn("grid gap-2", embedded ? "border-t pt-3" : "rounded-xl border bg-card p-3")} aria-label="Visits done and in progress">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <ClipboardSignature className="size-4 text-primary" aria-hidden /> Job visits ({visits.length})
+          <ClipboardSignature className="size-4 text-primary" aria-hidden /> Done &amp; in progress ({visits.length})
         </h2>
         {canWork && (
-          <Button size="sm" disabled={!!busy} onClick={() => setChoosing(true)}>
-            <Plus aria-hidden /> New visit
+          <Button size="sm" variant="outline" disabled={!!busy} onClick={() => setChoosing(true)} data-start-visit>
+            <Plus aria-hidden /> Start a visit now
           </Button>
         )}
       </div>
       {visits.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Going on site, or helping remotely? Tap New visit to time it and write up the work — on-site visits are signed by the customer.</p>
+        <p className="text-sm text-muted-foreground">On site now, or helping remotely? Tap Start a visit now to time it and write up the work — on-site visits are signed by the customer.</p>
       ) : (
         <ul className="grid divide-y rounded-lg border">
           {visits.map((v) => (

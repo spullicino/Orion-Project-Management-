@@ -28,7 +28,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "Tap **🔍** in the top bar (on a computer: **Search** at the top of the menu, or press **Ctrl K** or **/**).",
           "Type a ticket number (**1010** or **OGT-1010**) to jump straight to it, or part of a name: a customer, site, contact, phone number, project or project code, task, or a material request (**#12**, supplier or PO number).",
-          "Results come in groups — **Tickets** and **Customers & sites** first — and Help guides too. Capitals and accents don't matter (zammit finds Żammit), and small typos are fine.",
+          "Results come in groups — **Tickets** and **Clients & sites** first — and Help guides too. Capitals and accents don't matter (zammit finds Żammit), and small typos are fine.",
           "You only find what you can already open: projects you're on, and tickets and customers if you use Aftersales.",
           "Tap the box with nothing typed to see **Create** shortcuts, what's **assigned to you**, your **recent** results and every page (**Go to**).",
           "Type a command too — **ticket**, **daily update**, **schedule** — and press **Enter**. On a computer: **↑ ↓** to move, **Enter** to open, **Esc** to close.",
@@ -91,7 +91,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "Tap **📅** at the top of the screen (on a computer, **Schedule** in the left menu; on a phone it's also in the bottom bar or under **More**).",
           "Everyone sees **who is off** (🌴): the whole day, the morning, the afternoon or some hours. Only approved leave shows — never the type of leave or the note.",
-          "If you use **Aftersales**, the **booked visits** and **maintenance due** (🔧) show too. See **Aftersales → Schedule: book visits** in Help to book one.",
+          "If you use **Aftersales**, the **booked visits** and **maintenance due** (🔧) show too. See **Schedule: book visits** in Help to book one.",
           "Switch between **Day**, **Week** and **Month**, and use ‹ **Today** › to move. In **Month**, tap a day to open it.",
           "Choose whose schedule to see: **My schedule**, **Everyone**, or one person. Managers and administrators open on everyone's.",
         ],
@@ -167,7 +167,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: "Saved views, sorting and changing many at once",
     icon: "Table2",
     summary: "Tabs for the usual lists, filters you can see and remove, sorting, and (on a computer) ticking tickets to change together.",
-    where: "Tickets, My Tasks, Material requests, Projects, Maintenance, Customers & sites",
+    where: "Tickets, My Tasks, Material requests, Projects, Maintenance, Clients & sites",
     guides: [
       {
         title: "Saved views and filters",
@@ -669,7 +669,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "A project's customer",
         steps: [
           "There's **one customer list** for projects and Aftersales. When you create a project, pick its **Customer**, or choose **+ New customer…** to add one.",
-          "Aftersales users manage customers in **Aftersales → Customers & sites**: their projects, contacts, sites and tickets on one page. Managers can add the **logo** there — it appears on client links and Gantt exports.",
+          "Aftersales users manage clients in **Clients & sites** (in the menu, under People & clients): their projects, contacts, sites and tickets on one page. Managers can add the **logo** there — it appears on client links and Gantt exports.",
           "Managers who don't use Aftersales see the customers of projects under **Project customers** (left menu, or More on a phone) — names and logos only.",
         ],
       },
@@ -1321,9 +1321,11 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Schedule: book visits and see who is where",
         steps: [
-          "Tap **📅** at the top of the screen (or **Aftersales** → **Schedule**). With Aftersales you see **booked visits** and **maintenance falling due** (🔧), together with **who is off** (🌴). Switch between **Day**, **Week** and **Month**, and use ‹ **Today** › to move.",
+          "**A ticket is the problem** (client, site, asset, priority, SLA, owner, outcome). **A visit is one trip to work on it** (date and time, technician, travel and arrival, work done, photos, materials, sign-off). A ticket can have several visits.",
+          "**Aftersales → Visits** lists them: **Today**, **Coming up**, **Booked but not started** and **Done** in the last two weeks — tap **Mine** for your own. The **Schedule** (📅) is the calendar of everyone's visits and who is off.",
+          "Tap **📅** at the top of the screen (or **Calendar** on Aftersales → Visits). With Aftersales you see **booked visits** and **maintenance falling due** (🔧), together with **who is off** (🌴). Switch between **Day**, **Week** and **Month**, and use ‹ **Today** › to move.",
           "Choose whose schedule to see: **My schedule**, **Everyone**, or one person. Technicians open on their own; managers on everyone's.",
-          "**Book a visit**: on a ticket, tap **Book a visit** above Job visits — or on a maintenance plan, or on the Schedule (then search for the ticket or plan). Choose the date, time, how long, **who is going**, **On site** or **Remote**, and a note for the technician (e.g. ask for Mario at reception).",
+          "**Book a visit**: on a ticket, tap **Schedule visit** (at the top, and in its **Visits** section) — or **Book visit** on a maintenance plan or in the Maintenance table, or on the Schedule (then search for the ticket or plan). Choose the date, time, how long, **who is going**, **On site** or **Remote**, and a note for the technician (e.g. ask for Mario at reception).",
           "If the customer has an email address, **Email the customer to confirm** is ticked: they get the date and time from support@, in the ticket's conversation. Untick it if you'd rather not.",
           "The technicians are told straight away (in the app and on their phone), and **reminded the day before**. If someone is already booked at that time or on leave, you get a warning — you can still keep the booking.",
           "Tap a booking to see it. **Change / move** changes the time or people (tick **Email the customer the new time** if it moved) — everyone on it is told. **Cancel visit** tells the technicians too.",
@@ -1335,7 +1337,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Maintenance: service visits, equipment and renewals",
         steps: [
-          "Open **Aftersales** → **Maintenance**. Plans are grouped into **Date to confirm**, **Overdue**, **Due this month** (or within their reminder days), **Coming up** and **Later**. Tap **Calendar** to see them by month — repeating plans show on every date they fall.",
+          "Open **Aftersales** → **Maintenance**. Plans are grouped into **Date to confirm**, **Overdue**, **Due this month** (or within their reminder days), **Coming up** and **Later**. Tap **Calendar** to see them by month — repeating plans show on every date they fall. On a computer the list is a **table**: click **Plan**, **Client & site**, **Frequency** or **Due** to sort (again to reverse), and **Book visit** on a row books it on the Schedule.",
           "Administrators and managers tap **New plan**. Choose the type: **Visit** (e.g. six-monthly AC service), **Equipment** (e.g. fire extinguishers) or **Renewal** (e.g. PBX yearly subscription — add the supplier, licence number and notice to cancel).",
           "Choose the customer and site — any customer, even an old job that was never in the app (tap **New customer** in the picker). Set **How often**, the **Next due** date, the technician and how many days before to remind.",
           "**No date from the client yet?** Leave the date empty and save — the plan goes under **Date to confirm**, with no reminders, jobs or calendar dates. When the client confirms, tap **Set date** (on the list or on the plan). You can also tap **Clear date (to confirm)** in **Edit** to put a plan back on hold for a date.",
@@ -1507,7 +1509,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Customers, contacts and sites",
         steps: [
-          "Open **Aftersales → Customers & sites** — the one customer list, also used for projects. A customer doesn't need a project.",
+          "Open **Clients & sites** (menu → People & clients) — the one client list, also used for projects. A client doesn't need a project. Each row shows its **open tickets** (tap to see them in Tickets) and its **next visit**.",
           "Open a customer to see their **Projects**, and add **Contacts** (their email addresses are how emails will find them) and **Sites** — the buildings or installations you look after, with the handover date and **warranty end date**.",
           "**Original project:** on a site, pick the project we built or installed it in. Tickets for that site show it, so technicians can open its drawings, daily updates and photos. Only your team sees it.",
         ],

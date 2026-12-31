@@ -10,7 +10,7 @@ export type SearchHit = { kind: SearchKind; id: string; title: string; subtitle:
 /** Tickets and customers first (most looked for), then projects, tasks, materials, help. */
 export const SEARCH_GROUPS: { key: string; label: string; kinds: SearchKind[] }[] = [
   { key: "tickets", label: "Tickets", kinds: ["ticket"] },
-  { key: "customers", label: "Customers & sites", kinds: ["customer", "site", "contact"] },
+  { key: "customers", label: "Clients & sites", kinds: ["customer", "site", "contact"] },
   { key: "projects", label: "Projects", kinds: ["project"] },
   { key: "tasks", label: "Tasks", kinds: ["task"] },
   { key: "materials", label: "Material requests", kinds: ["material"] },

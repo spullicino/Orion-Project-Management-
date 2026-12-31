@@ -161,7 +161,7 @@ export function MaintPlanView({
 
       <section className="grid gap-2 rounded-xl border bg-card p-4 text-sm sm:grid-cols-2">
         <Detail icon={Building2} label="Customer">
-          {customer ? <Link href={`/aftersales/customers/${customer.id}`} className="font-medium text-primary hover:underline">{customer.name}</Link> : "—"}
+          {customer ? <Link href={`/clients/${customer.id}`} className="font-medium text-primary hover:underline">{customer.name}</Link> : "—"}
         </Detail>
         <Detail icon={MapPin} label="Site">
           {site ? `${site.name}${site.address ? ` · ${site.address}` : ""}` : "—"}

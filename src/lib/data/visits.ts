@@ -124,3 +124,32 @@ export async function loadVisit(supabase: Db, visitId: string, nowMs: number): P
     reports: (files ?? []).filter((f) => f.file_role === "report").map((f) => ({ id: f.id, file_name: f.file_name, created_at: f.created_at })),
   };
 }
+
+export type RecentVisit = {
+  id: string;
+  number: number;
+  status: "open" | "signed";
+  mode: VisitMode;
+  created_at: string;
+  signed_at: string | null;
+  people: string[];
+  ticket: { number: number; subject: string; customer_id: string | null; site_id: string | null };
+};
+
+/** Visits recorded in the last `days` days, newest first, for Aftersales → Visits ([] before database update 0048). */
+export async function loadRecentVisits(supabase: Db, days: number, nowMs: number): Promise<RecentVisit[]> {
+  const since = new Date(nowMs - days * 86400000).toISOString();
+  type Row = Omit<RecentVisit, "people" | "mode"> & { mode?: VisitMode };
+  const cols = "id, number, status, created_at, signed_at, ticket:as_tickets!inner(number, subject, customer_id, site_id)";
+  const first = await supabase.from("as_visits").select(`${cols}, mode`).gte("created_at", since).order("created_at", { ascending: false }).limit(100);
+  const res = first.error ? await supabase.from("as_visits").select(cols).gte("created_at", since).order("created_at", { ascending: false }).limit(100) : first;
+  if (res.error || !res.data?.length) return [];
+  const rows = res.data as unknown as Row[];
+  const { data: people } = await supabase.from("as_visit_people").select("visit_id, user_id").in("visit_id", rows.map((v) => v.id));
+  const who = await names(supabase, [...new Set((people ?? []).map((p) => p.user_id))]);
+  return rows.map((v) => ({
+    ...v,
+    mode: v.mode ?? "onsite",
+    people: (people ?? []).filter((p) => p.visit_id === v.id).map((p) => who.get(p.user_id) ?? "Someone"),
+  }));
+}

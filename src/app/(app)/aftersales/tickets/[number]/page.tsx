@@ -8,6 +8,7 @@ import { hasRole } from "@/lib/auth/roles";
 import { loadLookups, loadMailOptions, loadProjectOptions, loadTicket } from "@/lib/data/aftersales";
 import { customerEmail, loadBookingsFor } from "@/lib/data/schedule";
 import { loadVisits } from "@/lib/data/visits";
+import { VISIT_MEANS } from "@/lib/aftersales-model";
 import { requireModule } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,7 +28,12 @@ export default async function TicketPage({ params }: { params: Promise<{ number:
   const [ticket, lookups, mail] = await Promise.all([loadTicket(supabase, Number(number)), loadLookups(supabase), loadMailOptions(supabase)]);
   if (!ticket) notFound();
   const now = nowMs();
-  const [visits, bookings] = await Promise.all([loadVisits(supabase, ticket.id, now), loadBookingsFor(supabase, { ticketId: ticket.id }, lookups)]);
+  const [visits, bookings, { data: plan }] = await Promise.all([
+    loadVisits(supabase, ticket.id, now),
+    loadBookingsFor(supabase, { ticketId: ticket.id }, lookups),
+    // The asset: the maintenance plan (equipment) this ticket is the job for — none before update 0056.
+    supabase.from("as_maint_plans").select("id, title").eq("open_ticket_id", ticket.id).limit(1).maybeSingle(),
+  ]);
   const canWork = hasRole(profile.role, "technician");
   // The site's original project: drawings, photos and what was installed (database update 0070).
   const siteProjectId = lookups.sites.find((s) => s.id === ticket.site_id)?.project_id ?? null;
@@ -45,9 +51,17 @@ export default async function TicketPage({ params }: { params: Promise<{ number:
       nowMs={now}
       siteProject={siteProject}
       visitCount={visits.length + bookings.length}
+      asset={plan ? { id: plan.id, title: plan.title } : null}
+      canSchedule={canWork}
       visits={
-        <>
+        <div className="grid gap-3 rounded-xl border bg-card p-3" data-ticket-visits>
+          <div>
+            <h2 className="font-semibold">Visits</h2>
+            <p className="text-sm text-muted-foreground">{VISIT_MEANS}</p>
+          </div>
           <BookingsSection
+            primary
+            embedded
             target={{
               key: `t:${ticket.id}`,
               ticket_id: ticket.id,
@@ -63,8 +77,8 @@ export default async function TicketPage({ params }: { params: Promise<{ number:
             canWork={canWork}
             today={maltaToday()}
           />
-          <VisitsSection ticketId={ticket.id} ticketNumber={ticket.number} visits={visits} canWork={canWork} />
-        </>
+          <VisitsSection ticketId={ticket.id} ticketNumber={ticket.number} visits={visits} canWork={canWork} embedded />
+        </div>
       }
     />
   );

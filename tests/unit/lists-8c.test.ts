@@ -57,7 +57,7 @@ describe("4. small fixes", () => {
     expect(tickets).toContain('placeholder="Search tickets"');
     expect(src("src/components/projects/projects-browser.tsx")).toContain('placeholder="Search projects"');
     expect(src("src/components/aftersales/maintenance-view.tsx")).toContain('placeholder="Search plans"');
-    expect(src("src/components/aftersales/customers-view.tsx")).toContain('placeholder="Search customers"');
+    expect(src("src/components/aftersales/customers-view.tsx")).toContain('placeholder="Search clients"');
     expect(controls).toContain("shrink-0 items-center whitespace-nowrap px-2");
   });
   it("Materials: grouping works with any sort (sorted inside each project)", () => {

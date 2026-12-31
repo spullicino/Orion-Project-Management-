@@ -47,6 +47,7 @@ export function ScheduleView({
   targets,
   focus,
   openBook = false,
+  bookPlan = null,
 }: {
   view: View;
   date: string;
@@ -66,16 +67,21 @@ export function ScheduleView({
   focus: string | null;
   /** Opened from a link (+ Create → Visit: /schedule?book=1): start on "Book a visit". */
   openBook?: boolean;
+  /** With openBook: the maintenance plan to book for (Maintenance → Book visit: ?plan=<id>). */
+  bookPlan?: string | null;
 }) {
   const router = useRouter();
   const [openId, setOpen] = useState<string | null>(focus);
   const open = bookings.find((b) => b.id === openId) ?? null;
-  const [book, setBook] = useState<{ target?: BookTarget; date: string } | null>(openBook && canWork ? { date: today } : null);
+  const [book, setBook] = useState<{ target?: BookTarget; date: string } | null>(
+    openBook && canWork ? { date: today, target: bookPlan ? targets.find((t) => t.plan_id === bookPlan) : undefined } : null,
+  );
   // Drop ?book=1 from the address so going back or refreshing doesn't open it again.
   useEffect(() => {
     if (!openBook) return;
     const url = new URL(window.location.href);
     url.searchParams.delete("book");
+    url.searchParams.delete("plan");
     window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   }, [openBook]);
   const person = who === "me" ? meId : who === "all" ? null : who;

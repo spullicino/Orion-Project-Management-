@@ -94,7 +94,10 @@ describe("menu names match page titles", () => {
     const title = (route: string) => /metadata: Metadata = \{ title: "([^"]+)" \}/.exec(src(path.join("src/app/(app)", route, "page.tsx")))?.[1];
     const items = sidebarGroups(ADMIN).flatMap((g) => g.items).filter((i) => !["/clients", "/attendance", "/aftersales", "/aftersales/maintenance", "/admin/activity", "/admin/audit"].includes(i.href));
     for (const i of items) expect(title(i.href.slice(1)), i.href).toBe(i.label);
-    expect(title("clients")).toBe(PROJECT_CUSTOMERS);
+    // /clients is named after who opens it (generateMetadata): Clients & sites with Aftersales, else Project customers.
+    const clients = src("src/app/(app)/clients/page.tsx");
+    expect(clients).toContain('title: (await getModuleLevel(profile, "aftersales")) ? "Clients & sites" : "Project customers"');
+    expect([CUSTOMERS_AND_SITES, PROJECT_CUSTOMERS]).toEqual(["Clients & sites", "Project customers"]);
     expect(title("projects/[projectId]/materials")).toBe("Material requests");
     expect(title("projects/[projectId]/diary")).toBe("Diary");
     expect(title("attendance/overview")).toBe("Attendance overview");
@@ -129,7 +132,8 @@ describe("desktop sidebar groups", () => {
       "Today: Today, Inbox, My Work, Needs attention, Notifications, Daily Update",
       "Work: Projects, Aftersales, Schedule, Chats",
       "Operations: Time & Attendance, Material requests, Maintenance",
-      "People & clients: Personal",
+      // Prompt 12: Clients & sites is the one client list for everyone with Aftersales (it was an Aftersales tab).
+      `People & clients: ${CUSTOMERS_AND_SITES}, Personal`,
       "Support: Help",
     ]);
     expect(groups(MANAGER)).toEqual([
@@ -169,8 +173,10 @@ describe("desktop sidebar groups", () => {
           // My Tasks has no row of its own any more: My Work lights up on its pages and links to it.
           expect(now, `${role} aftersales=${aftersales} attendance=${attendance}`).toEqual(expect.arrayContaining(previousSidebar(role, aftersales, attendance).filter((h) => h !== "/my-tasks")));
           expect(activeHref("/my-tasks", now)).toBe("/work");
-          // New: the three queues (Prompt 7) and Maintenance (only with Aftersales). Nothing else was added.
-          expect(now.filter((h) => !previousSidebar(role, aftersales, attendance).includes(h))).toEqual(["/inbox", "/work", "/attention", ...(aftersales ? ["/aftersales/maintenance"] : [])]);
+          // New: the three queues (Prompt 7), Maintenance (only with Aftersales) and, for non-managers with Aftersales,
+          // Clients & sites (Prompt 12: it was the Aftersales "Customers & sites" tab). Nothing else was added.
+          const clientsTab = aftersales && role !== "manager" && role !== "admin" ? ["/clients"] : [];
+          expect(now.filter((h) => !previousSidebar(role, aftersales, attendance).includes(h)).sort()).toEqual(["/inbox", "/work", "/attention", ...(aftersales ? ["/aftersales/maintenance"] : []), ...clientsTab].sort());
           expect(new Set(now).size).toBe(now.length);
         }
   });

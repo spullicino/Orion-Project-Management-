@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, CalendarDays, ChevronLeft, ChevronRight, List, Plus, Search, Wrench } from "lucide-react";
+import { ArrowDown, ArrowUp, BarChart3, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, List, Plus, Search, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,8 @@ import { ticketRef } from "@/lib/aftersales";
 import { DUE_GROUPS, MAINT_KIND, MAINT_KINDS, dueGroup, planGroup, dueLabel, monthGrid, occurrences, repeatLabel, type DueGroup } from "@/lib/maintenance";
 import { cn, formatDate } from "@/lib/utils";
 import { ActiveFilters, ExportButton, FilterBar, FilterSelect, sortChip, SortSelect, useSearchText, useUrlState, ViewTabs, type FilterChip } from "@/components/lists/list-controls";
-import { inMaintView, MAINT_SORTS, MAINT_VIEWS, pick, pickMaintView, sortMaint } from "@/lib/list-views";
+import { everyMonths, inMaintView, MAINT_SORTS, MAINT_VIEWS, pick, pickMaintView, sortMaint, type MaintSort } from "@/lib/list-views";
+import { MAINT_COLUMNS, sortMaintTable, type MaintSortKey } from "@/lib/aftersales-model";
 import { MAINT_DUE_KIND, TONE } from "@/lib/status";
 import type { AsLookups, MaintListItem } from "@/types/aftersales";
 import { MaintPlanDialog, type PlanPreset } from "./maint-plan-dialog";
@@ -32,6 +33,7 @@ export function MaintenanceView({
   lookups,
   projects,
   canManage,
+  canBook = false,
   meId,
   today,
   preset,
@@ -40,6 +42,8 @@ export function MaintenanceView({
   lookups: AsLookups;
   projects: { id: string; name: string }[];
   canManage: boolean;
+  /** Technicians and up with Aftersales: Book visit on each plan (opens the Schedule's booking form). */
+  canBook?: boolean;
   meId: string;
   today: string;
   preset: PlanPreset | null;
@@ -49,6 +53,7 @@ export function MaintenanceView({
   const [params, setUrl] = useUrlState();
   const view = pickMaintView(params.get("show"));
   const sort = pick(MAINT_SORTS, params.get("sort"), "due");
+  const dir = params.get("dir") === "desc" ? "desc" : "asc";
   const q = params.get("q") ?? "";
   const search = useSearchText(q, (v) => setUrl({ q: v }));
   const kind = params.get("type") ?? "";
@@ -172,8 +177,31 @@ export function MaintenanceView({
           </p>
         </div>
       ) : mode === "list" ? (
-        // Computers: plan cards in 2 columns, 3 on very wide screens.
-        <div className="@container grid gap-6">
+        <>
+        {/* Computers: one sortable table (Due, Client & site, Frequency, Book visit). Phones: the cards below. */}
+        <div className="hidden lg:block">
+          <MaintTable
+            rows={active}
+            today={today}
+            sort={sort}
+            dir={dir}
+            canBook={canBook}
+            onSort={(k) => {
+              const key: MaintSort = k === "client" ? "customer" : k;
+              const nextDir = key === sort && dir === "asc" ? "desc" : "asc";
+              setUrl({ sort: key === "due" && nextDir === "asc" ? null : key, dir: nextDir === "desc" ? "desc" : null });
+            }}
+          />
+          {stopped.length > 0 && view === "all" && (
+            <section className="mt-4">
+              <Button variant="ghost" size="sm" onClick={() => setShowStopped((s) => !s)}>
+                {showStopped ? "Hide" : "Show"} paused and ended plans ({stopped.length})
+              </Button>
+              {showStopped && <MaintTable rows={stopped} today={today} sort={sort} dir={dir} canBook={false} muted />}
+            </section>
+          )}
+        </div>
+        <div className="@container grid gap-6 lg:hidden">
           {sort !== "due" ? (
             active.length ? (
               <ul className="grid gap-2 @[56rem]:grid-cols-2 @[56rem]:gap-3 @[90rem]:grid-cols-3">
@@ -225,12 +253,106 @@ export function MaintenanceView({
             </section>
           )}
         </div>
+        </>
       ) : (
         <MaintCalendar plans={active} today={today} />
       )}
 
       {adding && <MaintPlanDialog lookups={lookups} projects={projects} preset={preset ?? undefined} today={today} onClose={() => setAdding(false)} />}
     </>
+  );
+}
+
+/** The sort a table column stands for. */
+const columnSort = (k: MaintSortKey): MaintSort => (k === "client" ? "customer" : k);
+
+/**
+ * Plans as a table on computers: click a column to sort (again to reverse). Overdue rows are marked;
+ * Book visit opens the Schedule's booking form for that plan. Nothing about the plans changes here.
+ */
+function MaintTable({ rows, today, sort, dir, canBook, onSort, muted = false }: { rows: MaintListItem[]; today: string; sort: MaintSort; dir: "asc" | "desc"; canBook: boolean; onSort?: (k: MaintSortKey) => void; muted?: boolean }) {
+  const key: MaintSortKey = sort === "customer" ? "client" : sort;
+  const shown = sortMaintTable(
+    rows.map((p) => ({ p, title: p.title, customer: p.customer.name, site: p.site?.name ?? null, due: p.next_due ? p.due : null, everyMonths: everyMonths(p) })),
+    key,
+    dir,
+  );
+  if (!rows.length) return <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">No plans in this list.</p>;
+  return (
+    <div className={cn("overflow-hidden rounded-xl border bg-card", muted && "mt-2 opacity-80")}>
+      <table className="w-full text-sm" data-maint-table>
+        <thead className="bg-muted/60 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <tr>
+            {MAINT_COLUMNS.map((c) => {
+              const on = columnSort(c.key) === sort;
+              return (
+                <th key={c.key} scope="col" aria-sort={on ? (dir === "asc" ? "ascending" : "descending") : "none"} className="px-3 py-1">
+                  {onSort ? (
+                    <button type="button" onClick={() => onSort(c.key)} className={cn("inline-flex h-11 items-center gap-1 uppercase hover:text-foreground", on && "text-foreground")} data-maint-sort={c.key}>
+                      {c.label}
+                      {on && (dir === "asc" ? <ArrowUp className="size-3.5" aria-hidden /> : <ArrowDown className="size-3.5" aria-hidden />)}
+                    </button>
+                  ) : (
+                    c.label
+                  )}
+                </th>
+              );
+            })}
+            <th scope="col" className="px-3 py-1">Given to</th>
+            <th scope="col" className="px-3 py-1 text-right">
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y">
+          {shown.map(({ p, due }) => {
+            const g = dueGroup(due, today, p.remind_days);
+            return (
+              <tr key={p.id} className={cn("hover:bg-accent/40", p.status === "active" && g === "overdue" && "bg-red-50/60 dark:bg-red-950/20")} data-maint-row={p.id}>
+                <td className="px-3 py-2">
+                  <Link href={`/aftersales/maintenance/${p.id}`} className="flex min-h-11 items-center gap-2 font-medium hover:underline">
+                    <KindPill kind={p.kind} />
+                    <span className="min-w-0 break-words">{p.title}</span>
+                  </Link>
+                </td>
+                <td className="px-3 py-2">
+                  <span className="block break-words">{p.customer.name}</span>
+                  {p.site && <span className="block break-words text-xs text-muted-foreground">{p.site.name}</span>}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{repeatLabel(p.every_unit, p.every_count)}</td>
+                <td className="whitespace-nowrap px-3 py-2">
+                  {p.status === "active" ? (
+                    <span className="grid justify-items-start gap-0.5">
+                      <span className={cn(pill, DUE_TONE[g])}>{dueLabel(due, today)}</span>
+                      {due && <span className="text-xs text-muted-foreground">{formatDate(due)}</span>}
+                    </span>
+                  ) : (
+                    <span className={cn(pill, "bg-muted text-muted-foreground")}>{p.status === "paused" ? "Paused" : "Ended"}</span>
+                  )}
+                </td>
+                <td className="px-3 py-2 text-muted-foreground">
+                  {p.assigned_name ?? "Nobody"}
+                  {p.open_ticket && (
+                    <Link href={`/aftersales/tickets/${p.open_ticket.number}`} className="block text-xs font-medium text-primary hover:underline">
+                      Job {ticketRef(p.open_ticket.number)}
+                    </Link>
+                  )}
+                </td>
+                <td className="px-3 py-2 text-right">
+                  {canBook && p.status === "active" && p.kind !== "renewal" ? (
+                    <Button variant="outline" asChild>
+                      <Link href={`/schedule?book=1&plan=${p.id}`} data-maint-book>
+                        <CalendarPlus aria-hidden /> Book visit
+                      </Link>
+                    </Button>
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

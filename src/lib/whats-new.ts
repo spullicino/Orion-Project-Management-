@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-14-tickets-visits-clients",
+    date: "2027-01-14",
+    title: "🧰 Tickets, Visits and Clients & sites",
+    body: "A ticket is the problem; a visit is one trip to fix it. Aftersales → Visits (was Schedule) lists today's, coming up and done visits; the 📅 Schedule stays the calendar. On a ticket, Schedule visit is the first button and its visits come first on phones. Clients have one home, Clients & sites, showing open tickets and the next visit. On a computer, Maintenance is a sortable table with Book visit on each plan.",
+    help: "/help#aftersales",
+  },
+  {
     id: "2027-01-13-daily-drafts-per-project",
     date: "2027-01-13",
     title: "📝 Each project keeps its own Daily Update draft",

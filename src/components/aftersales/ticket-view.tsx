@@ -28,6 +28,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { TICKET_MEANS } from "@/lib/aftersales-model";
 import { slaInfo, TICKET_PRIORITIES, TICKET_PRIORITY, TICKET_STATUS, TICKET_STATUSES, ticketRef } from "@/lib/aftersales";
 import { uploadWithProgress } from "@/lib/offline/upload";
 import { greetingName } from "@/lib/mail/rules";
@@ -35,6 +36,7 @@ import { cn } from "@/lib/utils";
 import type { AsLookups, TicketDetail, TicketMessage } from "@/types/aftersales";
 import type { TicketPatch } from "@/lib/validation/aftersales";
 import type { TicketStatus } from "@/types/database";
+import { SCHEDULE_VISIT_EVENT } from "./bookings-section";
 import { CustomerPicker } from "./customer-picker";
 import { SlaPill, WarrantyBadge } from "./pills";
 
@@ -155,6 +157,9 @@ function Message({ m, canDelete, onDelete, onRetry }: { m: TicketMessage; canDel
   );
 }
 
+/** A long conversation opens on its latest messages. */
+const RECENT_MESSAGES = 6;
+
 export function TicketView({
   ticket,
   lookups,
@@ -167,7 +172,13 @@ export function TicketView({
   visits,
   siteProject = null,
   visitCount = null,
+  asset = null,
+  canSchedule = false,
 }: {
+  /** The equipment / maintenance plan this ticket is the job for (none: "Not recorded"). */
+  asset?: { id: string; title: string } | null;
+  /** Technicians and up: Schedule visit is the first action. */
+  canSchedule?: boolean;
   /** Visits + bookings, for the "On this page" links. */
   visitCount?: number | null;
   /** The site's original project (database update 0070). */
@@ -276,6 +287,16 @@ export function TicketView({
   const composer = useRef<HTMLTextAreaElement>(null);
   const assigneeName = lookups.people.find((p) => p.id === ticket.assigned_to)?.name ?? null;
   const canTake = !ticket.assigned_to && lookups.people.some((p) => p.id === meId);
+  // Schedule visit: the first thing to do on an open ticket (opens the booking form in the Visits section).
+  const showSchedule = canSchedule && !!visits && ticket.status !== "closed" && ticket.status !== "resolved";
+  const scheduleVisit = () => {
+    document.getElementById("ticket-visits")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    window.dispatchEvent(new Event(SCHEDULE_VISIT_EVENT));
+  };
+  // A long conversation shows its latest messages first; the earlier ones are a tap away.
+  const [allMessages, setAllMessages] = useState(false);
+  const hiddenCount = allMessages ? 0 : Math.max(0, conversation.length - RECENT_MESSAGES);
+  const outcome = ticket.closed_at ? `Closed ${when(ticket.closed_at)}` : ticket.resolved_at ? `Resolved ${when(ticket.resolved_at)}` : "Open — not resolved yet";
 
   /** Reply: straight to the box (the sticky bar hides while you type). */
   function startReply() {
@@ -322,7 +343,7 @@ export function TicketView({
   );
   const overflow: OverflowItem[] = [
     { key: "subject", label: "Change the subject", icon: Pencil, onSelect: () => setEditSubject(true) },
-    { key: "customer", label: "Open the customer", icon: Building2, href: customer ? `/aftersales/customers/${customer.id}` : undefined, hidden: !customer },
+    { key: "customer", label: "Open the customer", icon: Building2, href: customer ? `/clients/${customer.id}` : undefined, hidden: !customer },
     { key: "project", label: "Open the original project", icon: FolderKanban, href: siteProject ? `/projects/${siteProject.id}/board` : undefined, hidden: !siteProject },
     {
       key: "delete",
@@ -389,7 +410,12 @@ export function TicketView({
         ]}
         actions={
           <>
-            <Button onClick={startReply} data-primary-action>
+            {showSchedule && (
+              <Button onClick={scheduleVisit} data-primary-action data-header-schedule>
+                <CalendarPlus aria-hidden /> Schedule visit
+              </Button>
+            )}
+            <Button variant={showSchedule ? "outline" : "default"} onClick={startReply} data-primary-action={showSchedule ? undefined : true}>
               <MessageSquareReply aria-hidden /> Reply
             </Button>
             {canTake && (
@@ -405,10 +431,20 @@ export function TicketView({
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-        {/* Details */}
-        <Card className="lg:order-2">
+      {/* Phones: Visits first, then the ticket's details, then the conversation. Computers: details on the right. */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start">
+        {visits && (
+          <section id="ticket-visits" className="grid scroll-mt-24 gap-4 lg:col-start-1 lg:row-start-1" aria-label="Visits">
+            {visits}
+          </section>
+        )}
+        {/* The ticket: the problem, who it's for, how urgent, who owns it and how it ended. */}
+        <Card className="lg:col-start-2 lg:row-span-2 lg:row-start-1" data-ticket-card>
           <CardContent className="grid gap-3 p-4">
+            <div>
+              <h2 className="text-sm font-semibold">Ticket</h2>
+              <p className="text-xs text-muted-foreground">{TICKET_MEANS}</p>
+            </div>
             <label className={fieldLabel}>
               Priority
               <NativeSelect value={ticket.priority} disabled={saving === "priority"} onChange={(e) => save("priority", { priority: e.target.value as TicketDetail["priority"] })}>
@@ -420,7 +456,7 @@ export function TicketView({
               </NativeSelect>
             </label>
             <label className={fieldLabel}>
-              Category
+              Problem type
               <NativeSelect value={ticket.category_id ?? ""} disabled={saving === "category"} onChange={(e) => save("category", { category_id: e.target.value || null })}>
                 <option value="">—</option>
                 {lookups.categories
@@ -433,7 +469,7 @@ export function TicketView({
               </NativeSelect>
             </label>
             <div className={fieldLabel}>
-              <span>Customer</span>
+              <span>Client</span>
               <CustomerPicker
                 customers={lookups.customers}
                 contacts={lookups.contacts}
@@ -445,8 +481,8 @@ export function TicketView({
                 }}
               />
               {customer && (
-                <Link href={`/aftersales/customers/${customer.id}`} className="justify-self-start text-sm font-medium text-primary hover:underline">
-                  Open customer — contacts, sites, other tickets
+                <Link href={`/clients/${customer.id}`} className="justify-self-start text-sm font-medium text-primary hover:underline">
+                  Open client — sites, contacts, other tickets
                 </Link>
               )}
             </div>
@@ -496,7 +532,24 @@ export function TicketView({
                 {siteProject.name}
               </Link>
             )}
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t pt-3 text-sm" data-ticket-model>
+              <dt className="text-muted-foreground">Asset</dt>
+              <dd className="min-w-0 break-words">
+                {asset ? (
+                  <Link href={`/aftersales/maintenance/${asset.id}`} className="font-medium text-primary hover:underline">
+                    {asset.title}
+                  </Link>
+                ) : (
+                  <span className="text-muted-foreground">Not recorded</span>
+                )}
+              </dd>
+              <dt className="text-muted-foreground">Owner</dt>
+              <dd>{assigneeName ?? <span className="text-muted-foreground">Not assigned</span>}</dd>
+              <dt className="text-muted-foreground">Outcome</dt>
+              <dd data-ticket-outcome>{outcome}</dd>
+            </dl>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 border-t pt-3 text-xs">
+              <dt className="col-span-2 text-sm font-semibold text-foreground">SLA</dt>
               {ticket.first_response_due && (
                 <>
                   <dt className="text-muted-foreground">First reply due</dt>
@@ -522,14 +575,16 @@ export function TicketView({
         </Card>
 
         {/* Conversation */}
-        <div className="grid gap-4 lg:order-1">
-          {visits && (
-            <section id="ticket-visits" className="grid scroll-mt-24 gap-4" aria-label="Visits">
-              {visits}
-            </section>
-          )}
+        <div className="grid gap-4 lg:col-start-1 lg:row-start-2">
           <ol id="ticket-conversation" className="grid scroll-mt-24 gap-3" aria-label="Conversation">
-            {conversation.map((m) => (
+            {hiddenCount > 0 && (
+              <li>
+                <Button variant="outline" className="h-11 w-full" onClick={() => setAllMessages(true)} data-show-earlier>
+                  Show {hiddenCount} earlier {hiddenCount === 1 ? "message" : "messages"}
+                </Button>
+              </li>
+            )}
+            {conversation.slice(hiddenCount).map((m) => (
               <Message
                 key={m.id}
                 m={m}

@@ -201,6 +201,15 @@ export function VisitView({
         </p>
         <h1 className="text-xl font-bold">{ticket.subject}</h1>
         {ticket.customer && <p className="text-muted-foreground">{ticket.customer}</p>}
+        {/* The visit (this trip), apart from the ticket (the problem): when, who, and whether it's signed. */}
+        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm" data-visit-model>
+          <dt className="text-muted-foreground">Date &amp; time</dt>
+          <dd>{`${day(visit.created_at)} ${time(visit.created_at)}`}</dd>
+          <dt className="text-muted-foreground">{visit.people.length === 1 ? "Technician" : "Technicians"}</dt>
+          <dd className="min-w-0 break-words">{visit.people.length ? visit.people.join(", ") : "—"}</dd>
+          <dt className="text-muted-foreground">Sign-off</dt>
+          <dd>{visit.status === "signed" ? `Signed${visit.customer_name ? ` by ${visit.customer_name}` : ""}` : "Not signed yet"}</dd>
+        </dl>
       </header>
 
       {queued > 0 && (
@@ -269,7 +278,7 @@ export function VisitView({
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="flex items-center justify-between text-base">
-            Time
+            {remote ? "Time" : "Travel & arrival"}
             <span className="text-sm font-normal tabular-nums text-muted-foreground">
               {remote ? `Remote ${hm(minutes("remote"))}` : `Travel ${hm(minutes("travel"))} · On site ${hm(minutes("onsite"))}`}
             </span>
