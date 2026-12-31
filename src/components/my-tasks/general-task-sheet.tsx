@@ -1,6 +1,6 @@
 "use client";
 
-import { Briefcase, Check, FolderKanban, Loader2, MessageSquare, Paperclip, Pencil, Plus, Search, Send, Trash2, X } from "lucide-react";
+import { Briefcase, Building2, CalendarDays, CalendarPlus, Check, Flag, FolderKanban, Loader2, MessageSquare, Paperclip, Pencil, Play, Plus, RotateCcw, Search, Send, Trash2, UserRound, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -24,6 +24,7 @@ import { CommentNudge, RemindPicker, saveReminderAfterPost } from "@/components/
 import { CommentReactions } from "@/components/comments/comment-reactions";
 import { loadCommentFollowups, loadCommentReactions } from "@/app/(app)/my-tasks/nudge-actions";
 import { nudgeableComment, type CommentFollowup, type CommentReaction } from "@/lib/nudges";
+import { DetailHeader, OverflowMenu, PersonChip, StickyActions, type OverflowItem } from "@/components/detail/detail-shell";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
@@ -334,42 +335,147 @@ export function GeneralTaskSheet({
     return people.find((p) => p.id === id)?.name ?? (a ? fullName(a) : "");
   };
 
+  // Status: one row of buttons in the header (it's the control and the display).
+  const statusButtons = (
+    <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Status">
+      {GENERAL_STATUSES.map((st) => (
+        <button
+          key={st.value}
+          type="button"
+          aria-pressed={status === st.value}
+          onClick={() => void saveStatus(st.value)}
+          className={cn("flex h-11 items-center justify-center gap-1 rounded-lg border px-2 text-sm font-semibold", status !== st.value && "bg-card hover:bg-accent")}
+          style={status === st.value ? { background: st.color, borderColor: st.color, color: readableTextOn(st.color) } : undefined}
+        >
+          {status === st.value && <Check className="size-4" aria-hidden />}
+          {st.label}
+        </button>
+      ))}
+    </div>
+  );
+  // The next action: Start → Done (→ Reopen).
+  const doneBtn = (
+    <Button key="done" variant={status === "not_started" ? "outline" : "default"} onClick={() => void saveStatus("done")} data-primary-action={status === "not_started" ? undefined : ""}>
+      <Check aria-hidden /> Done
+    </Button>
+  );
+  const primaryButton =
+    status === "done" ? (
+      <Button variant="outline" onClick={() => void saveStatus("working")}>
+        <RotateCcw aria-hidden /> Reopen
+      </Button>
+    ) : status === "not_started" ? (
+      <Button onClick={() => void saveStatus("working")} data-primary-action>
+        <Play aria-hidden /> Start
+      </Button>
+    ) : (
+      doneBtn
+    );
+  const secondaryButton = status === "not_started" ? doneBtn : null;
+  const editToggle = editMode ? (
+    <Button size="sm" variant={detailsChanged ? "outline" : "default"} onClick={() => (detailsChanged ? resetDetails() : setEditMode(false))}>
+      {detailsChanged ? <X aria-hidden /> : <Check aria-hidden />} {detailsChanged ? "Cancel changes" : "Finish editing"}
+    </Button>
+  ) : (
+    <Button variant="outline" size="sm" onClick={() => setEditMode(true)}>
+      <Pencil aria-hidden /> Edit
+    </Button>
+  );
+  const goComment = () => {
+    const box = document.getElementById("gt-comments");
+    box?.scrollIntoView({ behavior: "smooth", block: "start" });
+    box?.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true });
+  };
+  const reassign = () => {
+    setEditMode(true);
+    setEditingPeople(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("gt-people")?.scrollIntoView({ behavior: "smooth", block: "start" })));
+  };
+  const overflow: OverflowItem[] = task
+    ? [
+        {
+          key: "delete",
+          label: "Delete task…",
+          icon: Trash2,
+          destructive: true,
+          hidden: !canManage,
+          onSelect: async () => {
+            if (!(await confirm("Delete this task?", { body: "It disappears for everyone it was given to." }))) return;
+            const res = await deleteGeneralTask(task.id);
+            if (!res.ok) return void toast.error(res.error);
+            toast.success("Task deleted");
+            onChanged();
+            onClose();
+          },
+        },
+      ]
+    : [];
+
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent title={creating ? "New task" : task.title} description={creating ? "Add a task to a project, or a general task not linked to one" : "A task not linked to any project"}>
         {dialog}
         <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto px-5 pb-6 pt-4 md:pt-6">
-          <div className="flex flex-wrap items-center gap-2 pr-10 text-xs font-semibold">
-            <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1">
-              {project ? <FolderKanban className="size-3.5" aria-hidden /> : <Briefcase className="size-3.5" aria-hidden />} {creating ? (project ? "New project task" : "New general task") : "General task"}
-            </span>
-            {task?.client && <span className="rounded-full bg-primary/10 px-2.5 py-1 text-primary">Client: {task.client.name}</span>}
-          </div>
-
-          {canManage && !creating && (
-            <div className="-mt-2 flex flex-wrap items-center gap-2">
-              {editMode ? (
-                <>
-                  <Button size="sm" variant={detailsChanged ? "outline" : "default"} onClick={() => (detailsChanged ? resetDetails() : setEditMode(false))}>
-                    {detailsChanged ? <X aria-hidden /> : <Check aria-hidden />} {detailsChanged ? "Cancel changes" : "Done"}
-                  </Button>
-                  <span className="text-xs text-muted-foreground">{detailsChanged ? "Tap Save changes below to keep them" : "Editing"}</span>
-                </>
-              ) : (
-                <Button variant="outline" size="sm" onClick={() => setEditMode(true)}>
-                  <Pencil aria-hidden /> Edit
-                </Button>
-              )}
+          {creating ? (
+            <div className="flex flex-wrap items-center gap-2 pr-10 text-xs font-semibold">
+              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1">
+                {project ? <FolderKanban className="size-3.5" aria-hidden /> : <Briefcase className="size-3.5" aria-hidden />} {project ? "New project task" : "New general task"}
+              </span>
             </div>
+          ) : (
+            <DetailHeader
+              className="pr-10 md:pr-12"
+              toolbarClassName="md:mr-10 bg-card"
+        stickyTop="md:-top-6"
+              titleAs="h2"
+              reference={
+                <span className="inline-flex items-center gap-1">
+                  <Briefcase className="size-3.5" aria-hidden /> General task
+                </span>
+              }
+              title={<span className="text-xl font-semibold leading-snug">{task.title}</span>}
+              status={statusButtons}
+              meta={[
+                {
+                  key: "owner",
+                  icon: UserRound,
+                  label: "Assigned to",
+                  value: assignees.length ? (
+                    <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+                      {assignees.map((id) => (
+                        <PersonChip key={id} name={nameOf(id)} />
+                      ))}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">Nobody yet</span>
+                  ),
+                },
+                { key: "due", icon: CalendarDays, label: "Due", value: task.due_date ? `Due ${formatDate(task.due_date)}` : <span className="text-muted-foreground">No due date</span> },
+                { key: "priority", icon: Flag, label: "Priority", value: `${PRIORITIES.find((p) => p.value === task.priority)?.label ?? task.priority} priority` },
+                { key: "client", icon: Building2, label: "Client", value: task.client ? `Client: ${task.client.name}` : null },
+                { key: "by", icon: CalendarPlus, label: "Given by", value: `Given by ${task.creator_name} · ${formatDate(task.created_at)}` },
+              ]}
+              sections={[
+                { id: "gt-checklist", label: "Checklist", count: checklist.length },
+                { id: "gt-comments", label: "Comments", count: comments?.length ?? null },
+              ]}
+              actions={
+                <>
+                  {primaryButton}
+                  {secondaryButton}
+                  {canManage && editToggle}
+                  <OverflowMenu items={overflow} />
+                </>
+              }
+              mobileActions={canManage ? editToggle : undefined}
+            />
           )}
 
-          {editable ? (
+          {editable && (
             <label className="grid gap-1 text-sm font-medium">
               What needs doing?
               <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} placeholder="e.g. Chase ABC Ltd for an update on the tender" autoFocus={creating} />
             </label>
-          ) : (
-            <h2 className="text-xl font-semibold leading-snug">{task?.title}</h2>
           )}
 
           {creating && projects.length > 0 && (
@@ -400,28 +506,9 @@ export function GeneralTaskSheet({
             </div>
           )}
 
-          {!creating && (
-            <fieldset className="grid gap-2">
-              <legend className="mb-1 text-sm font-medium">Status</legend>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {GENERAL_STATUSES.map((s) => (
-                  <button
-                    key={s.value}
-                    type="button"
-                    aria-pressed={status === s.value}
-                    onClick={() => void saveStatus(s.value)}
-                    className={cn("flex h-11 items-center justify-center gap-1 rounded-lg border px-2 text-sm font-semibold", status !== s.value && "bg-card hover:bg-accent")}
-                    style={status === s.value ? { background: s.color, borderColor: s.color, color: readableTextOn(s.color) } : undefined}
-                  >
-                    {status === s.value && <Check className="size-4" aria-hidden />}
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-          )}
-
-          <div className="grid gap-2">
+          {editable && (
+          <>
+          <div id="gt-people" className="grid scroll-mt-16 gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-medium">Assigned to</span>
               {editable && !creating && (
@@ -461,6 +548,9 @@ export function GeneralTaskSheet({
             </label>
           </div>
 
+          </>
+          )}
+
           {editable && !project ? (
             <label className="grid gap-1 text-sm font-medium">
               Client (optional)
@@ -493,8 +583,8 @@ export function GeneralTaskSheet({
 
           {!creating && (
             <>
-              <section className="grid gap-2" aria-labelledby="gt-checklist">
-                <h3 id="gt-checklist" className="text-sm font-medium">
+              <section id="gt-checklist" className="grid scroll-mt-16 gap-2" aria-labelledby="gt-checklist-h">
+                <h3 id="gt-checklist-h" className="text-sm font-medium">
                   Checklist {checklist.length > 0 && <span className="font-normal text-muted-foreground">({checklist.filter((c) => c.done).length}/{checklist.length})</span>}
                 </h3>
                 {checklist.length === 0 && !stepsEditable && <p className="text-sm text-muted-foreground">No steps yet.</p>}
@@ -534,8 +624,8 @@ export function GeneralTaskSheet({
                 )}
               </section>
 
-              <section className="grid gap-2" aria-labelledby="gt-comments">
-                <h3 id="gt-comments" className="flex items-center gap-1.5 text-sm font-medium">
+              <section id="gt-comments" className="grid scroll-mt-16 gap-2" aria-labelledby="gt-comments-h">
+                <h3 id="gt-comments-h" className="flex items-center gap-1.5 text-sm font-medium">
                   <MessageSquare className="size-4" aria-hidden /> Comments
                 </h3>
                 {comments === null ? (
@@ -673,28 +763,24 @@ export function GeneralTaskSheet({
                 </form>
               </section>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-xs text-muted-foreground">
-                <span>
-                  Created by {task.creator_name} · {formatDate(task.created_at)}
-                </span>
-                {canManage && (
-                  <Button
-                    variant="ghost"
-                    className="text-destructive"
-                    onClick={async () => {
-                      if (!(await confirm("Delete this task?", { body: "It disappears for everyone it was given to." }))) return;
-                      const res = await deleteGeneralTask(task.id);
-                      if (!res.ok) return void toast.error(res.error);
-                      toast.success("Task deleted");
-                      onChanged();
-                      onClose();
-                    }}
-                  >
-                    <Trash2 aria-hidden /> Delete task
-                  </Button>
-                )}
-              </div>
             </>
+          )}
+
+          {/* Phones: the next actions stay at the bottom of the panel. */}
+          {!creating && (
+            <StickyActions inSheet label="Task actions" className="-bottom-6">
+              {primaryButton}
+              <Button variant="outline" onClick={goComment}>
+                <MessageSquare aria-hidden /> Comment
+              </Button>
+              {canManage ? (
+                <Button variant="outline" onClick={reassign}>
+                  <UserRound aria-hidden /> Reassign
+                </Button>
+              ) : (
+                secondaryButton
+              )}
+            </StickyActions>
           )}
         </div>
       </SheetContent>

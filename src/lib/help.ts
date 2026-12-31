@@ -100,6 +100,28 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "details",
+    title: "Ticket, task and project pages",
+    icon: "PanelTop",
+    summary: "Every ticket, task and project opens the same way: what it is and its status at the top, then where, who and when — and the next thing to do.",
+    where: "A ticket, a project task, a general task, a project",
+    guides: [
+      {
+        title: "Find the next action",
+        steps: [
+          "At the top: the reference (e.g. OGT-1042), the title and the status, then the customer / site and address, who it's assigned to (photo and name) and when it's due.",
+          "On a phone, the next actions stay at the bottom of the screen: a ticket has **Reply**, **Status** and **Assign** (or **Take it**); a task has **Start** / **Done**, **Comment** and **Reassign**; a daily update has **Post update**. They step aside while you type.",
+          "On a computer, the same actions stay at the top while you scroll, with **⋯ More** for the rest.",
+          "Tap the small links under the header (Conversation, Visits, Files, Comments, History) to jump there.",
+        ],
+      },
+      {
+        title: "Deleting",
+        steps: ["Delete is in **⋯ More**, at the bottom in red — never next to the everyday buttons — and it always asks first."],
+      },
+    ],
+  },
+  {
     id: "lists",
     title: "Saved views, sorting and changing many at once",
     icon: "Table2",

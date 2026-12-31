@@ -3,6 +3,7 @@
 import { Camera, ChevronDown, FileText, ImagePlus, Loader2, Paperclip, Send, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { StickyActions } from "@/components/detail/detail-shell";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
@@ -334,10 +335,17 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
         <p className="text-xs text-muted-foreground">PDFs, drawings and documents are sent as they are (up to 50 MB each) — e.g. a drawing you got on WhatsApp.</p>
       </div>
 
-      <Button type="submit" size="lg" disabled={saving || processing > 0} className="w-full sm:w-auto sm:justify-self-start">
+      <Button type="submit" size="lg" disabled={saving || processing > 0} className="hidden md:inline-flex md:justify-self-start">
         {saving ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
         Post update
       </Button>
+      {/* Phones: Post update stays at the bottom while you fill it in (hidden while typing). */}
+      <StickyActions label="Post the update">
+        <Button type="submit" size="lg" disabled={saving || processing > 0} data-primary-action>
+          {saving ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
+          Post update
+        </Button>
+      </StickyActions>
     </form>
   );
 }

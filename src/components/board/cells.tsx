@@ -100,7 +100,7 @@ export function AvatarStack({ ids, members, max = 3, size = 28 }: { ids: string[
   );
 }
 
-export function OwnerPicker({ task }: { task: BoardTask }) {
+export function OwnerPicker({ task, withNames = false }: { task: BoardTask; /** Names beside the avatars (detail panel), not avatars alone. */ withNames?: boolean }) {
   const { board, membersById, perms } = useBoard();
   const [assigned, setAssigned] = useState<string[] | null>(null);
   const current = assigned ?? task.assignees;
@@ -118,7 +118,21 @@ export function OwnerPicker({ task }: { task: BoardTask }) {
   }
 
   const trigger = current.length ? (
-    <AvatarStack ids={current} members={membersById} />
+    withNames ? (
+      <span className="inline-flex min-w-0 items-center gap-2" data-person-chip>
+        <AvatarStack ids={current} members={membersById} size={24} />
+        <span className="truncate text-sm font-medium">{names}</span>
+      </span>
+    ) : (
+      <AvatarStack ids={current} members={membersById} />
+    )
+  ) : withNames ? (
+    <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+      <span className="inline-flex size-7 items-center justify-center rounded-full border border-dashed">
+        <UserPlus className="size-4" aria-hidden />
+      </span>
+      No owner yet
+    </span>
   ) : (
     <span className="inline-flex size-8 items-center justify-center rounded-full border border-dashed text-muted-foreground">
       <UserPlus className="size-4" aria-hidden />
@@ -132,8 +146,9 @@ export function OwnerPicker({ task }: { task: BoardTask }) {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="flex h-11 min-w-11 items-center rounded-lg px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-11 min-w-11 max-w-full items-center rounded-lg px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={current.length ? `Owners: ${names}. Change owners` : "Add an owner"}
+          data-owner-picker
         >
           {trigger}
         </button>

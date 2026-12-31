@@ -22,6 +22,7 @@ import {
   Share2,
   ShieldCheck,
   Table2,
+  PanelTop,
   UserRound,
   Users,
   WifiOff,
@@ -38,7 +39,7 @@ import type { AppRole } from "@/types/database";
 
 const ICONS: Record<string, LucideIcon> = {
   Bell, CalendarDays, Inbox, ClipboardPenLine, Clock, FolderKanban, GanttChartSquare, Headset, House, LayoutDashboard, ListChecks, MessagesSquare,
-  NotebookTabs, Package, Rocket, Share2, ShieldCheck, Table2, UserRound, Users, WifiOff,
+  NotebookTabs, Package, PanelTop, Rocket, Share2, ShieldCheck, Table2, UserRound, Users, WifiOff,
 };
 
 /** Shows **bold** parts of a help sentence in bold. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, FileText, FolderKanban, Hand, Loader2, Lock, Mail, MessageSquareReply, Paperclip, Pencil, Phone, Send, Trash2, X } from "lucide-react";
+import { ArrowLeft, Building2, CalendarPlus, CircleDot, Clock, FileText, FolderKanban, Hand, Loader2, Lock, Mail, MapPin, MessageSquareReply, Paperclip, Pencil, Phone, Send, Trash2, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -18,7 +18,9 @@ import {
   updateTicket,
 } from "@/app/(app)/aftersales/actions";
 import { resendReply } from "@/app/(app)/aftersales/mail-actions";
+import { DetailHeader, OverflowMenu, PersonChip, SelectButton, StickyActions, type OverflowItem } from "@/components/detail/detail-shell";
 import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -163,7 +165,10 @@ export function TicketView({
   nowMs,
   visits,
   siteProject = null,
+  visitCount = null,
 }: {
+  /** Visits + bookings, for the "On this page" links. */
+  visitCount?: number | null;
   /** The site's original project (database update 0070). */
   siteProject?: { id: string; name: string; code: string | null } | null;
   /** The automatic "your ticket is closed" email (database update 0059): on/off and its text. */
@@ -267,6 +272,74 @@ export function TicketView({
   }
 
   const conversation = ticket.messages;
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const assigneeName = lookups.people.find((p) => p.id === ticket.assigned_to)?.name ?? null;
+  const canTake = !ticket.assigned_to && lookups.people.some((p) => p.id === meId);
+
+  /** Reply: straight to the box (the sticky bar hides while you type). */
+  function startReply() {
+    setMode("reply");
+    const box = composer.current;
+    if (!box) return;
+    box.closest("[id]")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    box.focus({ preventScroll: true });
+  }
+  const takeIt = () => save("assigned", { assigned_to: meId }, "It's yours");
+  function changeStatus(status: TicketStatus) {
+    if (status === ticket.status) return;
+    if (status === "resolved" && canTellClosed) {
+      setTellClosed(true);
+      setClosingText(closingPreview);
+      setResolving(true);
+    } else void save("status", { status }, `Status: ${TICKET_STATUS[status].label}`);
+  }
+  const statusSelect = (label: string, className?: string) => (
+    <SelectButton label={label} icon={CircleDot} value={ticket.status} disabled={saving === "status"} onChange={(v) => changeStatus(v as TicketStatus)} className={className} data-ticket-status>
+      {TICKET_STATUSES.map((s) => (
+        <option key={s} value={s}>
+          {TICKET_STATUS[s].label}
+        </option>
+      ))}
+    </SelectButton>
+  );
+  const assignSelect = (label: string, className?: string) => (
+    <SelectButton label={label} icon={UserRound} value={ticket.assigned_to ?? ""} disabled={saving === "assigned"} onChange={(v) => save("assigned", { assigned_to: v || null }, v ? `Assigned to ${v === meId ? "you" : (lookups.people.find((p) => p.id === v)?.name ?? "them")}` : "Unassigned")} className={className} data-ticket-assign>
+      <option value="">Not assigned</option>
+      {lookups.people.some((p) => p.id === meId) && <option value={meId}>Me</option>}
+      {lookups.people
+        .filter((p) => p.id !== meId)
+        .map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+    </SelectButton>
+  );
+  const overflow: OverflowItem[] = [
+    { key: "subject", label: "Change the subject", icon: Pencil, onSelect: () => setEditSubject(true) },
+    { key: "customer", label: "Open the customer", icon: Building2, href: customer ? `/aftersales/customers/${customer.id}` : undefined, hidden: !customer },
+    { key: "project", label: "Open the original project", icon: FolderKanban, href: siteProject ? `/projects/${siteProject.id}/board` : undefined, hidden: !siteProject },
+    {
+      key: "delete",
+      label: "Delete ticket…",
+      icon: Trash2,
+      destructive: true,
+      hidden: !isManager,
+      onSelect: async () => {
+        if (
+          !(await confirm(`Delete ${ticketRef(ticket.number)}?`, {
+            body: "The ticket, its conversation and its files are deleted for good. To keep it, set it to Closed instead.",
+            typeToConfirm: ticketRef(ticket.number),
+          }))
+        )
+          return;
+        const res = await deleteTicket(ticket.id);
+        if (!res.ok) return void toast.error(res.error);
+        toast.success("Ticket deleted");
+        router.push("/aftersales");
+      },
+    },
+  ];
   const fieldLabel = "grid min-w-0 gap-1 text-xs font-medium text-muted-foreground";
 
   return (
@@ -276,81 +349,71 @@ export function TicketView({
         <ArrowLeft className="size-4" aria-hidden /> Tickets
       </Link>
 
-      <header className="grid gap-2">
-        <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-muted-foreground">
-          {ticketRef(ticket.number)}
-          {ticket.source === "email" && (
-            <span className="inline-flex items-center gap-1 font-normal">
-              <Mail className="size-4" aria-hidden /> from an email
-            </span>
-          )}
-          {ticket.source === "portal" && <span className="font-normal">· from the customer portal</span>}
-          <span className="font-normal">· opened {when(ticket.created_at)}{ticket.creator ? ` by ${ticket.creator}` : ""}</span>
-        </p>
-        <div className="flex items-start gap-2">
-          <h1 className="min-w-0 flex-1 break-words text-2xl font-bold tracking-tight">{ticket.subject}</h1>
-          <Button variant="ghost" size="icon" aria-label="Change the subject" onClick={() => setEditSubject(true)}>
-            <Pencil aria-hidden />
-          </Button>
-        </div>
-        {/* Status and priority are the dropdowns in Details (one control each, not a pill as well). */}
-        <div className="flex flex-wrap items-center gap-2 empty:hidden">
-          <SlaPill info={slaInfo(ticket, nowMs)} showPaused />
-          {site && <WarrantyBadge end={site.warranty_end} today={today} />}
-        </div>
-      </header>
+      <DetailHeader
+        reference={ticketRef(ticket.number)}
+        title={ticket.subject}
+        status={
+          <>
+            <StatusBadge status={TICKET_STATUS[ticket.status]} srPrefix="Status" />
+            <SlaPill info={slaInfo(ticket, nowMs)} showPaused />
+            {site && <WarrantyBadge end={site.warranty_end} today={today} />}
+          </>
+        }
+        meta={[
+          { key: "where", icon: Building2, label: "Customer and site", value: [customer?.name, site?.name].filter(Boolean).join(" · ") || <span className="text-muted-foreground">No customer yet</span> },
+          { key: "address", icon: MapPin, label: "Address", value: site?.address },
+          { key: "owner", icon: UserRound, label: "Assigned to", value: assigneeName ? <PersonChip name={assigneeName} /> : <span className="text-muted-foreground">Not assigned</span> },
+          {
+            key: "due",
+            icon: Clock,
+            label: "To be fixed by",
+            value: ticket.resolve_due && !ticket.resolved_at ? (ticket.paused_since ? "Clock stopped while waiting" : `Fix by ${when(ticket.resolve_due)}`) : null,
+          },
+          {
+            key: "opened",
+            icon: ticket.source === "email" ? Mail : CalendarPlus,
+            label: "Opened",
+            value: `Opened ${when(ticket.created_at)}${ticket.creator ? ` by ${ticket.creator}` : ""}${ticket.source === "email" ? " · from an email" : ticket.source === "portal" ? " · from the customer portal" : ""}`,
+          },
+        ]}
+        sections={[
+          { id: "ticket-visits", label: "Visits", count: visitCount },
+          { id: "ticket-conversation", label: "Conversation", count: conversation.filter((m) => m.kind !== "event").length },
+          { id: "ticket-files", label: "Files", count: ticket.files.length },
+          { id: "ticket-reply", label: "Reply" },
+        ]}
+        actions={
+          <>
+            <Button onClick={startReply} data-primary-action>
+              <MessageSquareReply aria-hidden /> Reply
+            </Button>
+            {canTake && (
+              <Button variant="outline" disabled={!!saving} onClick={takeIt}>
+                <Hand aria-hidden /> Take it
+              </Button>
+            )}
+            {/* The current status and assignee are shown once, in the header; these change them. */}
+            {statusSelect("Change status")}
+            {assignSelect(assigneeName ? "Reassign" : "Assign")}
+            <OverflowMenu items={overflow} />
+          </>
+        }
+      />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         {/* Details */}
         <Card className="lg:order-2">
           <CardContent className="grid gap-3 p-4">
-            <div className="grid grid-cols-2 gap-3">
-              <label className={fieldLabel}>
-                Status
-                <NativeSelect value={ticket.status} disabled={saving === "status"} onChange={(e) => {
-                    const status = e.target.value as TicketStatus;
-                    if (status === "resolved" && canTellClosed) {
-                      setTellClosed(true);
-                      setClosingText(closingPreview);
-                      setResolving(true);
-                    } else void save("status", { status });
-                  }}>
-                  {TICKET_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {TICKET_STATUS[s].label}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </label>
-              <label className={fieldLabel}>
-                Priority
-                <NativeSelect value={ticket.priority} disabled={saving === "priority"} onChange={(e) => save("priority", { priority: e.target.value as TicketDetail["priority"] })}>
-                  {TICKET_PRIORITIES.map((p) => (
-                    <option key={p} value={p}>
-                      {TICKET_PRIORITY[p].label}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </label>
-            </div>
-            <div className={fieldLabel}>
-              <span>Assigned to</span>
-              <div className="flex min-w-0 gap-2">
-                <NativeSelect className="min-w-0 flex-1" value={ticket.assigned_to ?? ""} disabled={saving === "assigned"} onChange={(e) => save("assigned", { assigned_to: e.target.value || null })}>
-                  <option value="">Not assigned</option>
-                  {lookups.people.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-                {ticket.assigned_to !== meId && lookups.people.some((p) => p.id === meId) && (
-                  <Button variant="outline" disabled={!!saving} onClick={() => save("assigned", { assigned_to: meId }, "It's yours")}>
-                    <Hand aria-hidden /> Take it
-                  </Button>
-                )}
-              </div>
-            </div>
+            <label className={fieldLabel}>
+              Priority
+              <NativeSelect value={ticket.priority} disabled={saving === "priority"} onChange={(e) => save("priority", { priority: e.target.value as TicketDetail["priority"] })}>
+                {TICKET_PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {TICKET_PRIORITY[p].label}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
             <label className={fieldLabel}>
               Category
               <NativeSelect value={ticket.category_id ?? ""} disabled={saving === "category"} onChange={(e) => save("category", { category_id: e.target.value || null })}>
@@ -422,7 +485,6 @@ export function TicketView({
                 )}
               </p>
             )}
-            {site?.address && <p className="text-sm text-muted-foreground">{site.address}</p>}
             {siteProject && (
               <Link href={`/projects/${siteProject.id}/board`} className="inline-flex min-h-9 items-center gap-1 text-sm text-primary hover:underline">
                 <FolderKanban className="size-4 shrink-0" aria-hidden /> Original project: {siteProject.code ? `${siteProject.code} – ` : ""}
@@ -442,14 +504,6 @@ export function TicketView({
               <dd className={cn(ticket.first_response_at && ticket.first_response_due && ticket.first_response_at > ticket.first_response_due && "text-destructive")}>
                 {ticket.first_response_at ? `${when(ticket.first_response_at)}${ticket.first_response_due ? (ticket.first_response_at <= ticket.first_response_due ? " · on time" : " · late") : ""}` : "Not yet"}
               </dd>
-              {ticket.resolve_due && (
-                <>
-                  <dt className="text-muted-foreground">To be fixed by</dt>
-                  <dd className={cn(!ticket.resolved_at && !ticket.paused_since && new Date(ticket.resolve_due).getTime() < nowMs && "font-semibold text-destructive")}>
-                    {ticket.paused_since && !ticket.resolved_at ? "Clock stopped while waiting" : when(ticket.resolve_due)}
-                  </dd>
-                </>
-              )}
               <dt className="text-muted-foreground">Customer last wrote</dt>
               <dd>{ticket.last_customer_at ? when(ticket.last_customer_at) : "—"}</dd>
               {ticket.resolved_at && (
@@ -464,8 +518,12 @@ export function TicketView({
 
         {/* Conversation */}
         <div className="grid gap-4 lg:order-1">
-          {visits}
-          <ol className="grid gap-3" aria-label="Conversation">
+          {visits && (
+            <section id="ticket-visits" className="grid scroll-mt-24 gap-4" aria-label="Visits">
+              {visits}
+            </section>
+          )}
+          <ol id="ticket-conversation" className="grid scroll-mt-24 gap-3" aria-label="Conversation">
             {conversation.map((m) => (
               <Message
                 key={m.id}
@@ -492,7 +550,7 @@ export function TicketView({
           </ol>
 
           {ticket.files.length > 0 && (
-            <section className="grid gap-2 rounded-xl border p-3" aria-label="Files">
+            <section id="ticket-files" className="grid scroll-mt-24 gap-2 rounded-xl border p-3" aria-label="Files">
               <h2 className="text-sm font-semibold">Files ({ticket.files.length})</h2>
               <ul className="grid gap-1">
                 {ticket.files.map((f) => (
@@ -526,7 +584,7 @@ export function TicketView({
           )}
 
           {/* Write */}
-          <Card>
+          <Card id="ticket-reply" className="scroll-mt-24">
             <CardContent className="grid gap-3 p-4">
               <div className="-mx-1 flex gap-1 overflow-x-auto px-1" role="tablist" aria-label="What are you writing?">
                 {MODES.map((m) => (
@@ -564,6 +622,7 @@ export function TicketView({
                 <Input value={fromName} onChange={(e) => setFromName(e.target.value)} maxLength={160} placeholder={`Who said it? e.g. ${contact?.name || "Mr Borg"}`} aria-label="Who said it" />
               )}
               <Textarea
+                ref={composer}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 rows={4}
@@ -630,29 +689,23 @@ export function TicketView({
             </CardContent>
           </Card>
 
-          {isManager && (
-            <Button
-              variant="ghost"
-              className="justify-self-start text-destructive"
-              onClick={async () => {
-                if (
-                  !(await confirm(`Delete ${ticketRef(ticket.number)}?`, {
-                    body: "The ticket, its conversation and its files are deleted for good. To keep it, set it to Closed instead.",
-                    typeToConfirm: ticketRef(ticket.number),
-                  }))
-                )
-                  return;
-                const res = await deleteTicket(ticket.id);
-                if (!res.ok) return void toast.error(res.error);
-                toast.success("Ticket deleted");
-                router.push("/aftersales");
-              }}
-            >
-              <Trash2 aria-hidden /> Delete ticket
-            </Button>
-          )}
         </div>
       </div>
+
+      {/* Phones: the next actions stay at the bottom — no scrolling past the history to find them. */}
+      <StickyActions label="Ticket actions">
+        <Button onClick={startReply} data-primary-action>
+          <MessageSquareReply aria-hidden /> Reply
+        </Button>
+        {statusSelect("Status")}
+        {canTake ? (
+          <Button variant="outline" disabled={!!saving} onClick={takeIt}>
+            <Hand aria-hidden /> Take it
+          </Button>
+        ) : (
+          assignSelect("Assign")
+        )}
+      </StickyActions>
 
       {resolving && (
         <Dialog open onOpenChange={(o) => !o && saving !== "status" && setResolving(false)}>

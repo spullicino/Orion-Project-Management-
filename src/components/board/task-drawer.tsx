@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Check, Copy, Download, FileText, Link2, Loader2, Lock, Paperclip, Pencil, Plus, Send, Trash2, X, CopyPlus, FileDiff } from "lucide-react";
+import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, CalendarDays, Check, Copy, Download, FileText, Link2, Loader2, Lock, MessageSquare, Paperclip, Pencil, Play, Plus, RotateCcw, Send, Trash2, UserRound, X, CopyPlus, FileDiff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
@@ -23,6 +23,7 @@ import { CommentNudge, RemindPicker, saveReminderAfterPost } from "@/components/
 import { CommentReactions } from "@/components/comments/comment-reactions";
 import { loadCommentFollowups, loadCommentReactions } from "@/app/(app)/my-tasks/nudge-actions";
 import { nudgeableComment, type CommentFollowup, type CommentReaction } from "@/lib/nudges";
+import { DetailHeader, OverflowMenu, StickyActions, type OverflowItem } from "@/components/detail/detail-shell";
 import { UserAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
@@ -53,9 +54,9 @@ function timeAgo(iso: string) {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Malta" }).format(new Date(iso));
 }
 
-function Section({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
+function Section({ id, title, children, action }: { id?: string; title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <section className="grid gap-2">
+    <section id={id} className="grid scroll-mt-16 gap-2">
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
         {action}
@@ -334,85 +335,181 @@ function DrawerBody({ task }: { task: BoardTask }) {
     group: (id: string) => board.groups.find((g) => g.id === id)?.name,
   };
 
+  // The next action: Start → Done (→ Reopen) — the same status change as the board. Only people who can
+  // change the project's tasks (managers; the database decides, as on My Tasks). Technicians comment.
+  const statusLabel = task.status_id ? labelsById.get(task.status_id) : null;
+  const isDone = !!task.completed_at || !!statusLabel?.is_done;
+  const sortedLabels = [...board.labels].sort((a, b) => a.position - b.position);
+  const doneLabel = sortedLabels.find((l) => l.is_done);
+  const openLabel = sortedLabels.find((l) => !l.is_done);
+  // "In progress" / "Working on it" / "Started" — never "Not started".
+  const startLabel = sortedLabels.find((l) => !l.is_done && !/\bnot\b/i.test(l.name) && /progress|started|working|doing|on it/i.test(l.name));
+  const canAct = realPerms.canEdit;
+  const started = !!startLabel && task.status_id === startLabel.id;
+  const setStatus = (id: string, extra?: Partial<BoardTask>) => void patchTask(task.id, { status_id: id, ...extra });
+  const doneButton = doneLabel && (
+    <Button key="done" variant={started || !startLabel ? "default" : "outline"} onClick={() => setStatus(doneLabel.id)} data-primary-action={started || !startLabel ? "" : undefined}>
+      <Check aria-hidden /> Done
+    </Button>
+  );
+  const primaryButton = !canAct ? null : isDone ? (
+    openLabel && (
+      <Button variant="outline" onClick={() => setStatus(openLabel.id, { progress: 0 })}>
+        <RotateCcw aria-hidden /> Reopen
+      </Button>
+    )
+  ) : startLabel && !started ? (
+    <Button onClick={() => setStatus(startLabel.id)} data-primary-action>
+      <Play aria-hidden /> Start
+    </Button>
+  ) : (
+    doneButton
+  );
+  // Next to Start, Done is the second choice (a task can be finished straight away).
+  const secondaryButton = canAct && !isDone && startLabel && !started ? doneButton : null;
+  const editToggle = editMode ? (
+    <Button size="sm" onClick={() => setEditMode(false)}>
+      <Check aria-hidden /> Finish editing
+    </Button>
+  ) : (
+    <Button variant="outline" size="sm" onClick={() => setEditMode(true)}>
+      <Pencil aria-hidden /> Edit
+    </Button>
+  );
+  const goComment = () => {
+    const box = document.getElementById(`task-comments-${task.id}`);
+    box?.scrollIntoView({ behavior: "smooth", block: "start" });
+    box?.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true });
+  };
+  const reassign = () => {
+    setEditMode(true);
+    // The owner picker opens once Edit is on (next frame).
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("[role=dialog] [data-detail-header] [data-owner-picker]")?.click()));
+  };
+  const siblingIndex = groupTasks.findIndex((t) => t.id === task.id);
+  const overflow: OverflowItem[] = [
+    { key: "above", label: "Insert task above", icon: ArrowUpToLine, onSelect: () => setInsert("above"), hidden: !realPerms.canEdit },
+    { key: "below", label: "Insert task below", icon: ArrowDownToLine, onSelect: () => setInsert("below"), hidden: !realPerms.canEdit },
+    { key: "up", label: "Move up", icon: ArrowUp, onSelect: () => void moveTask(task.id, task.group_id, groupTasks[siblingIndex - 1].id), hidden: !realPerms.canEdit || siblingIndex <= 0 },
+    {
+      key: "down",
+      label: "Move down",
+      icon: ArrowDown,
+      onSelect: () => void moveTask(task.id, task.group_id, groupTasks[siblingIndex + 2]?.id ?? null),
+      hidden: !realPerms.canEdit || siblingIndex === -1 || siblingIndex >= groupTasks.length - 1,
+    },
+    { key: "variation", label: "Client change → Variation", icon: FileDiff, onSelect: () => setVariationOpen(true), hidden: !realPerms.canManage },
+    { key: "duplicate", label: "Duplicate", icon: CopyPlus, onSelect: () => setDuplicateOpen(true), hidden: !realPerms.canEdit },
+    { key: "copy", label: "Copy to other projects", icon: Copy, onSelect: () => setCopyOpen(true), hidden: !realPerms.canEdit },
+    {
+      key: "delete",
+      label: "Delete task…",
+      icon: Trash2,
+      destructive: true,
+      hidden: !realPerms.canManage,
+      onSelect: async () => {
+        if (
+          !(await confirm(`Delete “${task.title}”?`, {
+            body: "Its checklist, comments and files go too. An administrator can restore it from the Recycle bin for 30 days.",
+          }))
+        )
+          return;
+        const res = await deleteTask(task.id);
+        if (!res.ok) toast.error(res.error);
+        else {
+          toast.success("Task deleted");
+          openTask(null);
+        }
+      },
+    },
+  ];
+
   return (
     <BoardPermsOverride perms={perms}>
     <div className="flex-1 overflow-y-auto px-5 pb-10 pt-4 md:pt-6">
-      {/* Title + group */}
-      <div className="mb-5 pr-10">
-        {/* Which project — the panel covers the page (e.g. opened from a notification). */}
-        <p className="mb-2 flex min-w-0 items-center gap-1.5 text-sm font-medium text-muted-foreground">
-          <span className="size-2.5 shrink-0 rounded-full" style={{ background: board.project.color }} aria-hidden />
-          <span className="truncate">{board.project.name}</span>
-        </p>
-        {realPerms.canEdit && (
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            {editMode ? (
-              <>
-                <Button size="sm" onClick={() => setEditMode(false)}>
-                  <Check aria-hidden /> Done
-                </Button>
-                <span className="text-xs text-muted-foreground">Editing — changes save as you go</span>
-              </>
-            ) : (
-              <Button variant="outline" size="sm" onClick={() => setEditMode(true)}>
-                <Pencil aria-hidden /> Edit
-              </Button>
-            )}
-          </div>
-        )}
-        {perms.canEdit ? (
-          <select
-            aria-label="Group"
-            value={task.group_id}
-            onChange={(e) => void patchTask(task.id, { group_id: e.target.value })}
-            className="mb-1 h-9 max-w-full cursor-pointer rounded-md bg-transparent pr-1 text-sm font-semibold hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            style={{ borderLeft: `4px solid ${group?.color ?? "transparent"}`, paddingLeft: 8 }}
-          >
-            {board.groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <p className="mb-2 text-sm font-medium" style={{ borderLeft: `4px solid ${group?.color ?? "transparent"}`, paddingLeft: 8 }}>
-            {group?.name}
-          </p>
-        )}
-        {perms.canEdit ? (
-          <AutoSaveText
-            label="Task name"
-            value={task.title}
-            onSave={async (v) => {
-              if (v.trim()) await patchTask(task.id, { title: v.trim() });
-            }}
-            className="h-auto border-transparent px-0 py-1 text-xl font-bold shadow-none hover:border-input focus-visible:px-2 md:text-xl"
-          />
-        ) : (
-          <h2 className="text-xl font-bold">{task.title}</h2>
-        )}
-      </div>
-
-      <div className="grid gap-7">
-        {/* Quick fields */}
-        <div className="grid gap-1.5">
-          <Field label="Status">
+      <DetailHeader
+        className="mb-5 pr-10 md:pr-12"
+        toolbarClassName="md:mr-10 bg-card"
+        stickyTop="md:-top-6"
+        titleAs="h2"
+        reference={
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="size-2.5 shrink-0 rounded-full" style={{ background: board.project.color }} aria-hidden />
+            <span className="truncate">
+              {board.project.name}
+              {group ? ` · ${group.name}` : ""}
+            </span>
+          </span>
+        }
+        title={
+          perms.canEdit ? (
+            <AutoSaveText
+              label="Task name"
+              value={task.title}
+              onSave={async (v) => {
+                if (v.trim()) await patchTask(task.id, { title: v.trim() });
+              }}
+              className="h-auto border-transparent px-0 py-1 text-xl font-bold shadow-none hover:border-input focus-visible:px-2 md:text-xl"
+            />
+          ) : (
+            <span className="text-xl">{task.title}</span>
+          )
+        }
+        status={
+          <>
             {/* Status changes don't need Edit. */}
             <BoardPermsOverride perms={realPerms}>
               <StatusPicker task={task} />
             </BoardPermsOverride>
-          </Field>
-          <Field label="Owners">
-            <OwnerPicker task={task} />
-          </Field>
+            {editMode && <span className="text-xs text-muted-foreground">Editing — changes save as you go</span>}
+          </>
+        }
+        meta={[
+          { key: "owner", icon: UserRound, label: "Owners", value: <OwnerPicker task={task} withNames /> },
+          { key: "due", icon: CalendarDays, label: "Due", value: <DateCell task={task} field="due_date" /> },
+        ]}
+        sections={[
+          { id: `task-checklist-${task.id}`, label: "Checklist", count: detail?.checklist.length ?? null },
+          { id: `task-files-${task.id}`, label: "Files", count: detail ? detail.attachments.filter((a) => !a.comment_id).length : null },
+          { id: `task-comments-${task.id}`, label: "Comments", count: detail?.comments.length ?? null },
+          { id: `task-history-${task.id}`, label: "History" },
+        ]}
+        actions={
+          <>
+            {primaryButton}
+            {secondaryButton}
+            {realPerms.canEdit && editToggle}
+            <OverflowMenu items={overflow} />
+          </>
+        }
+        mobileActions={realPerms.canEdit ? editToggle : undefined}
+      />
+
+      <div className="grid gap-7">
+        {/* The rest of the fields (status, owners and due are in the header). */}
+        <div className="grid gap-1.5">
+          {perms.canEdit && (
+            <Field label="Group">
+              <select
+                aria-label="Group"
+                value={task.group_id}
+                onChange={(e) => void patchTask(task.id, { group_id: e.target.value })}
+                className="h-9 max-w-full cursor-pointer rounded-md bg-transparent pr-1 text-sm font-semibold hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                style={{ borderLeft: `4px solid ${group?.color ?? "transparent"}`, paddingLeft: 8 }}
+              >
+                {board.groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label="Priority">
             <PriorityPicker task={task} />
           </Field>
           <Field label="Start">
             <DateCell task={task} field="start_date" />
-          </Field>
-          <Field label="Due">
-            <DateCell task={task} field="due_date" />
           </Field>
           <Field label="Progress">
             <div className="w-48">
@@ -499,7 +596,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
             </Section>
 
             {/* Checklist */}
-            <Section title={`Checklist${detail.checklist.length ? ` (${detail.checklist.filter((c) => c.is_done).length}/${detail.checklist.length})` : ""}`}>
+            <Section id={`task-checklist-${task.id}`} title={`Checklist${detail.checklist.length ? ` (${detail.checklist.filter((c) => c.is_done).length}/${detail.checklist.length})` : ""}`}>
               {detail.checklist.length === 0 && !perms.canEdit && <p className="text-sm text-muted-foreground">No checklist items.</p>}
               <ul className="grid gap-1">
                 {detail.checklist.map((c) => (
@@ -543,6 +640,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
 
             {/* Files */}
             <Section
+              id={`task-files-${task.id}`}
               title="Files"
               action={
                 perms.canEdit && (
@@ -608,7 +706,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
             )}
 
             {/* Comments */}
-            <Section title={`Comments${detail.comments.length ? ` (${detail.comments.length})` : ""}`}>
+            <Section id={`task-comments-${task.id}`} title={`Comments${detail.comments.length ? ` (${detail.comments.length})` : ""}`}>
               <ul className="grid gap-3">
                 {detail.comments.map((c) => {
                   const files = detail.attachments.filter((a) => a.comment_id === c.id);
@@ -740,7 +838,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
             </Section>
 
             {/* History: who changed what (kept even if the task is deleted and restored) */}
-            <Section title="History">
+            <Section id={`task-history-${task.id}`} title="History">
               <ul className="grid gap-2 text-sm">
                 {detail.activity.map((a) => (
                   <li key={a.id} className="text-muted-foreground">
@@ -766,69 +864,23 @@ function DrawerBody({ task }: { task: BoardTask }) {
               </ul>
             </Section>
 
-            <div className="flex flex-wrap gap-2">
-            {perms.canEdit && (
-              <>
-                <Button variant="outline" onClick={() => setInsert("above")}>
-                  <ArrowUpToLine aria-hidden /> Insert task above
-                </Button>
-                <Button variant="outline" onClick={() => setInsert("below")}>
-                  <ArrowDownToLine aria-hidden /> Insert task below
-                </Button>
-                {(() => {
-                  const siblings = groupTasks;
-                  const i = siblings.findIndex((t) => t.id === task.id);
-                  return (
-                    <>
-                      <Button variant="outline" disabled={i <= 0} onClick={() => void moveTask(task.id, task.group_id, siblings[i - 1].id)}>
-                        <ArrowUp aria-hidden /> Move up
-                      </Button>
-                      <Button variant="outline" disabled={i === -1 || i >= siblings.length - 1} onClick={() => void moveTask(task.id, task.group_id, siblings[i + 2]?.id ?? null)}>
-                        <ArrowDown aria-hidden /> Move down
-                      </Button>
-                    </>
-                  );
-                })()}
-              </>
-            )}
-            {perms.canManage && (
-              <Button variant="outline" onClick={() => setVariationOpen(true)}>
-                <FileDiff aria-hidden /> Client change → Variation
-              </Button>
-            )}
-            {perms.canEdit && (
-              <>
-                <Button variant="outline" onClick={() => setDuplicateOpen(true)}>
-                  <CopyPlus aria-hidden /> Duplicate
-                </Button>
-                <Button variant="outline" onClick={() => setCopyOpen(true)}>
-                  <Copy aria-hidden /> Copy to other projects
-                </Button>
-              </>
-            )}
-            {perms.canManage && (
-              <Button
-                variant="outline"
-                className="justify-self-start text-destructive"
-                onClick={async () => {
-                  if (!(await confirm(`Delete “${task.title}”?`, {
-                      body: "Its checklist, comments and files go too. An administrator can restore it from the Recycle bin for 30 days.",
-                    }))) return;
-                  const res = await deleteTask(task.id);
-                  if (!res.ok) toast.error(res.error);
-                  else {
-                    toast.success("Task deleted");
-                    openTask(null);
-                  }
-                }}
-              >
-                <Trash2 aria-hidden /> Delete task
-              </Button>
-            )}
-            </div>
           </>
         )}
       </div>
+      {/* Phones: the next actions stay at the bottom of the panel. */}
+      <StickyActions inSheet label="Task actions" className="-bottom-10">
+        {primaryButton}
+        {(realPerms.canComment ?? realPerms.canEdit) && (
+          <Button variant={canAct ? "outline" : "default"} onClick={goComment} data-primary-action={canAct ? undefined : ""}>
+            <MessageSquare aria-hidden /> Comment
+          </Button>
+        )}
+        {realPerms.canEdit && (
+          <Button variant="outline" onClick={reassign}>
+            <UserRound aria-hidden /> Reassign
+          </Button>
+        )}
+      </StickyActions>
       {insert && <InsertTaskDialog anchor={task} where={insert} onClose={() => setInsert(null)} />}
       {perms.canManage && variationOpen && <VariationDialog source={task} onClose={() => setVariationOpen(false)} />}
       {perms.canEdit && duplicateOpen && <DuplicateTaskDialog task={task} open onClose={() => setDuplicateOpen(false)} />}

@@ -92,7 +92,7 @@ describe("StatusBadge adoption", () => {
   });
   it("screens use the shared badge", () => {
     const uses = (f: string) => readFileSync(f, "utf8").includes("<StatusBadge");
-    for (const f of ["src/components/aftersales/pills.tsx", "src/components/materials/material-detail.tsx", "src/components/materials/material-deliveries.tsx", "src/components/board/variations.tsx", "src/components/attendance/leave-view.tsx", "src/components/health-badge.tsx", "src/components/projects/projects-browser.tsx", "src/app/(app)/projects/[projectId]/layout.tsx", "src/components/my-tasks/my-tasks-view.tsx", "src/components/my-tasks/my-tasks-list.tsx", "src/components/overview/team-overview.tsx"])
+    for (const f of ["src/components/aftersales/pills.tsx", "src/components/materials/material-detail.tsx", "src/components/materials/material-deliveries.tsx", "src/components/board/variations.tsx", "src/components/attendance/leave-view.tsx", "src/components/health-badge.tsx", "src/components/projects/projects-browser.tsx", "src/components/projects/project-header.tsx", "src/components/my-tasks/my-tasks-view.tsx", "src/components/my-tasks/my-tasks-list.tsx", "src/components/overview/team-overview.tsx"])
       expect(uses(f), f).toBe(true);
   });
   it("the ticket page shows status and priority once (the dropdowns), not also as header pills", () => {
@@ -100,6 +100,9 @@ describe("StatusBadge adoption", () => {
     expect(t).not.toContain("<StatusPill");
     expect(t).not.toContain("<PriorityPill");
     expect(t).toContain("TICKET_STATUSES.map");
+    // Prompt 9: one status badge in the header; the controls are labelled as actions, not a second status.
+    expect(t.match(/<StatusBadge/g)!.length).toBe(1);
+    expect(t).toContain('statusSelect("Change status")');
   });
 });
 

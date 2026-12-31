@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-03-detail-pages",
+    date: "2027-01-03",
+    title: "👆 The next step, always in reach",
+    body: "Tickets, tasks and projects now open the same way: reference, title and status, then where, who and when. On a phone the next actions stay at the bottom — Reply / Status / Assign on a ticket, Start / Done / Comment on a task, Post update on a daily update. Delete has moved into ⋯ More and always asks first.",
+    help: "/help#details",
+  },
+  {
     id: "2027-01-02-lists-fixes",
     date: "2027-01-02",
     title: "🧹 List fixes",

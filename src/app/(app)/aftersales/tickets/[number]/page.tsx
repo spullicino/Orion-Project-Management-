@@ -44,6 +44,7 @@ export default async function TicketPage({ params }: { params: Promise<{ number:
       closingEmail={mail.closingEmail}
       nowMs={now}
       siteProject={siteProject}
+      visitCount={visits.length + bookings.length}
       visits={
         <>
           <BookingsSection
