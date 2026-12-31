@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-10-product-list-status",
+    date: "2027-01-10",
+    title: "📋 The product list always tells you what it found",
+    body: "When you type an item, the top of the product list now says what's happening — “Searching all products…”, how many match, “No product matches”, or that the search couldn't reach the server — and names a matching product that's been retired. It also searches the full catalogue on the server, even from an app that hasn't updated yet.",
+    help: "/help#forms",
+  },
+  {
     id: "2027-01-09-whole-catalogue",
     date: "2027-01-09",
     title: "🗂️ Product search covers the whole catalogue",

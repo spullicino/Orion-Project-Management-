@@ -6,8 +6,6 @@ import type { Result } from "@/app/(app)/projects/actions";
 import { hasRole } from "@/lib/auth/roles";
 import { requireActiveProfile } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import { findProducts } from "@/lib/product-search";
-import { searchWords } from "@/lib/text-search";
 import { productImportSchema, productSchema } from "@/lib/validation/materials";
 import type { Product } from "@/types/materials";
 
@@ -23,25 +21,6 @@ const refresh = () => {
   revalidatePath("/products");
   revalidatePath("/materials", "layout");
 };
-
-/**
- * Search the whole catalogue (not just the copy on the phone, which may be cut short): every word
- * must be in the name, category or code, in any order. Best matches first.
- */
-export async function searchProducts(query: unknown): Promise<Result<Product[]>> {
-  await requireActiveProfile();
-  const parsed = z.string().max(100).safeParse(query);
-  if (!parsed.success) return fail("Invalid search");
-  // Letters, digits and dots only (commas, & and brackets would break the filter — they're gaps anyway).
-  const words = searchWords(parsed.data).map((w) => w.replace(/[^\p{L}\p{N}.]/gu, "")).filter(Boolean).slice(0, 6);
-  if (!words.length) return { ok: true, data: [] };
-  const supabase = await createClient();
-  let q = supabase.from("products").select("id, name, unit, category, code, active").eq("active", true);
-  for (const w of words) q = q.or(`name.ilike.*${w}*,category.ilike.*${w}*,code.ilike.*${w}*`);
-  const { data, error } = await q.limit(200);
-  if (error) return fail(friendly(error.message));
-  return { ok: true, data: findProducts((data ?? []) as Product[], parsed.data, 50).shown };
-}
 
 /** The product list (active only, unless managers ask for retired ones too). */
 export async function loadProducts(includeRetired = false): Promise<Result<Product[]>> {

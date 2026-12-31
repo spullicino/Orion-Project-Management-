@@ -7,7 +7,6 @@ import { matchesWords, normalizeSearch, searchWords } from "@/lib/text-search";
 const src = (f: string) => readFileSync(f, "utf8");
 const product = src("src/components/materials/product-picker.tsx");
 const sheet = src("src/components/forms/form-sheet.tsx");
-const log = src("src/components/materials/typing-log.tsx");
 
 const LIVE = ["Cable, Twin & Earth 1.5mm 100m roll", "Cable, Twin & Earth 2.5mm 100m roll"];
 const found = (q: string) => LIVE.filter((name) => matchesWords(`${name} Electrical`, searchWords(q)));
@@ -55,14 +54,6 @@ describe("item box set up like the Note box", () => {
     expect(sheet).toContain('!!el.closest("[data-list-open]")');
   });
   it("screen readers still hear how many products match", () => {
-    expect(product).toContain("products match — press down arrow to choose one.");
-  });
-});
-
-describe("temporary typing log", () => {
-  it("is off unless ?typinglog=1, and sends nothing anywhere", () => {
-    expect(log).toContain('get("typinglog")');
-    expect(log).toContain("if (!el || !typingLogOn()) return;");
-    expect(log).not.toMatch(/fetch\(|sendBeacon|XMLHttpRequest/);
+    expect(product).toContain("Press down arrow to choose one.");
   });
 });

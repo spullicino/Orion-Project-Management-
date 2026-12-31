@@ -23,7 +23,6 @@ import { MAX_MATERIAL_PHOTOS } from "@/lib/validation/materials";
 import { COMMON_UNITS, type Product } from "@/types/materials";
 import { mergeProducts } from "@/lib/product-search";
 import { ProductPicker } from "./product-picker";
-import { LoggedInput, TypingLogPanel } from "./typing-log";
 
 const PRODUCTS_CACHE = "orion:products";
 /** The product list is kept on the phone so the picker works without signal. */
@@ -284,7 +283,6 @@ export function MaterialForm({
             </Field>
           )}
 
-          <TypingLogPanel />
           <fieldset className="grid gap-2">
             <legend className="mb-1 text-sm font-medium">
               What do you need?
@@ -371,7 +369,7 @@ export function MaterialForm({
                     </span>
                   </p>
                 )}
-                <LoggedInput value={it.note} onChange={(e) => setItem(i, { note: e.target.value })} placeholder="Note (optional) — size, colour, brand…" aria-label={`Note for item ${i + 1}`} maxLength={300} />
+                <Input value={it.note} onChange={(e) => setItem(i, { note: e.target.value })} placeholder="Note (optional) — size, colour, brand…" aria-label={`Note for item ${i + 1}`} maxLength={300} />
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm text-muted-foreground">Get it from</span>
                   <div className="w-44">

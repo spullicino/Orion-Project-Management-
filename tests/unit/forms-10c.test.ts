@@ -49,8 +49,8 @@ describe("small fixes", () => {
     expect(sheet).toContain("if (dirty && !busy) setConfirming(true);");
     expect(sheet).toContain('t?.closest("[data-sonner-toaster]")');
   });
-  it("the product list's close row only catches taps on its ×", () => {
-    expect(product).toContain("pointer-events-none sticky top-0");
-    expect(product).toContain("pointer-events-auto");
+  it("the product list's top row holds its status and the × (10G: solid, it has text now)", () => {
+    expect(product).toContain("sticky top-0 z-10");
+    expect(product).toContain("data-product-close");
   });
 });

@@ -31,13 +31,9 @@ describe("the cut that hid the Twin & Earth rolls", () => {
     expect(data).toContain("if (!data || data.length < PAGE) break;");
     expect(data).not.toContain(".limit(5000)");
   });
-  it("and asks the server about the whole catalogue as you type (every word, any order)", () => {
-    const actions = src("src/app/(app)/products/actions.ts");
-    expect(actions).toContain("export async function searchProducts(query: unknown)");
-    expect(actions).toContain("await requireActiveProfile();");
-    expect(actions).toContain("for (const w of words) q = q.or(`name.ilike.*${w}*,category.ilike.*${w}*,code.ilike.*${w}*`);");
+  it("and asks the server about the whole catalogue as you type (10G: a GET route — see forms-10g)", () => {
     const picker = src("src/components/materials/product-picker.tsx");
-    expect(picker).toContain("const res = await searchProducts(query)");
+    expect(picker).toContain("/api/products/search?q=");
     expect(picker).toContain("mergeProducts(products, found)");
   });
 });
@@ -72,33 +68,5 @@ describe("search over the whole catalogue (1,307 products, more than 10 cables)"
   it("server finds are added without duplicates", () => {
     const local = catalogue.slice(0, 3);
     expect(mergeProducts(local, [catalogue[1], catalogue[1000]]).map((p) => p.id)).toEqual(["p0", "p1", "p2", "p1000"]);
-  });
-});
-
-describe("typing log: visible, exportable, opt-in", () => {
-  const log = src("src/components/materials/typing-log.tsx");
-  it("shows the log in a box on the page, and can Download / Share it as a file", () => {
-    expect(log).toContain("data-log-text");
-    expect(log).toContain("readOnly");
-    expect(log).toContain("a.download = `orion-typing-log-");
-    expect(log).toContain("navigator.share({ files: [f]");
-  });
-  it("the header has the build, the phone, and how the item and Note boxes are set up", () => {
-    expect(log).toContain("`build ${process.env.NEXT_PUBLIC_BUILD_ID");
-    expect(log).toContain("`device ${navigator.userAgent}`");
-    expect(log).toContain('attrs("Item 1")');
-    expect(log).toContain('attrs("Note for item 1")');
-  });
-  it("keeps the relevant events only, and a capped number of lines", () => {
-    expect(log).toContain("export const MAX = 600;");
-    expect(log).not.toContain('on("keyup"');
-    expect(log).toContain("seen.get(name) === now"); // unchanged attributes React re-sets aren't logged
-  });
-  it("the Note box is logged too, to compare", () => {
-    expect(src("src/components/materials/material-form.tsx")).toContain("<LoggedInput value={it.note}");
-  });
-  it("opt-in only, nothing sent anywhere", () => {
-    expect(log).toContain('get("typinglog")');
-    expect(log).not.toMatch(/fetch\(|sendBeacon|XMLHttpRequest/);
   });
 });

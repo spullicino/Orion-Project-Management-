@@ -42,3 +42,28 @@ export function mergeProducts<T extends { id: string }>(local: T[], found: T[]):
   const seen = new Set(local.map((p) => p.id));
   return [...local, ...found.filter((p) => !seen.has(p.id))];
 }
+
+export type CatalogueRow = { id: string; name: string; unit: string; category: string | null; code: string | null; active: boolean };
+export type CatalogueAnswer = {
+  /** Active matches, best first (at most 50). */
+  products: CatalogueRow[];
+  /** All active matches (may be more than listed). */
+  total: number;
+  /** How many active products there are in all. */
+  catalogue: number;
+  /** Retired products that match (at most 5) — so the list can say why they're missing. */
+  retired: string[];
+};
+
+/** The search route's answer for a catalogue (active and retired rows) and what was typed. */
+export function searchCatalogue(rows: CatalogueRow[], query: string): CatalogueAnswer {
+  const active = rows.filter((r) => r.active);
+  if (!searchWords(query).length) return { products: [], total: 0, catalogue: active.length, retired: [] };
+  const found = findProducts(active, query, 50);
+  return {
+    products: found.shown,
+    total: found.total,
+    catalogue: active.length,
+    retired: findProducts(rows.filter((r) => !r.active), query, 5).shown.map((r) => r.name),
+  };
+}
