@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-08-item-names",
+    date: "2027-01-08",
+    title: "📦 Item names typed on iPhones keep their spaces",
+    body: "The item box in a material request now works like the note box next to it, so “cable twin” stays “cable twin” on every row. The product search ignores commas and “&”: “twin”, “twin cable” or “cab tw” find “Cable, Twin & Earth 1.5mm 100m roll”.",
+    help: "/help#forms",
+  },
+  {
     id: "2027-01-07-product-search",
     date: "2027-01-07",
     title: "🔎 Product search finds words in any order",

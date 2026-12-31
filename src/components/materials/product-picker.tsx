@@ -1,12 +1,13 @@
 "use client";
 
 import { Check, PackageSearch, X } from "lucide-react";
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { pushRecent, readRecent } from "@/lib/recents";
 import { matchesWords, searchWords } from "@/lib/text-search";
 import { cn } from "@/lib/utils";
 import type { Product } from "@/types/materials";
+import { logSearch, useTypingLog } from "./typing-log";
 
 /**
  * Item name with a searchable product list: type a few letters and pick a product
@@ -32,21 +33,14 @@ export function ProductPicker({
 }) {
   const [open, setOpen] = useState(false);
   /**
-   * The box is the phone's, not React's (an uncontrolled input): what's in it is exactly what was
-   * typed, spaces and all. React never writes into it while someone types — on an iPhone a rewrite
-   * (or a trim) between a space and the next letter loses the space ("cable twin" → "cabletwin").
-   * The form hears every change; the box only takes the form's value when that changes from elsewhere
-   * (a product picked from the list).
+   * The box is set up exactly like the item's Note box, which keeps every space on iPhones: a plain
+   * text box (none of the list-box accessibility roles on it, which the iPhone keyboard reads),
+   * the phone's own autocorrect settings, and the value straight from the form — never trimmed or
+   * rewritten while typing (Send trims the ends). The product list beside it is reached with ↓ / ↑.
    */
   const box = useRef<HTMLInputElement>(null);
-  const typed = useRef(value);
-  const [text, setText] = useState(value);
-  useLayoutEffect(() => {
-    if (value === typed.current) return; // our own typing coming back: leave the box alone
-    typed.current = value;
-    if (box.current && box.current.value !== value) box.current.value = value;
-    setText(value);
-  }, [value]);
+  const text = value;
+  useTypingLog(box, label);
   const [active, setActive] = useState(0);
   const listId = useId();
   const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -67,24 +61,21 @@ export function ProductPicker({
 
   const pick = (p: Product) => {
     pushRecent("products", p.id);
-    typed.current = p.name;
-    if (box.current) box.current.value = p.name;
-    setText(p.name);
     onChange({ name: p.name, product: p });
     setOpen(false);
   };
 
   const showList = open && products.length > 0 && (matches.length > 0 || text.trim().length > 0);
+  useEffect(() => {
+    if (open) logSearch(label, text, matches.map((p) => p.name));
+  }, [open, text, matches, label]);
   return (
-    <div className="relative flex-1">
+    <div className="relative flex-1" data-list-open={showList ? "" : undefined}>
       <Input
         ref={box}
-        defaultValue={value}
+        value={value}
         onChange={(e) => {
-          const now = e.target.value;
-          typed.current = now;
-          setText(now);
-          onChange({ name: now, product: null });
+          onChange({ name: e.target.value, product: null });
           setOpen(true);
           setActive(0);
         }}
@@ -115,18 +106,13 @@ export function ProductPicker({
         placeholder={products.length ? "Search products, or type an item…" : "e.g. Plasterboard 12.5mm"}
         aria-label={label}
         aria-invalid={invalid || undefined}
-        role="combobox"
-        aria-expanded={showList}
-        aria-controls={listId}
-        aria-autocomplete="list"
-        aria-activedescendant={showList && matches[active] ? `${listId}-${active}` : undefined}
+        aria-describedby={`${listId}-hint`}
         maxLength={200}
-        // Product names aren't sentences: no autocorrect swapping words (and the space after them).
-        autoComplete="off"
-        autoCorrect="off"
-        spellCheck={false}
         className={cn(productId && "border-emerald-600/60 pr-9")}
       />
+      <span id={`${listId}-hint`} className="sr-only">
+        {showList ? (matches.length ? `${matches.length} products match — press down arrow to choose one.` : "Not in the product list.") : ""}
+      </span>
       {productId && <Check className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-emerald-700 dark:text-emerald-400" aria-label="From the product list" />}
       {showList && (
         <ul

@@ -16,10 +16,11 @@ const FRAME = cn(
   "md:inset-auto md:bottom-auto md:left-1/2 md:top-1/2 md:max-h-[88dvh] md:w-[calc(100vw-4rem)] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl",
 );
 
-/** Is focus on an open combobox (e.g. the product list under an item)? Then Esc is for that, not the form. */
+/** Is focus in a box whose list is open (e.g. the product list under an item)? Then Esc is for that, not the form. */
 function inOpenList() {
   const el = typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null);
-  return !!el && el.getAttribute("role") === "combobox" && el.getAttribute("aria-expanded") === "true";
+  if (!el) return false;
+  return (el.getAttribute("role") === "combobox" && el.getAttribute("aria-expanded") === "true") || !!el.closest("[data-list-open]");
 }
 
 type SheetCtx = { formId: string; requestClose: () => void; busy: boolean };

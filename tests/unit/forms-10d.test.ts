@@ -42,16 +42,9 @@ describe("product search: every word, any order, part of a word", () => {
 });
 
 describe("item box: typed text is never rewritten", () => {
-  it("uncontrolled: the phone owns the text; React only writes when the value changes from elsewhere", () => {
-    expect(product).toContain("defaultValue={value}");
-    expect(product).not.toContain("value={text}");
-    expect(product).toContain("if (value === typed.current) return; // our own typing coming back");
-    expect(product).toContain("typed.current = now;");
-  });
-  it("no trim on blur (Send trims), no autocorrect swapping words", () => {
+  it("10E: the box is set up like the Note box (which keeps spaces on iPhones) — see forms-10e", () => {
     expect(product).not.toContain("tidy");
-    expect(product).toContain('autoCorrect="off"');
-    expect(product).toContain("spellCheck={false}");
+    expect(product).toContain("value={value}");
   });
   it("each row has its own stable key, so removing a row doesn't move text between rows", () => {
     expect(form).toContain("key={it.rowKey ?? i}");

@@ -12,8 +12,8 @@ const picker = src("src/components/forms/search-picker.tsx");
 
 describe("material item text", () => {
   it("the box shows exactly what was typed (10D: uncontrolled — see forms-10d)", () => {
-    expect(product).toContain("defaultValue={value}");
-    expect(product).toContain("onChange({ name: now, product: null });");
+    // 10E: set up like the Note box (see forms-10e).
+    expect(product).toContain("onChange({ name: e.target.value, product: null });");
   });
   it("multi-word search still matches every word", () => {
     expect(product).toContain("const words = searchWords(text);");

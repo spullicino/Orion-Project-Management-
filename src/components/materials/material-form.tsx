@@ -22,6 +22,7 @@ import { materialFormErrors } from "@/lib/validation/material-form";
 import { MAX_MATERIAL_PHOTOS } from "@/lib/validation/materials";
 import { COMMON_UNITS, type Product } from "@/types/materials";
 import { ProductPicker } from "./product-picker";
+import { TypingLogPanel } from "./typing-log";
 
 const PRODUCTS_CACHE = "orion:products";
 /** The product list is kept on the phone so the picker works without signal. */
@@ -209,7 +210,7 @@ export function MaterialForm({
         setUrgent(false);
         setSentCount((n) => n + 1);
         v.reset();
-        requestAnimationFrame(() => document.querySelector<HTMLInputElement>("[data-form-sheet] [role='combobox'][aria-label='Item 1']")?.focus());
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>("[data-form-sheet] input[aria-label='Item 1']")?.focus());
         return;
       }
       onClose();
@@ -280,6 +281,7 @@ export function MaterialForm({
             </Field>
           )}
 
+          <TypingLogPanel />
           <fieldset className="grid gap-2">
             <legend className="mb-1 text-sm font-medium">
               What do you need?

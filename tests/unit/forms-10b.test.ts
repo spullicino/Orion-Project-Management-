@@ -46,7 +46,7 @@ describe("no accidental loss", () => {
     expect(sheet).toContain("data-sheet-close");
   });
   it("Esc on an open list (e.g. the product list) closes only that list", () => {
-    expect(sheet).toContain('el.getAttribute("role") === "combobox" && el.getAttribute("aria-expanded") === "true"');
+    expect(sheet).toContain('el.getAttribute("role") === "combobox" && el.getAttribute("aria-expanded") === "true") || !!el.closest("[data-list-open]")');
     expect(sheet).toContain("if (inOpenList()) return;");
     const product = src("src/components/materials/product-picker.tsx");
     expect(product).toContain('if (e.key === "Escape" && showList)');
