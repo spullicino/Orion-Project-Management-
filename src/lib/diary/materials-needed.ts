@@ -23,6 +23,17 @@ export function blankNeed(key: string): NeedRow {
   return { key, name: "", product_id: null, quantity: "", unit: "pcs", needed_by: "" };
 }
 
+/**
+ * The item's name changed: a quantity of 1 is filled in when an item is first given (never 0), and taken
+ * away again if the name is cleared while it's still that automatic 1.
+ */
+export function withName(r: NeedRow, name: string, productId: string | null = r.product_id, unit?: string): NeedRow {
+  const next: NeedRow = { ...r, name, product_id: productId, ...(unit ? { unit } : {}) };
+  if (name.trim() && !r.quantity.trim()) next.quantity = "1";
+  if (!name.trim() && r.quantity === "1") next.quantity = "";
+  return next;
+}
+
 /** A row nobody has started (ignored when posting). */
 export const isBlankNeed = (r: NeedRow) => !r.name.trim() && !r.quantity.trim();
 

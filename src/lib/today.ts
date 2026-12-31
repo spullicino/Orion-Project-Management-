@@ -216,3 +216,24 @@ export function maltaGreeting(nowMs: number) {
   const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/Malta" }).format(new Date(nowMs)));
   return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 }
+
+/**
+ * Which project Today's "+ Update" / "Photo" opens the Daily Update for: where I'm punched in, else the
+ * project of the update I already posted today, else the one project my jobs today are on. Several
+ * projects, or none: null (the form then uses the project last chosen on this phone).
+ */
+export function dailyUpdateProject(q: { punchedIn: string | null | undefined; postedToday: string | null | undefined; todayTaskProjects: (string | null | undefined)[] }): string | null {
+  if (q.punchedIn) return q.punchedIn;
+  if (q.postedToday) return q.postedToday;
+  const set = new Set(q.todayTaskProjects.filter((x): x is string => !!x));
+  return set.size === 1 ? [...set][0] : null;
+}
+
+/** The Daily Update link for Today (with the project when it's known; photo=1 for "Photo"). */
+export function dailyUpdateHref(project: string | null, photo = false): string {
+  const q = new URLSearchParams();
+  if (project) q.set("project", project);
+  if (photo) q.set("photo", "1");
+  const s = q.toString();
+  return s ? `/daily-update?${s}` : "/daily-update";
+}

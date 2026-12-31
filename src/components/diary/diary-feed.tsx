@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2, X } from "lucide-react";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { loadFeed } from "@/app/(app)/daily-update/actions";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,8 @@ import type { DailyUpdate, DiaryKind, FeedQuery } from "@/types/diary";
 import { DiaryDays } from "./diary-card";
 
 const PAGE = 20;
+/** How long the date boxes wait for the wheel to stop before searching (ms). */
+const DATE_WAIT = 400;
 const KINDS: { value: DiaryKind; label: string }[] = [
   { value: "photos", label: "With photos" },
   { value: "materials", label: "With material requests" },
@@ -74,24 +76,45 @@ export function DiaryFeed({
     limit: PAGE,
   });
 
-  const apply = (f: typeof filters) => {
-    setFilters(f);
+  // Each search is numbered: only the latest one's answer is shown (an iPhone date wheel sends a
+  // change for every turn, and an earlier, slower answer must not replace the right one).
+  const seq = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  const backwards = !!(filters.from && filters.to && filters.from > filters.to);
+
+  const run = (f: typeof filters) => {
+    const n = ++seq.current;
     start(async () => {
       const res = await loadFeed(query(f));
+      if (n !== seq.current) return; // a newer search has started
       if (!res.ok) return void toast.error(res.error);
       setItems(res.data ?? []);
       setHasMore((res.data?.length ?? 0) >= PAGE);
     });
   };
+  /** Dates wait a moment (the wheel may still be turning); the other filters search straight away. */
+  const apply = (f: typeof filters, wait = 0) => {
+    setFilters(f);
+    if (timer.current) clearTimeout(timer.current);
+    if (f.from && f.to && f.from > f.to) {
+      seq.current++; // nothing to search: say why instead
+      return;
+    }
+    if (wait) timer.current = setTimeout(() => run(f), wait);
+    else run(f);
+  };
 
   const more = () => {
     const last = items[items.length - 1];
     if (!last) return;
+    const n = seq.current;
     start(async () => {
       const res = await loadFeed({
         ...query(),
         before: { date: last.work_date, created: last.created_at },
       });
+      if (n !== seq.current) return;
       if (!res.ok) return void toast.error(res.error);
       setItems((xs) => [...xs, ...(res.data ?? [])]);
       setHasMore((res.data?.length ?? 0) >= PAGE);
@@ -151,7 +174,10 @@ export function DiaryFeed({
               type="date"
               placeholder="Any date"
               value={filters.from}
-              onChange={(e) => apply({ ...filters, from: e.target.value })}
+              max={filters.to || undefined}
+              aria-invalid={backwards || undefined}
+              onChange={(e) => apply({ ...filters, from: e.target.value }, DATE_WAIT)}
+              data-diary-from
             />
           </label>
           <label className="grid min-w-0 gap-1 text-xs text-muted-foreground lg:w-44">
@@ -160,7 +186,10 @@ export function DiaryFeed({
               type="date"
               placeholder="Any date"
               value={filters.to}
-              onChange={(e) => apply({ ...filters, to: e.target.value })}
+              min={filters.from || undefined}
+              aria-invalid={backwards || undefined}
+              onChange={(e) => apply({ ...filters, to: e.target.value }, DATE_WAIT)}
+              data-diary-to
             />
           </label>
         </div>
@@ -175,7 +204,11 @@ export function DiaryFeed({
         )}
       </div>
 
-      {pending && items.length === 0 ? (
+      {backwards ? (
+        <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive" data-diary-backwards>
+          “From” is after “To” — choose a From date on or before the To date.
+        </p>
+      ) : pending && items.length === 0 ? (
         <p className="flex items-center gap-2 text-muted-foreground">
           <Loader2 className="size-4 animate-spin" aria-hidden /> Loading…
         </p>
@@ -187,7 +220,7 @@ export function DiaryFeed({
         <DiaryDays updates={items} me={me} showProject={showProject} />
       )}
 
-      {hasMore && items.length > 0 && (
+      {hasMore && items.length > 0 && !backwards && (
         <Button
           variant="outline"
           onClick={more}

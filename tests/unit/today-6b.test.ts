@@ -77,7 +77,7 @@ describe("1. empty sections never bury exceptions", () => {
     expect(html).toContain("Show 2 more");
   });
   it("My day: no next visit and nothing unscheduled → no empty cards, one All clear line at the end", () => {
-    const day: MyDay = { today: "2026-12-31", lastPunch: null, allocation: null, items: [], unscheduled: [], undatedTasks: 0, laterTasks: 0, update: null };
+    const day: MyDay = { today: "2026-12-31", lastPunch: null, allocation: null, updateProject: null, items: [], unscheduled: [], undatedTasks: 0, laterTasks: 0, update: null };
     const html = renderToStaticMarkup(createElement(MyDayView, { day, userId: "me", nowMs: NOW, noticeSeen: true, attendance: true, aftersales: true }));
     expect(order(html)).toEqual(["punch", "today", "update"]);
     expect(html).toMatch(/data-today-clear="next unscheduled"/);

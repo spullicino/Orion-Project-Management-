@@ -12,7 +12,7 @@ import { levelAtLeast, type ModuleLevel } from "@/lib/modules";
 import type { createClient } from "@/lib/supabase/server";
 import { planGroup } from "@/lib/maintenance";
 import { dailyUpdateDueAt } from "@/lib/work";
-import { crewState, findClashes, isUnscheduled, needsAttention, nobodyBooked, notPosted, orderToday, ticketBuckets, type TodayItem } from "@/lib/today";
+import { crewState, dailyUpdateProject, findClashes, isUnscheduled, needsAttention, nobodyBooked, notPosted, orderToday, ticketBuckets, type TodayItem } from "@/lib/today";
 import { OPEN_STATUSES } from "@/types/materials";
 import type { GeneralTask } from "@/types/general-tasks";
 import type { MaterialListItem } from "@/types/materials";
@@ -43,7 +43,7 @@ export async function loadMyDay(supabase: Db, profile: Pick<Profile, "id" | "rol
       ? soft(
           supabase
             .from("daily_updates")
-            .select("id, created_at")
+            .select("id, created_at, project_id")
             .eq("author_id", me)
             .eq("work_date", today)
             .order("created_at", { ascending: false })
@@ -83,10 +83,13 @@ export async function loadMyDay(supabase: Db, profile: Pick<Profile, "id" | "rol
   const undatedTasks = openTasks.filter((t) => !t.due_date).length + myGeneral.filter((t) => !t.due_date).length;
   const laterTasks = openTasks.filter((t) => t.due_date && t.due_date > today).length + myGeneral.filter((t) => t.due_date && t.due_date > today).length;
 
+  const dueToday = openTasks.filter((t) => t.due_date && t.due_date <= today);
   return {
     today,
     lastPunch,
     allocation,
+    /** The project Today's "+ Update" / "Photo" opens the Daily Update for (null: the last one used). */
+    updateProject: dailyUpdateProject({ punchedIn: lastPunch?.kind === "in" ? lastPunch.project_id : null, postedToday: update?.project_id, todayTaskProjects: dueToday.map((t) => t.project_id) }),
     items: orderToday(items),
     unscheduled: tickets?.unscheduled ?? [],
     undatedTasks,

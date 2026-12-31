@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-12-daily-update-fixes",
+    date: "2027-01-12",
+    title: "✅ Daily Update and Diary fixes",
+    body: "Today's + Update and Photo open your project. An unsent update is kept per project, with a Discard button, and changing project asks before clearing materials. The Post bar says what's still needed or “Ready to post”. A material's quantity starts at 1, and the product list no longer covers Qty and Unit. The Diary's From / To dates now always show the right days.",
+    help: "/help#daily-update",
+  },
+  {
     id: "2027-01-11-diary-daily-update",
     date: "2027-01-11",
     title: "📓 Diary and Daily Update, made clearer",

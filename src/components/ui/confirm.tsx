@@ -62,6 +62,9 @@ export function useConfirm() {
             className="grid gap-3"
             onSubmit={(e) => {
               e.preventDefault();
+              // The dialog is portalled, but React still passes its submit up to a form it was opened from
+              // (e.g. Discard inside the Daily Update form) — that form must not be sent too.
+              e.stopPropagation();
               if (!blocked) close(true);
             }}
           >

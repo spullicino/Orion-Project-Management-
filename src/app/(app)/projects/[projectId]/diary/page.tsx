@@ -1,9 +1,7 @@
-import { Camera, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DiaryFeed } from "@/components/diary/diary-feed";
-import { Button } from "@/components/ui/button";
 import { can, hasRole } from "@/lib/auth/roles";
 import { requireActiveProfile } from "@/lib/auth/session";
 import { getDailyFeed } from "@/lib/data/diary";
@@ -27,22 +25,8 @@ export default async function DiaryPage({ params, searchParams }: { params: Prom
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-diary-intro>
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">
           <span className="font-semibold text-foreground">Diary</span> — everyone&apos;s past daily updates for this project, newest first.
-          {canPost && " To post today's, tap + Update."}
+          {canPost && " To post today's, tap + Update at the top of the project."}
         </p>
-        {canPost && (
-          <div className="flex gap-2">
-            <Button asChild variant="outline">
-              <Link href={`/daily-update?project=${projectId}&photo=1`} aria-label="Photo update">
-                <Camera aria-hidden /> Photo
-              </Link>
-            </Button>
-            <Button asChild data-diary-post>
-              <Link href={`/daily-update?project=${projectId}`}>
-                <Plus aria-hidden /> Update
-              </Link>
-            </Button>
-          </div>
-        )}
       </div>
       {date && (
         <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">

@@ -185,7 +185,7 @@ describe("Prompt 11 · naming, entry points, form", () => {
   });
   it("+ Update on Today and the project header; Photo opens the form with photos first (1 tap, then the camera)", () => {
     const today = src("src/components/today/my-day.tsx");
-    expect(today).toContain('<Link href="/daily-update?photo=1" aria-label="Photo update">');
+    expect(today).toContain('<Link href={dailyUpdateHref(day.updateProject, true)} aria-label="Photo update">');
     expect(today).toContain("<Plus aria-hidden /> Update");
     expect(src("src/components/projects/project-header.tsx")).toContain("<Plus aria-hidden /> Update");
     expect(src("src/app/(app)/daily-update/page.tsx")).toContain('photoFirst={photo === "1"}');
@@ -199,6 +199,6 @@ describe("Prompt 11 · naming, entry points, form", () => {
     expect(f).toContain("const canNeed = !!project;");
     expect(f).toContain("materials: groups.map((g) => ({ id: crypto.randomUUID(), needed_by: g.needed_by, items: g.items })),");
     // The unsent draft keeps the material rows too.
-    expect(f).toContain("needs: needs.filter((r) => !isBlankNeed(r))");
+    expect(f).toContain("saveDraft(localStorage, projectId, { workDone, hours, issues, needs })");
   });
 });

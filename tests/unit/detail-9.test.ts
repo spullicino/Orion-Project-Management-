@@ -103,6 +103,6 @@ describe("Project and Daily Update", () => {
   it("Daily Update: Post update stays at the bottom on phones", () => {
     const f = src("src/components/diary/daily-update-form.tsx");
     expect(f).toContain('<StickyActions label="Post the update">');
-    expect(f).toContain('<Button type="submit" size="lg" disabled={saving || processing > 0} data-primary-action>');
+    expect(f).toContain('<Button type="submit" size="lg" disabled={saving || processing > 0} data-primary-action className="flex-1">');
   });
 });

@@ -19,7 +19,9 @@ import { pushRecent } from "@/lib/recents";
 import { cn } from "@/lib/utils";
 import { DAILY_FILE_MAX_BYTES, DAILY_FILE_TYPES, MAX_FILES_PER_UPDATE, MAX_PHOTOS_PER_UPDATE } from "@/lib/validation/diary";
 import { fileSize } from "@/lib/files";
-import { blankNeed, groupNeeds, isBlankNeed, MAX_NEED_ROWS, needErrors, needSummary, type NeedRow } from "@/lib/diary/materials-needed";
+import { blankNeed, groupNeeds, isBlankNeed, MAX_NEED_ROWS, needErrors, needSummary, withName, type NeedRow } from "@/lib/diary/materials-needed";
+import { clearDraft, draftHasContent, loadDraft, parseHours, postStatus, saveDraft } from "@/lib/diary/daily-draft";
+import { useConfirm } from "@/components/ui/confirm";
 import { mergeProducts } from "@/lib/product-search";
 import { COMMON_UNITS, type Product } from "@/types/materials";
 import { useOutbox } from "./outbox-provider";
@@ -30,7 +32,6 @@ export type TicketChoice = { id: string; ref: string; subject: string };
 const LAST_PROJECT = "orion:last-daily-project";
 /** "Other job (not a project)" in the project list. */
 const OTHER = "__other__";
-const DRAFT = "orion:daily-draft";
 
 function safeStorage<T>(fn: () => T, fallback: T): T {
   try {
@@ -74,6 +75,7 @@ export function DailyUpdateForm({
   photoFirst?: boolean;
 }) {
   const { enqueue } = useOutbox();
+  const { confirm, dialog } = useConfirm();
   const today = todayISO();
   const [projectId, setProjectId] = useState(initialProject ?? "");
   const [date, setDate] = useState(today);
@@ -96,32 +98,102 @@ export function DailyUpdateForm({
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
 
-  // Remember the last project and any unsent text (in case the app is closed mid-way).
+  /** Until the saved project and its draft are restored, nothing is saved over them. */
+  const [restored, setRestored] = useState(false);
+
+  /** Puts a project's saved draft into the form (or empties it). */
+  const showDraft = useCallback((id: string) => {
+    const d = safeStorage(() => loadDraft(localStorage, id), null);
+    setWorkDone(d?.workDone ?? "");
+    setHours(d?.hours ?? "");
+    setIssues(d?.issues ?? "");
+    const saved = (d?.needs ?? []).filter((r) => !isBlankNeed(r)).slice(0, MAX_NEED_ROWS);
+    setNeeds(saved.length ? [...saved, newNeed()] : [newNeed()]);
+  }, []);
+
+  // The project chosen last time on this phone (unless the link names one), and that project's unsent draft.
+  const didRestore = useRef(false);
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- restoring saved state from this phone */
-    if (!initialProject) {
-      const last = safeStorage(() => localStorage.getItem(LAST_PROJECT), null);
-      if (last && (last === OTHER || projects.some((p) => p.id === last))) setProjectId(last);
-      else if (projects.length === 1) setProjectId(projects[0].id);
-    }
-    const draft = safeStorage(() => JSON.parse(localStorage.getItem(DRAFT) ?? "null") as { workDone: string; hours: string; issues: string; needs?: NeedRow[] } | null, null);
-    if (draft) {
-      setWorkDone(draft.workDone ?? "");
-      setHours(draft.hours ?? "");
-      setIssues(draft.issues ?? "");
-      const saved = Array.isArray(draft.needs) ? draft.needs.filter((r) => r && typeof r.name === "string" && !isBlankNeed(r)).slice(0, MAX_NEED_ROWS) : [];
-      if (saved.length) setNeeds([...saved, newNeed()]);
-    }
     // No catalogue from the server (offline page): the one saved on this phone.
     if (!productList?.length) setCatalogue(cachedProducts());
+    else setCatalogue(productList);
+    // Once only: a later refresh from the server (e.g. after another update is sent) never resets what's being typed.
+    if (didRestore.current) return;
+    didRestore.current = true;
+    let id = initialProject ?? "";
+    if (!initialProject) {
+      const last = safeStorage(() => localStorage.getItem(LAST_PROJECT), null);
+      if (last && (last === OTHER || projects.some((p) => p.id === last))) id = last;
+      else if (projects.length === 1) id = projects[0].id;
+    }
+    setProjectId(id);
+    showDraft(id);
+    setRestored(true);
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [initialProject, projects, productList]);
+  }, [initialProject, projects, productList, showDraft]);
 
+  // Unsent text and materials are kept for this project (in case the app is closed mid-way).
   useEffect(() => {
-    safeStorage(() => localStorage.setItem(DRAFT, JSON.stringify({ workDone, hours, issues, needs: needs.filter((r) => !isBlankNeed(r)) })), undefined);
-  }, [workDone, hours, issues, needs]);
+    if (!restored) return;
+    safeStorage(() => saveDraft(localStorage, projectId, { workDone, hours, issues, needs }), undefined);
+  }, [restored, projectId, workDone, hours, issues, needs]);
 
   const setNeed = (i: number, patch: Partial<NeedRow>) => setNeeds((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const startedNeeds = needs.filter((r) => !isBlankNeed(r));
+  const typed = draftHasContent({ workDone, hours, issues, needs });
+
+  /**
+   * Another project: materials belong to one project, so they're cleared (after asking). What's typed
+   * goes with you; if nothing is typed yet, that project's own draft is shown. The choice is remembered.
+   */
+  async function changeProject(id: string) {
+    if (id === projectId) return;
+    if (startedNeeds.length) {
+      const from = projectId === OTHER ? "this job" : (projects.find((p) => p.id === projectId)?.name ?? "this project");
+      const ok = await confirm(`Clear ${startedNeeds.length === 1 ? "the material" : `the ${startedNeeds.length} materials`}?`, {
+        body: `${startedNeeds.map((r) => r.name.trim() || "An item").join(", ")} ${startedNeeds.length === 1 ? "is" : "are"} for ${from}. A material request belongs to one project, so changing the project clears ${startedNeeds.length === 1 ? "it" : "them"}.`,
+        confirmLabel: "Change project and clear",
+        cancelLabel: "Keep this project",
+      });
+      if (!ok) return;
+    }
+    const carry = draftHasContent({ workDone, hours, issues, needs: [] });
+    safeStorage(() => clearDraft(localStorage, projectId), undefined);
+    setProjectId(id);
+    safeStorage(() => localStorage.setItem(LAST_PROJECT, id), undefined);
+    if (carry) setNeeds([newNeed()]);
+    else showDraft(id);
+  }
+
+  function resetForm() {
+    v.reset();
+    photos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+    setPhotos([]);
+    setDocs([]);
+    setWorkDone("");
+    setHours("");
+    setIssues("");
+    setNeeds([newNeed()]);
+    setJobName("");
+    setJobLocation("");
+    setTicketId("");
+    setDate(today);
+    setError(null);
+  }
+
+  /** Discard: throws away what's typed, the materials and the photos — after asking. */
+  async function discard() {
+    const ok = await confirm("Discard this update?", {
+      body: "What you've typed, the materials and any photos or files are removed from this phone. Nothing has been sent.",
+      confirmLabel: "Discard",
+      cancelLabel: "Keep editing",
+    });
+    if (!ok) return;
+    safeStorage(() => clearDraft(localStorage, projectId), undefined);
+    resetForm();
+    toast.success("Draft discarded");
+  }
 
   async function addFiles(files: FileList | null) {
     if (!files?.length) return;
@@ -164,12 +236,12 @@ export function DailyUpdateForm({
   // Each field's message, beside it: shown once Post update was tapped, or after typing in a field and leaving it.
   const other = projectId === OTHER;
   const project = other ? null : projects.find((p) => p.id === projectId);
-  const h = hours.trim() === "" ? null : Number(hours);
+  const h = parseHours(hours);
   const errors: Record<string, string> = {};
   if (!other && !project) errors.project = "Choose the project — or “Other job” if it isn't a project";
   if (other && !jobName.trim()) errors.job = "Write which job it was, e.g. Call-out – Mr Borg, leaking pipe";
   if (!workDone.trim()) errors.work = "Write what you did today";
-  if (h !== null && (!Number.isFinite(h) || h < 0 || h > 24)) errors.hours = "Hours must be between 0 and 24";
+  if (h !== null && !Number.isFinite(h)) errors.hours = "Hours must be a number from 0 to 24, e.g. 7.5";
   if (date > today) errors.date = "The date can't be in the future";
   // Materials needed: only for a project (a request belongs to one); a started row must be finished.
   const canNeed = !!project;
@@ -177,7 +249,10 @@ export function DailyUpdateForm({
   const groups = canNeed ? groupNeeds(needs) : [];
   const v = useValidation(errors);
 
-  const postSummary = [photos.length ? `${photos.length} ${photos.length === 1 ? "photo" : "photos"}` : "", docs.length ? `${docs.length} ${docs.length === 1 ? "file" : "files"}` : "", groups.length ? `${groups.length} material ${groups.length === 1 ? "request" : "requests"}` : ""].filter(Boolean).join(" · ");
+  // The Post bar: what's still needed, or ready with what's going (live as the form is filled in).
+  const missing = [errors.project || errors.job ? (other ? "the job" : "the project") : "", errors.work ? "work done" : ""].filter(Boolean);
+  const problems = Object.keys(errors).filter((k) => !["project", "job", "work"].includes(k)).length;
+  const status = postStatus({ missing: problems ? [...missing, `${problems} ${problems === 1 ? "thing" : "things"} to fix`] : missing, photos: photos.length, files: docs.length, requests: groups.length, preparing: processing });
 
   async function submit() {
     setError(null);
@@ -202,19 +277,8 @@ export function DailyUpdateForm({
       });
       safeStorage(() => localStorage.setItem(LAST_PROJECT, projectId), undefined);
       if (project) pushRecent("projects", project.id);
-      v.reset();
-      safeStorage(() => localStorage.removeItem(DRAFT), undefined);
-      photos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
-      setPhotos([]);
-      setDocs([]);
-      setWorkDone("");
-      setHours("");
-      setIssues("");
-      setNeeds([newNeed()]);
-      setJobName("");
-      setJobLocation("");
-      setTicketId("");
-      setDate(today);
+      safeStorage(() => clearDraft(localStorage, projectId), undefined);
+      resetForm();
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       setError("This phone couldn't save the update. Check that the browser isn't in private mode and try again.");
@@ -225,6 +289,7 @@ export function DailyUpdateForm({
 
 
   return (
+    <>
     <form
       className="grid gap-5"
       onSubmit={(e) => {
@@ -250,7 +315,7 @@ export function DailyUpdateForm({
             items={projects.map((p) => ({ id: p.id, label: p.name, icon: FolderKanban }))}
             pinned={[{ id: OTHER, label: "Other job (not a project)", sub: "A call-out, visit or small job", icon: Briefcase }]}
             value={projectId || null}
-            onChange={(id) => setProjectId(id ?? "")}
+            onChange={(id) => void changeProject(id ?? "")}
             placeholder="Choose a project"
             title="Which project?"
             searchPlaceholder="Find a project"
@@ -387,12 +452,9 @@ export function DailyUpdateForm({
           ))}
           <Input
             aria-label="Other number of hours"
-            type="number"
             inputMode="decimal"
-            min={0}
-            max={24}
-            step={0.5}
             value={hours}
+            maxLength={5}
             onChange={(e) => setHours(e.target.value)}
             placeholder="Other"
             aria-invalid={v.error("hours") ? true : undefined}
@@ -432,7 +494,8 @@ export function DailyUpdateForm({
                           value={r.name}
                           productId={r.product_id}
                           label={`Material ${i + 1}`}
-                          onChange={({ name, product }) => setNeed(i, product ? { name, product_id: product.id, unit: product.unit } : { name, product_id: null })}
+                          onChange={({ name, product }) => setNeeds((rs) => rs.map((x, j) => (j === i ? (product ? withName(x, name, product.id, product.unit) : withName(x, name, null)) : x)))}
+                          inline
                           invalid={!!v.error(`needs.${i}.name`)}
                         />
                       </div>
@@ -457,7 +520,7 @@ export function DailyUpdateForm({
                           onBlur={() => r.name.trim() && afterClick(() => v.touch(`needs.${i}.quantity`))}
                           aria-label={`Quantity for material ${i + 1}`}
                           aria-invalid={v.error(`needs.${i}.quantity`) ? true : undefined}
-                          placeholder="0"
+                          placeholder="1"
                           data-need-qty
                         />
                       </label>
@@ -576,16 +639,36 @@ export function DailyUpdateForm({
           {saving ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
           Post update
         </Button>
-        <span className="text-sm text-muted-foreground" data-post-summary>
-          {processing > 0 ? "Preparing photos…" : postSummary || "Project and Work done are needed; the rest is optional."}
+        <span className={cn("min-w-0 flex-1 text-sm", status.ready ? "font-medium text-success" : "text-muted-foreground")} data-post-summary data-ready={status.ready || undefined} aria-live="polite">
+          {status.text}
         </span>
+        {(typed || photos.length > 0 || docs.length > 0) && (
+          <Button type="button" variant="ghost" onClick={() => void discard()} data-discard>
+            <Trash2 aria-hidden /> Discard
+          </Button>
+        )}
       </div>
       <StickyActions label="Post the update">
-        <Button type="submit" size="lg" disabled={saving || processing > 0} data-primary-action>
-          {saving ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
-          Post update{postSummary ? ` · ${postSummary}` : ""}
-        </Button>
+        <div className="grid w-full min-w-0 gap-1.5" data-post-stack>
+        <p className={cn("text-center text-xs", status.ready ? "font-medium text-success" : "text-muted-foreground")} data-post-summary data-ready={status.ready || undefined} aria-live="polite">
+          {status.text}
+        </p>
+        <div className="flex gap-2">
+          {(typed || photos.length > 0 || docs.length > 0) && (
+            <Button type="button" variant="outline" size="lg" onClick={() => void discard()} aria-label="Discard this update" data-discard>
+              <Trash2 aria-hidden />
+            </Button>
+          )}
+          <Button type="submit" size="lg" disabled={saving || processing > 0} data-primary-action className="flex-1">
+            {saving ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
+            Post update
+          </Button>
+        </div>
+        </div>
       </StickyActions>
     </form>
+    {/* Outside the form: its buttons must never send the update. */}
+    {dialog}
+    </>
   );
 }

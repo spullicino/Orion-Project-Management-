@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { maltaTime } from "@/lib/attendance";
 import type { MyDay } from "@/lib/data/today";
+import { dailyUpdateHref } from "@/lib/today";
 import { mapsLink, telLink, upNext, type TodayItem } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { AllClear, AllClearSummary, ProjectTag, Section } from "./today-parts";
@@ -174,12 +175,12 @@ export function MyDayView({
                   </p>
                   <div className="flex gap-2">
                     <Button asChild variant="outline" className="h-11">
-                      <Link href="/daily-update?photo=1" aria-label="Photo update">
+                      <Link href={dailyUpdateHref(day.updateProject, true)} aria-label="Photo update">
                         <Camera aria-hidden /> Photo
                       </Link>
                     </Button>
                     <Button asChild variant="outline" className="h-11">
-                      <Link href="/daily-update" data-today-post>
+                      <Link href={dailyUpdateHref(day.updateProject)} data-today-post>
                         <Plus aria-hidden /> Update
                       </Link>
                     </Button>
@@ -194,12 +195,12 @@ export function MyDayView({
                   </p>
                   <div className="flex gap-2">
                     <Button asChild variant="outline" className="h-11">
-                      <Link href="/daily-update?photo=1" aria-label="Photo update">
+                      <Link href={dailyUpdateHref(day.updateProject, true)} aria-label="Photo update">
                         <Camera aria-hidden /> Photo
                       </Link>
                     </Button>
                     <Button asChild className="h-11">
-                      <Link href="/daily-update" data-today-post>
+                      <Link href={dailyUpdateHref(day.updateProject)} data-today-post>
                         <Plus aria-hidden /> Update
                       </Link>
                     </Button>

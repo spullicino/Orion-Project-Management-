@@ -702,9 +702,10 @@ export const HELP_TOPICS: HelpTopic[] = [
           "**Issues & delays:** anything that held you up (optional).",
           "**Materials needed:** choose or type each item, the quantity and unit, and when it's needed (optional). **Add another material** for more.",
           "**Photos:** **Take photo** or **From gallery**; **Add files** for PDFs or drawings (up to 50 MB each).",
-          "Tap **Post update** — it stays at the bottom of the screen while you fill the form in.",
+          "Tap **Post update** — it stays at the bottom of the screen while you fill the form in, and says what's still needed or **Ready to post**.",
+          "Not posting after all? Tap **Discard** (the bin beside Post update) to clear it from your phone.",
         ],
-        tip: "No signal on site? Post anyway. The update is saved on your phone and sends by itself when you're back online — a yellow bar shows what's waiting.",
+        tip: "An unsent update is kept on your phone for its project — come back later and it's still there. No signal on site? Post anyway. The update is saved on your phone and sends by itself when you're back online — a yellow bar shows what's waiting.",
       },
       {
         title: "Attach drawings, PDFs and documents",

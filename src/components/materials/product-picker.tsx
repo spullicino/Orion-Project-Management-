@@ -22,7 +22,10 @@ export function ProductPicker({
   invalid = false,
   onLeaveEmpty,
   onFound,
+  inline = false,
 }: {
+  /** The list opens in the page, pushing what's below down, instead of over it (rows with fields underneath). */
+  inline?: boolean;
   /** Products the server search found that weren't in the list (to keep them on the phone). */
   onFound?: (found: Product[]) => void;
   invalid?: boolean;
@@ -169,7 +172,8 @@ export function ProductPicker({
           id={listId}
           role="listbox"
           aria-label="Products"
-          className="absolute inset-x-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-xl border bg-popover p-1 shadow-lg"
+          className={cn("max-h-72 overflow-y-auto rounded-xl border bg-popover p-1", inline ? "relative mt-1 max-h-64 shadow-sm" : "absolute inset-x-0 top-full z-50 mt-1 shadow-lg")}
+          data-inline={inline || undefined}
           onMouseDown={(e) => e.preventDefault()} // keep focus in the input while picking
         >
           <li role="presentation" className="sticky top-0 z-10 -mx-1 -mt-1 flex items-center gap-2 border-b bg-popover py-0.5 pl-3 pr-1">

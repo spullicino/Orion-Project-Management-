@@ -222,6 +222,7 @@ const myDay = (over: Partial<MyDay> = {}): MyDay => ({
   today: "2026-12-31",
   lastPunch: { kind: "in", at: new Date(NOW - 3600000).toISOString() } as MyDay["lastPunch"],
   allocation: { name: "Valletta Office Fit-out", color: "#2563eb" },
+  updateProject: null,
   items: orderToday([
     item({ key: "v", kind: "visit", title: "Air conditioning", start: h(1), end: h(3), customer: "Harbour Holdings", site: "Head office", address: "12 Republic Street", phone: "+356 7900 1234", href: "/aftersales/tickets/1076" }),
     item({ key: "t", title: "Electrical first fix", href: "/projects/p/board?task=t" }),
@@ -249,7 +250,7 @@ describe("My day (technicians)", () => {
   });
   it("daily update due / posted", () => {
     expect(html).toContain('data-posted="no"');
-    const posted = renderToStaticMarkup(createElement(MyDayView, { day: myDay({ update: { id: "u", created_at: h(-1) } }), userId: "me", nowMs: NOW, noticeSeen: true, attendance: true, aftersales: true }));
+    const posted = renderToStaticMarkup(createElement(MyDayView, { day: myDay({ update: { id: "u", created_at: h(-1), project_id: null } }), userId: "me", nowMs: NOW, noticeSeen: true, attendance: true, aftersales: true }));
     expect(posted).toContain('data-posted="yes"');
     // Basic users don't post updates: no section.
     const basic = renderToStaticMarkup(createElement(MyDayView, { day: myDay({ update: undefined }), userId: "me", nowMs: NOW, noticeSeen: true, attendance: false, aftersales: false }));
