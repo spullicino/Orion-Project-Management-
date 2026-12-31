@@ -75,11 +75,11 @@ describe("validation messages beside the field", () => {
     expect(fieldErrors(newTicketSchema.safeParse({ subject: " ", priority: "normal", category_id: null, customer_id: null, contact_id: null, site_id: null, assigned_to: null }).error!).subject).toBe("Write a short subject");
   });
   it("material form: project, at least one item, each half-filled row says what's missing", () => {
-    expect(materialFormErrors({ needProject: true, projectId: "", items: [{ name: "", quantity: "" }] })).toEqual({ project: "Choose the project it's for", items: "Add at least one item — what it is and how many." });
+    expect(materialFormErrors({ needProject: true, projectId: "", items: [{ name: "", quantity: "" }] })).toEqual({ project: "Choose the project it's for", items: "Add at least one item — what it is and how many" });
     expect(materialFormErrors({ needProject: false, projectId: "", items: [{ name: "Plasterboard", quantity: "4" }, { name: "", quantity: "" }, { name: "", quantity: "2" }, { name: "Screws", quantity: "0" }, { name: "Tape", quantity: "" }] })).toEqual({
-      "items.2.name": "Say what the item is.",
-      "items.3.quantity": "The quantity must be more than 0.",
-      "items.4.quantity": "Enter how many.",
+      "items.2.name": "Say what the item is",
+      "items.3.quantity": "The quantity must be more than 0",
+      "items.4.quantity": "Enter how many",
     });
   });
   it("Field: red * + screen-reader 'required', error linked to the control, first error focused (opening More options)", () => {
@@ -92,14 +92,14 @@ describe("validation messages beside the field", () => {
 
 describe("one create pattern", () => {
   it("bottom sheet on phones, centred window on computers, footer always on screen", () => {
-    expect(sheet).toContain("inset-x-0 bottom-0 max-h-[94dvh] rounded-t-2xl");
+    expect(sheet).toContain("inset-x-0 bottom-[var(--vv-bottom,0px)] max-h-[min(94dvh,var(--vv-max,94dvh))] rounded-t-2xl");
     expect(sheet).toContain("md:left-1/2 md:top-1/2");
     expect(sheet).toContain("overflow-y-auto");
     expect(sheet).toContain("shrink-0 border-t bg-card");
     expect(sheet).toContain("env(safe-area-inset-bottom)");
     // A stray tap outside doesn't throw away what was typed; nor does closing while saving.
-    expect(sheet).toContain("onPointerDownOutside");
-    expect(sheet).toContain("!o && !busy && onClose()");
+    expect(sheet).toContain("onInteractOutside={(e) => e.preventDefault()}");
+    expect(sheet).toContain("if (busy) return;");
     // A portalled picker's form (quick-add customer) doesn't submit the outer form.
     expect(sheet).toContain("if (e.target !== e.currentTarget) return;");
   });
@@ -107,7 +107,7 @@ describe("one create pattern", () => {
     for (const f of [project, task, ticket, material]) {
       expect(f).toContain("<FormSheet");
       expect(f).toContain("<SheetSubmit");
-      expect(f).toContain("focusFirstError(");
+      expect(f).toContain("v.check()");
     }
     expect(src("src/app/(app)/projects/new/page.tsx")).toContain("<NewProjectSheet");
   });
@@ -121,7 +121,7 @@ describe("pickers instead of long dropdowns", () => {
     expect(picker).toContain('data-picker-group="recent"');
     expect(picker).toContain('e.key === "ArrowDown"');
     expect(picker).toContain("addNew.onAdd(q.trim())");
-    expect(picker).toContain("inset-x-0 bottom-0 max-h-[85dvh]");
+    expect(picker).toContain("inset-x-0 top-[var(--vv-top,3rem)] h-[var(--vv-h,calc(100dvh-3rem))]");
   });
   it("New project: starts today, searchable customer + members, advanced folded away", () => {
     expect(project).toContain("useState(todayISO())");

@@ -104,14 +104,15 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: "Creating things: forms and pickers",
     icon: "SquarePen",
     summary: "New project, task, ticket and material request all work the same way — the essentials first, the button always on screen.",
-    where: "+ Create, New project, New task, New ticket, Request materials",
+    where: "+ Create, New project, New task, New ticket, Request materials, Book a visit, New maintenance plan, Daily Update",
     guides: [
       {
         title: "Fill in a form",
         steps: [
           "Fields marked with a red * are needed; everything else can wait. Extras (template, code, priority, category…) are under **More options**.",
           "The **Create** button (or Send / Open ticket) stays at the bottom of the form — no scrolling to find it. **Cancel** is beside it.",
-          "If something's missing, the field turns red and says what to fix right beside it. Nothing you typed is lost.",
+          "If something's missing, the field turns red and says what to fix right beside it — when you tap Create, or as soon as you leave a box you typed in. Nothing you typed is lost.",
+          "Tapping outside the form does nothing. Closing it (✕, Cancel or Esc) after typing something asks **Discard what you've entered?** — tap **Keep editing** to go back.",
           "Dates are one tap: **Today**, **Tomorrow** or **No date** — or pick another day. A new project starts today unless you change it.",
         ],
       },
@@ -119,7 +120,8 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "Pick a person, customer or project",
         steps: [
           "Tap the field and start typing a name — the list narrows as you type. Arrow keys and Enter work on a computer.",
-          "The ones you picked lately are listed first, under **Recent** (remembered on this device only).",
+          "The ones you picked lately are listed first, under **Recent** (remembered on this device only). On a phone the search box is always at the top and the list stops above the keyboard.",
+          "Esc or ✕ closes just the list — the form underneath stays as it was.",
           "For a project's team, tick everyone you need and tap **Done**; remove someone with the × on their name.",
           "Customer not there? Tap **New customer** at the bottom of the list.",
         ],

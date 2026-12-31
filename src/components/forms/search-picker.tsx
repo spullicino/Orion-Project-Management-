@@ -7,6 +7,7 @@ import { UserAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { pushRecent, readRecent, searchItems, type Searchable } from "@/lib/recents";
+import { useVisualViewport } from "./use-visual-viewport";
 import { cn } from "@/lib/utils";
 
 /**
@@ -37,6 +38,8 @@ type Common = {
   /** A way out when it isn't in the list, e.g. "+ New customer" (gets what was typed). */
   addNew?: { label: string; onAdd: (typed: string) => void };
   emptyText?: string;
+  /** Always at the top (e.g. "Other job (not a project)"), before Recent. */
+  pinned?: PickItem[];
   className?: string;
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
@@ -60,7 +63,7 @@ export function SearchPicker({
   noneLabel?: string;
 }) {
   const [open, setOpen] = React.useState(false);
-  const chosen = p.items.find((i) => i.id === value) ?? null;
+  const chosen = [...(p.pinned ?? []), ...p.items].find((i) => i.id === value) ?? null;
   return (
     <>
       <PickerField {...p} open={open} setOpen={setOpen} clear={clearable && chosen ? () => onChange(null, null) : undefined}>
@@ -190,6 +193,7 @@ function PickerField({
 
 function PickerSheet({
   id,
+  pinned = [],
   items,
   title,
   searchPlaceholder = "Search",
@@ -208,7 +212,13 @@ function PickerSheet({
   const [recent] = React.useState(() => (recentKey ? readRecent(recentKey) : []));
   const listId = React.useId();
   const { recent: rec, rest } = React.useMemo(() => searchItems(items, q, recent), [items, q, recent]);
-  const flat = [...rec, ...rest].filter((i) => !i.disabled);
+  const pins = React.useMemo(() => (q.trim() ? searchItems(pinned, q).rest : pinned), [pinned, q]);
+  const flat = [...pins, ...rec, ...rest].filter((i) => !i.disabled);
+  const vv = useVisualViewport();
+  const searchRef = React.useRef<HTMLInputElement>(null);
+  // Phones: the search box is always at the top (whatever the list's length) and the list ends at the
+  // keyboard, so what you're searching for is never under it.
+  const vars = vv ? ({ "--vv-top": `${Math.round(vv.offsetTop + 48)}px`, "--vv-h": `${Math.round(vv.height - 48)}px` } as React.CSSProperties) : undefined;
   const shownRest = rest.slice(0, 200);
   const choose = (i: PickItem | undefined) => i && !i.disabled && onPick(i);
   const row = (i: PickItem) => {
@@ -247,31 +257,38 @@ function PickerSheet({
         <D.Content
           id={`${id ?? "picker"}-sheet`}
           data-picker-sheet
+          style={vars}
+          // Esc / × close this list only — the form under it stays as it was.
+          onEscapeKeyDown={(e) => e.stopPropagation()}
+          // Straight into the search box (not the × at the top), so typing and Enter work at once.
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            searchRef.current?.focus();
+          }}
           className={cn(
             "fixed z-[60] flex flex-col bg-card shadow-xl outline-none",
-            "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-2xl",
-            "md:inset-auto md:left-1/2 md:top-[12vh] md:max-h-[70vh] md:w-[calc(100vw-4rem)] md:max-w-md md:-translate-x-1/2 md:rounded-2xl",
+            "inset-x-0 top-[var(--vv-top,3rem)] h-[var(--vv-h,calc(100dvh-3rem))] rounded-t-2xl",
+            "md:inset-auto md:left-1/2 md:top-[12vh] md:h-auto md:max-h-[70vh] md:w-[calc(100vw-4rem)] md:max-w-md md:-translate-x-1/2 md:rounded-2xl",
           )}
         >
           <div className="flex items-center gap-2 border-b px-4 pb-3 pt-4">
             <D.Title className="min-w-0 flex-1 truncate text-base font-semibold">{title}</D.Title>
-            <D.Description className="sr-only">Type to search. Recent choices are listed first.</D.Description>
-            {multi ? (
+            <D.Description className="sr-only">{rec.length ? "Type to search. The ones you picked lately are listed first, under Recent." : "Type to search."}</D.Description>
+            {multi && (
               <Button type="button" size="sm" onClick={onClose} data-picker-done>
                 Done{selected.length ? ` (${selected.length})` : ""}
               </Button>
-            ) : (
-              <D.Close className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent">
-                <X className="size-5" aria-hidden />
-                <span className="sr-only">Close</span>
-              </D.Close>
             )}
+            <D.Close className="-mr-2 flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent" data-picker-close>
+              <X className="size-5" aria-hidden />
+              <span className="sr-only">Close the list</span>
+            </D.Close>
           </div>
           <div className="px-4 pt-3">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input
-                autoFocus
+                ref={searchRef}
                 value={q}
                 onChange={(e) => {
                   setQ(e.target.value);
@@ -311,6 +328,7 @@ function PickerSheet({
                   </button>
                 </li>
               )}
+              {pins.map(row)}
               {rec.length > 0 && (
                 <>
                   <li role="presentation" className="px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground" data-picker-group="recent">

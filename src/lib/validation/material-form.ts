@@ -6,10 +6,10 @@ export function materialFormErrors({ needProject, projectId, items }: { needProj
   const errs: Record<string, string> = {};
   if (needProject && !projectId) errs.project = "Choose the project it's for";
   const filled = items.map((it, i) => ({ it, i })).filter(({ it }) => it.name.trim() || it.quantity.trim());
-  if (!filled.length) errs.items = "Add at least one item — what it is and how many.";
+  if (!filled.length) errs.items = "Add at least one item — what it is and how many";
   for (const { it, i } of filled) {
-    if (!it.name.trim()) errs[`items.${i}.name`] = "Say what the item is.";
-    if (!(Number(it.quantity) > 0)) errs[`items.${i}.quantity`] = it.quantity.trim() ? "The quantity must be more than 0." : "Enter how many.";
+    if (!it.name.trim()) errs[`items.${i}.name`] = "Say what the item is";
+    if (!(Number(it.quantity) > 0)) errs[`items.${i}.quantity`] = it.quantity.trim() ? "The quantity must be more than 0" : "Enter how many";
   }
   return errs;
 }

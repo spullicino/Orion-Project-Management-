@@ -5,10 +5,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { createProject } from "@/app/(app)/projects/actions";
-import { Field, focusFirstError, MoreOptions } from "@/components/forms/field";
-import { FormSheet, SheetSubmit } from "@/components/forms/form-sheet";
+import { Field, MoreOptions, useDirty, useValidation } from "@/components/forms/field";
+import { FormSheet, SheetCancel, SheetSubmit } from "@/components/forms/form-sheet";
 import { MultiSearchPicker, SearchPicker, type PickItem } from "@/components/forms/search-picker";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { todayISO } from "@/lib/board";
@@ -39,7 +38,6 @@ export function NewProjectSheet({ customers, people, sources, meId }: { customer
   const [code, setCode] = useState("");
   const [color, setColor] = useState("#2d57a3");
   const [description, setDescription] = useState("");
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -48,10 +46,7 @@ export function NewProjectSheet({ customers, people, sources, meId }: { customer
   const sourceItems: PickItem[] = sources.map((s) => ({ id: s.id, label: s.name, sub: s.is_template ? "Template" : "Copy of a project", icon: LayoutTemplate }));
   const close = () => router.push("/projects");
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setFormError(null);
-    const values = {
+  const values = {
       name,
       code,
       description,
@@ -63,12 +58,18 @@ export function NewProjectSheet({ customers, people, sources, meId }: { customer
       status: "active",
       source_id: sourceId,
       member_ids: members,
-    };
-    const parsed = createProjectSchema.safeParse(values);
-    const errs: Record<string, string> = parsed.success ? {} : fieldErrors(parsed.error);
-    if (newClient !== null && !newClient.trim()) errs.new_client_name = "Write the new customer's name";
-    setErrors(errs);
-    if (Object.keys(errs).length) return focusFirstError(document.querySelector("[data-form-sheet]"));
+  };
+  // Worked out on every render: a message goes as soon as the field is right.
+  const parsed = createProjectSchema.safeParse(values);
+  const errors: Record<string, string> = parsed.success ? {} : fieldErrors(parsed.error);
+  if (newClient !== null && !newClient.trim()) errors.new_client_name = "Write the new customer's name";
+  const v = useValidation(errors);
+  const dirty = useDirty({ name, customerId, newClient, start, end, members, sourceId, code, color, description });
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError(null);
+    if (!v.check()) return;
     setBusy(true);
     const res = await createProject(values);
     setBusy(false);
@@ -80,7 +81,7 @@ export function NewProjectSheet({ customers, people, sources, meId }: { customer
     router.push(`/projects/${res.data!.id}/board`);
   }
 
-  const err = (k: string) => errors[k] ?? null;
+  const err = v.error;
   return (
     <FormSheet
       title="New project"
@@ -88,13 +89,12 @@ export function NewProjectSheet({ customers, people, sources, meId }: { customer
       onClose={close}
       onSubmit={submit}
       busy={busy}
+      dirty={dirty}
       size="lg"
       error={formError}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={close} disabled={busy}>
-            Cancel
-          </Button>
+          <SheetCancel />
           <SheetSubmit busy={busy} data-create-submit>
             Create project
           </SheetSubmit>
@@ -103,7 +103,7 @@ export function NewProjectSheet({ customers, people, sources, meId }: { customer
     >
       <div className="grid gap-4 md:grid-cols-2 md:gap-x-6">
         <div className="grid content-start gap-4">
-          <Field id="np-name" label="Project name" required error={err("name")}>
+          <Field id="np-name" label="Project name" required error={err("name")} onTouched={() => v.touch("name")}>
             <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={160} placeholder="e.g. Sliema Apartment Refurbishment" autoFocus />
           </Field>
           <Field id="np-customer" label="Customer" hint={newClient === null ? "Optional. Search by name, or add a new one." : undefined} error={err("customer_id")}>
@@ -123,7 +123,7 @@ export function NewProjectSheet({ customers, people, sources, meId }: { customer
             />
           </Field>
           {newClient !== null && (
-            <Field id="np-new-client" label="New customer's name" required error={err("new_client_name")} hint="Added to the customer list — Aftersales can add their contacts and sites.">
+            <Field id="np-new-client" label="New customer's name" required error={err("new_client_name")} onTouched={() => v.touch("new_client_name")} hint="Added to the customer list — Aftersales can add their contacts and sites.">
               <Input value={newClient} onChange={(e) => setNewClient(e.target.value)} maxLength={160} autoFocus />
             </Field>
           )}
@@ -131,12 +131,12 @@ export function NewProjectSheet({ customers, people, sources, meId }: { customer
             <Field id="np-start" label="Start date" error={err("start_date")}>
               <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
             </Field>
-            <Field id="np-end" label="End date" error={err("end_date")}>
+            <Field id="np-end" label="End date" error={err("end_date")} onTouched={() => v.touch("end_date")}>
               <Input type="date" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} />
             </Field>
           </div>
         </div>
-        <Field id="np-members" label="Who works on it?" hint="Search by name. Recent picks come first." error={err("member_ids")}>
+        <Field id="np-members" label="Who works on it?" hint="Optional — search by name. You can add people later in Settings." error={err("member_ids")}>
           <MultiSearchPicker items={peopleItems} value={members} onChange={setMembers} placeholder="Add people" title="Who works on this project?" searchPlaceholder="Find a colleague" recentKey="people" />
         </Field>
       </div>

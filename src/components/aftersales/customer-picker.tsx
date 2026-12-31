@@ -2,7 +2,7 @@
 
 import { pushRecent, readRecent } from "@/lib/recents";
 import { Building2, Check, Loader2, Plus, Search, UserRound } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { quickAddCustomer } from "@/app/(app)/aftersales/actions";
 import { Button } from "@/components/ui/button";
@@ -50,6 +50,8 @@ export function CustomerPicker({
     const viaContact = new Set(contacts.filter((c) => c.name.toLowerCase().includes(w) || (c.email ?? "").toLowerCase().includes(w) || (c.phone ?? "").includes(w)).map((c) => c.customer_id));
     return customers.filter((c) => c.name.toLowerCase().includes(w) || viaContact.has(c.id)).slice(0, 50);
   }, [q, customers, contacts, recent]);
+  /** How many at the top are recent picks (labelled "Recent", then "All customers"). */
+  const recentCount = q.trim() ? 0 : matches.filter((c) => recent.includes(c.id)).length;
 
   const close = () => {
     setOpen(false);
@@ -79,10 +81,21 @@ export function CustomerPicker({
                 <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, contact, email or phone" aria-label="Find a customer" className="pl-9" />
               </div>
               <ul className="grid max-h-80 gap-1 overflow-y-auto rounded-xl border p-1">
-                {matches.map((c) => {
+                {matches.map((c, i) => {
                   const cs = contacts.filter((k) => k.customer_id === c.id);
                   return (
-                    <li key={c.id}>
+                    <Fragment key={c.id}>
+                    {i === 0 && recentCount > 0 && (
+                      <li role="presentation" className="px-2 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground" data-picker-group="recent">
+                        Recent
+                      </li>
+                    )}
+                    {i === recentCount && recentCount > 0 && (
+                      <li role="presentation" className="px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        All customers
+                      </li>
+                    )}
+                    <li>
                       <button
                         type="button"
                         className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-accent"
@@ -100,6 +113,7 @@ export function CustomerPicker({
                         {value?.id === c.id && <Check className="size-4 text-primary" aria-hidden />}
                       </button>
                     </li>
+                    </Fragment>
                   );
                 })}
                 {!matches.length && <li className="p-3 text-sm text-muted-foreground">No customer matches “{q}”.</li>}

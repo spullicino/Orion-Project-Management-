@@ -6,8 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { createTicket } from "@/app/(app)/aftersales/actions";
 import { Button } from "@/components/ui/button";
-import { Field, focusFirstError, MoreOptions } from "@/components/forms/field";
-import { FormSheet, SheetSubmit } from "@/components/forms/form-sheet";
+import { Field, MoreOptions, useDirty, useValidation } from "@/components/forms/field";
+import { FormSheet, SheetCancel, SheetSubmit } from "@/components/forms/form-sheet";
 import { SearchPicker, type PickItem } from "@/components/forms/search-picker";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -59,7 +59,6 @@ function NewTicketDialog({ lookups, presetCustomer, onClose }: { lookups: AsLook
   const [report, setReport] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
@@ -70,10 +69,7 @@ function NewTicketDialog({ lookups, presetCustomer, onClose }: { lookups: AsLook
   const peopleItems: PickItem[] = lookups.people.map((p) => ({ id: p.id, label: p.name, person: true }));
   const addPhotos = (files: FileList | null) => setPhotos((ps) => [...ps, ...Array.from(files ?? [])].slice(0, 10));
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setFormError(null);
-    const values = {
+  const values = {
       subject,
       priority,
       category_id: categoryId || null,
@@ -82,11 +78,15 @@ function NewTicketDialog({ lookups, presetCustomer, onClose }: { lookups: AsLook
       site_id: siteId || null,
       assigned_to: assignee,
       report,
-    };
-    const parsed = newTicketSchema.safeParse(values);
-    const errs = parsed.success ? {} : fieldErrors(parsed.error);
-    setErrors(errs);
-    if (Object.keys(errs).length) return focusFirstError(document.querySelector("[data-form-sheet]"));
+  };
+  const parsed = newTicketSchema.safeParse(values);
+  const v = useValidation(parsed.success ? {} : fieldErrors(parsed.error));
+  const dirty = useDirty({ ...values, photos: photos.length });
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError(null);
+    if (!v.check()) return;
     setBusy(true);
     const res = await createTicket(values);
     if (!res.ok) {
@@ -111,19 +111,18 @@ function NewTicketDialog({ lookups, presetCustomer, onClose }: { lookups: AsLook
       onClose={onClose}
       onSubmit={submit}
       busy={busy}
+      dirty={dirty}
       error={formError}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <SheetCancel />
           <SheetSubmit busy={busy} data-create-submit>
             {!busy && <Plus aria-hidden />} Open ticket
           </SheetSubmit>
         </>
       }
     >
-      <Field id="nt-subject" label="Subject" required error={errors.subject}>
+      <Field id="nt-subject" label="Subject" required error={v.error("subject")} onTouched={() => v.touch("subject")}>
         <Input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={300} placeholder="e.g. Fire alarm panel beeping – Block B" autoFocus />
       </Field>
       <Field id="nt-customer" label="Customer" hint="Search by name, contact, email or phone — or add a new one.">
@@ -147,7 +146,7 @@ function NewTicketDialog({ lookups, presetCustomer, onClose }: { lookups: AsLook
       <Field id="nt-report" label="What did the customer report?">
         <Textarea value={report} onChange={(e) => setReport(e.target.value)} rows={3} maxLength={20000} placeholder="e.g. Panel shows fault on zone 3 since yesterday evening" />
       </Field>
-      <Field id="nt-assign" label="Assign to" hint="Recent picks come first.">
+      <Field id="nt-assign" label="Assign to" hint="Optional — you can assign it later.">
         <SearchPicker items={peopleItems} value={assignee} onChange={setAssignee} placeholder="Not assigned yet" title="Assign to" searchPlaceholder="Find a colleague" recentKey="people" noneLabel="Not assigned yet" icon={UserRound} />
       </Field>
       <Field id="nt-photos" label="Photos" as="fieldset" hint="Optional — e.g. the fault, the panel's display.">

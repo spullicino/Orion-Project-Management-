@@ -5,11 +5,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { createGeneralTask, createProjectTaskQuick } from "@/app/(app)/my-tasks/general-actions";
-import { Field, focusFirstError, MoreOptions } from "@/components/forms/field";
-import { FormSheet, SheetSubmit } from "@/components/forms/form-sheet";
+import { Field, MoreOptions, useDirty, useValidation } from "@/components/forms/field";
+import { FormSheet, SheetCancel, SheetSubmit } from "@/components/forms/form-sheet";
 import { QuickDate } from "@/components/forms/quick-date";
 import { MultiSearchPicker, SearchPicker, type PickItem } from "@/components/forms/search-picker";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -52,7 +51,6 @@ export function NewTaskSheet({
   const [priority, setPriority] = useState<Priority>("medium");
   const [clientId, setClientId] = useState<string | null>(null);
   const [description, setDescription] = useState("");
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -70,15 +68,17 @@ export function NewTaskSheet({
     if (next) setAssignees((a) => a.filter((x) => next.memberIds.includes(x)));
   };
 
+  const common = { title, description: description || null, due_date: due || null, priority, assignee_ids: assignees };
+  const parsed = project ? quickProjectTaskSchema.safeParse({ ...common, project_id: project.id, group_id: groupId }) : generalTaskCreateSchema.safeParse({ ...common, client_id: clientId });
+  const errors: Record<string, string> = parsed.success ? {} : fieldErrors(parsed.error);
+  if (project && !groupId) errors.group_id = "Choose the group it goes in";
+  const v = useValidation(errors);
+  const dirty = useDirty({ title, projectId, assignees, due, priority, clientId, description });
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
-    const common = { title, description: description || null, due_date: due || null, priority, assignee_ids: assignees };
-    const parsed = project ? quickProjectTaskSchema.safeParse({ ...common, project_id: project.id, group_id: groupId }) : generalTaskCreateSchema.safeParse({ ...common, client_id: clientId });
-    const errs = parsed.success ? {} : fieldErrors(parsed.error);
-    if (project && !groupId) errs.group_id = "Choose the group it goes in";
-    setErrors(errs);
-    if (Object.keys(errs).length) return focusFirstError(document.querySelector("[data-form-sheet]"));
+    if (!v.check()) return;
     setBusy(true);
     try {
       if (project) {
@@ -107,19 +107,18 @@ export function NewTaskSheet({
       onClose={onClose}
       onSubmit={submit}
       busy={busy}
+      dirty={dirty}
       error={formError}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <SheetCancel />
           <SheetSubmit busy={busy} data-create-submit>
             {project ? "Add to project" : "Create and assign"}
           </SheetSubmit>
         </>
       }
     >
-      <Field id="nt-title" label="What needs doing?" required error={errors.title}>
+      <Field id="nt-title" label="What needs doing?" required error={v.error("title")} onTouched={() => v.touch("title")}>
         <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} placeholder="e.g. Chase ABC Ltd for an update on the tender" autoFocus />
       </Field>
       {projects.length > 0 && (
@@ -138,7 +137,7 @@ export function NewTaskSheet({
             />
           </Field>
           {project && (
-            <Field id="nt-group" label="Group" required error={errors.group_id}>
+            <Field id="nt-group" label="Group" required error={v.error("group_id")}>
               <NativeSelect value={groupId} onChange={(e) => setGroupId(e.target.value)}>
                 {project.groups.map((g) => (
                   <option key={g.id} value={g.id}>
@@ -154,12 +153,12 @@ export function NewTaskSheet({
         id="nt-assignees"
         label="Who should do it?"
         required={!project}
-        error={errors.assignee_ids}
-        hint={project ? `Only people on ${project.name} — optional for a project task.` : "Search by name. Recent picks come first."}
+        error={v.error("assignee_ids")}
+        hint={project ? `Only people on ${project.name} — optional for a project task.` : "Search by name — one or more people."}
       >
         <MultiSearchPicker items={peopleItems} value={assignees} onChange={setAssignees} placeholder="Choose people" title="Who should do it?" searchPlaceholder="Find a colleague" recentKey="people" emptyText={project ? "Nobody is on this project yet — add people in its Settings." : undefined} />
       </Field>
-      <Field id="nt-due" label="Due" error={errors.due_date}>
+      <Field id="nt-due" label="Due" error={v.error("due_date")}>
         <QuickDate value={due} onChange={setDue} label="Due date" />
       </Field>
       <MoreOptions summary={[`${PRIORITIES.find((p) => p.value === priority)?.label} priority`, clientId ? clients.find((c) => c.id === clientId)?.name : null, description ? "details" : null].filter(Boolean).join(" · ")}>
@@ -177,7 +176,7 @@ export function NewTaskSheet({
             <SearchPicker items={clientItems} value={clientId} onChange={setClientId} placeholder="No client" title="Which client?" searchPlaceholder="Find a client" recentKey="customers" icon={Building2} />
           </Field>
         )}
-        <Field id="nt-details" label="Details" error={errors.description}>
+        <Field id="nt-details" label="Details" error={v.error("description")}>
           <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={8000} placeholder="e.g. Call Mr Borg, ask if they reviewed our revised price." />
         </Field>
       </MoreOptions>

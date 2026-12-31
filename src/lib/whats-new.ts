@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-05-forms-fixes",
+    date: "2027-01-05",
+    title: "🛟 Forms that don't lose your work",
+    body: "Book a visit, New maintenance plan and the Daily Update now work like the other forms: required fields marked *, searchable pickers, the extras under More options. Closing a form you've typed in asks “Discard what you've entered?” first, Esc on an open list closes just the list, and on a phone the form and its buttons stay above the keyboard.",
+    help: "/help#forms",
+  },
+  {
     id: "2027-01-04-forms",
     date: "2027-01-04",
     title: "✍️ Shorter forms, quicker picks",

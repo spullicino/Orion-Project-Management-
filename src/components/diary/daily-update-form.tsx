@@ -1,16 +1,18 @@
 "use client";
 
-import { Camera, ChevronDown, FileText, ImagePlus, Loader2, Paperclip, Send, X } from "lucide-react";
+import { AlertCircle, Briefcase, Camera, ChevronDown, FileText, FolderKanban, ImagePlus, Loader2, Paperclip, Send, Ticket, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { StickyActions } from "@/components/detail/detail-shell";
+import { Field, useValidation } from "@/components/forms/field";
+import { SearchPicker } from "@/components/forms/search-picker";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { todayISO } from "@/lib/board";
 import { processPhoto, type ProcessedPhoto } from "@/lib/images/compress";
+import { pushRecent } from "@/lib/recents";
 import { cn } from "@/lib/utils";
 import { DAILY_FILE_MAX_BYTES, DAILY_FILE_TYPES, MAX_FILES_PER_UPDATE, MAX_PHOTOS_PER_UPDATE } from "@/lib/validation/diary";
 import { fileSize } from "@/lib/files";
@@ -114,16 +116,21 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
     });
   }
 
+  // Each field's message, beside it: shown once Post update was tapped, or after typing in a field and leaving it.
+  const other = projectId === OTHER;
+  const project = other ? null : projects.find((p) => p.id === projectId);
+  const h = hours.trim() === "" ? null : Number(hours);
+  const errors: Record<string, string> = {};
+  if (!other && !project) errors.project = "Choose the project — or “Other job” if it isn't a project";
+  if (other && !jobName.trim()) errors.job = "Write which job it was, e.g. Call-out – Mr Borg, leaking pipe";
+  if (!workDone.trim()) errors.work = "Write what you did today";
+  if (h !== null && (!Number.isFinite(h) || h < 0 || h > 24)) errors.hours = "Hours must be between 0 and 24";
+  if (date > today) errors.date = "The date can't be in the future";
+  const v = useValidation(errors);
+
   async function submit() {
     setError(null);
-    const other = projectId === OTHER;
-    const project = other ? null : projects.find((p) => p.id === projectId);
-    if (!other && !project) return setError("Choose the project — or “Other job” if it isn't a project.");
-    if (other && !jobName.trim()) return setError("Write which job it was (e.g. Call-out – Mr Borg, leaking pipe).");
-    if (!workDone.trim()) return setError("Write what you did today.");
-    const h = hours.trim() === "" ? null : Number(hours);
-    if (h !== null && (!Number.isFinite(h) || h < 0 || h > 24)) return setError("Hours must be between 0 and 24.");
-    if (date > today) return setError("The date can't be in the future.");
+    if (!v.check(document)) return;
     if (processing) return setError("Please wait — photos are still being prepared.");
     setSaving(true);
     try {
@@ -142,6 +149,8 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
         files: docs.map((d) => ({ id: d.id, blob: d.file, name: d.file.name.slice(0, 255), type: d.file.type, uploaded: false })),
       });
       safeStorage(() => localStorage.setItem(LAST_PROJECT, projectId), undefined);
+      if (project) pushRecent("projects", project.id);
+      v.reset();
       safeStorage(() => localStorage.removeItem(DRAFT), undefined);
       photos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
       setPhotos([]);
@@ -172,28 +181,35 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
       }}
       noValidate
     >
+      <p className="-mb-3 text-xs text-muted-foreground">
+        <span className="text-destructive" aria-hidden>
+          *
+        </span>{" "}
+        Required
+      </p>
       {error && (
         <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
           {error}
         </p>
       )}
       <div className="grid gap-5 sm:grid-cols-[1fr_200px]">
-        <FormField id="d-project" label="Project">
-          <NativeSelect value={projectId} onChange={(e) => setProjectId(e.target.value)} required>
-            <option value="" disabled>
-              Choose a project…
-            </option>
-            <option value={OTHER}>Other job (not a project)</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </FormField>
-        <FormField id="d-date" label="Date">
+        <Field id="d-project" label="Project" required error={v.error("project")}>
+          <SearchPicker
+            items={projects.map((p) => ({ id: p.id, label: p.name, icon: FolderKanban }))}
+            pinned={[{ id: OTHER, label: "Other job (not a project)", sub: "A call-out, visit or small job", icon: Briefcase }]}
+            value={projectId || null}
+            onChange={(id) => setProjectId(id ?? "")}
+            placeholder="Choose a project"
+            title="Which project?"
+            searchPlaceholder="Find a project"
+            recentKey="projects"
+            icon={FolderKanban}
+            clearable={false}
+          />
+        </Field>
+        <Field id="d-date" label="Date" required error={v.error("date")}>
           <Input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value || today)} />
-        </FormField>
+        </Field>
       </div>
 
       {!projects.length && projectId !== OTHER && (
@@ -204,38 +220,37 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
         <div className="grid gap-4 rounded-xl border border-dashed p-4">
           <p className="text-sm text-muted-foreground">For a call-out, visit or small job that isn&apos;t a project. Managers see it with everyone&apos;s updates.</p>
           {tickets.length > 0 && (
-            <FormField id="d-ticket" label="Aftersales ticket (optional)">
-              <NativeSelect
-                value={ticketId}
-                onChange={(e) => {
-                  setTicketId(e.target.value);
-                  const t = tickets.find((x) => x.id === e.target.value);
+            <Field id="d-ticket" label="Aftersales ticket" hint="Optional.">
+              <SearchPicker
+                items={tickets.map((t) => ({ id: t.id, label: `${t.ref} – ${t.subject}`, icon: Ticket }))}
+                value={ticketId || null}
+                onChange={(id) => {
+                  setTicketId(id ?? "");
+                  const t = tickets.find((x) => x.id === id);
                   if (t && !jobName.trim()) setJobName(`${t.ref} – ${t.subject}`.slice(0, 200));
                 }}
-              >
-                <option value="">— Not an Aftersales ticket —</option>
-                {tickets.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.ref} – {t.subject}
-                  </option>
-                ))}
-              </NativeSelect>
-            </FormField>
+                placeholder="Not an Aftersales ticket"
+                noneLabel="Not an Aftersales ticket"
+                title="Which ticket?"
+                searchPlaceholder="Number or subject"
+                icon={Ticket}
+              />
+            </Field>
           )}
-          <FormField id="d-job" label="Job / customer">
+          <Field id="d-job" label="Job / customer" required error={v.error("job")} onTouched={() => v.touch("job")}>
             <Input value={jobName} onChange={(e) => setJobName(e.target.value)} maxLength={200} placeholder="e.g. Call-out – Mr Borg, leaking pipe" />
-          </FormField>
+          </Field>
           <FormField id="d-where" label="Location (optional)">
             <Input value={jobLocation} onChange={(e) => setJobLocation(e.target.value)} maxLength={200} placeholder="e.g. Sliema" />
           </FormField>
         </div>
       )}
 
-      <FormField id="d-work" label="What did you do today?">
+      <Field id="d-work" label="What did you do today?" required error={v.error("work")} onTouched={() => v.touch("work")}>
         <Textarea value={workDone} onChange={(e) => setWorkDone(e.target.value)} maxLength={8000} className="min-h-32" placeholder="e.g. Finished boarding meeting room 2, started electrical containment on level 3." />
-      </FormField>
+      </Field>
 
-      <div className="grid gap-2">
+      <div className="grid gap-2" data-invalid={v.error("hours") ? "" : undefined} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && hours && v.touch("hours")}>
         <span className="text-sm font-medium">Hours (optional)</span>
         <div className="flex flex-wrap items-center gap-2">
           {["4", "8", "9", "10"].map((h) => (
@@ -259,9 +274,15 @@ export function DailyUpdateForm({ projects, initialProject, tickets = [] }: { pr
             value={hours}
             onChange={(e) => setHours(e.target.value)}
             placeholder="Other"
+            aria-invalid={v.error("hours") ? true : undefined}
             className="w-24"
           />
         </div>
+        {v.error("hours") && (
+          <p className="flex items-start gap-1.5 text-sm text-destructive" data-field-error>
+            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> {v.error("hours")}
+          </p>
+        )}
       </div>
 
       {showIssues ? (

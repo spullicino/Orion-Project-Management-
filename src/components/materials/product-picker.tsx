@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, PackageSearch } from "lucide-react";
+import { Check, PackageSearch, X } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { pushRecent, readRecent } from "@/lib/recents";
@@ -67,6 +67,11 @@ export function ProductPicker({
         onFocus={() => setOpen(true)}
         onBlur={() => (blurTimer.current = setTimeout(() => setOpen(false), 150))}
         onKeyDown={(e) => {
+          // Esc closes this list only (the form around it notices the open list and stays open).
+          if (e.key === "Escape" && showList) {
+            e.preventDefault();
+            return setOpen(false);
+          }
           if (!showList || !matches.length) return;
           if (e.key === "ArrowDown") {
             e.preventDefault();
@@ -77,7 +82,7 @@ export function ProductPicker({
           } else if (e.key === "Enter") {
             e.preventDefault();
             pick(matches[active]);
-          } else if (e.key === "Escape") setOpen(false);
+          }
         }}
         placeholder={products.length ? "Search products, or type an item…" : "e.g. Plasterboard 12.5mm"}
         aria-label={label}
@@ -99,6 +104,11 @@ export function ProductPicker({
           className="absolute inset-x-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-xl border bg-popover p-1 shadow-lg"
           onMouseDown={(e) => e.preventDefault()} // keep focus in the input while picking
         >
+          <li role="presentation" className="sticky top-0 z-10 -mx-1 -mt-1 flex items-center justify-end bg-popover/95 px-1 pt-1">
+            <button type="button" onClick={() => setOpen(false)} className="flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent" aria-label="Close the product list" data-product-close>
+              <X className="size-4" aria-hidden />
+            </button>
+          </li>
           {matches.map((p, i) => [
             i === 0 && recentCount > 0 && (
               <li key="recent" role="presentation" className="px-3 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">

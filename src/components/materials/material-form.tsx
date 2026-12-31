@@ -6,8 +6,8 @@ import { toast } from "sonner";
 import { editMaterialRequest, loadSuppliers } from "@/app/(app)/materials/actions";
 import { useOutbox } from "@/components/diary/outbox-provider";
 import { Button } from "@/components/ui/button";
-import { Field, focusFirstError } from "@/components/forms/field";
-import { FormSheet, SheetSubmit } from "@/components/forms/form-sheet";
+import { Field, useDirty, useValidation } from "@/components/forms/field";
+import { FormSheet, SheetCancel, SheetSubmit } from "@/components/forms/form-sheet";
 import { QuickDate } from "@/components/forms/quick-date";
 import { SearchPicker } from "@/components/forms/search-picker";
 import { Input } from "@/components/ui/input";
@@ -125,7 +125,6 @@ export function MaterialForm({
   const [processing, setProcessing] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [sentCount, setSentCount] = useState(0);
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
@@ -153,12 +152,16 @@ export function MaterialForm({
     }
   }
 
+  // Worked out on every render; shown once Send was tapped, or for a row you filled in part of and left.
+  const errors = materialFormErrors({ needProject: !fixedProject, projectId, items });
+  const v = useValidation(errors);
+  const err = v.error;
+  const dirty = useDirty({ projectId, items, neededBy, urgent, note, photos: photos.length }, sentCount);
+
   /** "Send" or "Send & add another" (keeps the project, needed-by and delivery details for the next one). */
   async function submit(again = false) {
     setError(null);
-    const errs = materialFormErrors({ needProject: !fixedProject, projectId, items });
-    setErrors(errs);
-    if (Object.keys(errs).length) return focusFirstError(document.querySelector("[data-form-sheet]"));
+    if (!v.check()) return;
     if (processing) return setError("Please wait — photos are still being prepared.");
     const filled = items.filter((it) => it.name.trim() || it.quantity.trim());
     const clean = filled.map((it) => ({
@@ -200,6 +203,7 @@ export function MaterialForm({
         setPhotos([]);
         setUrgent(false);
         setSentCount((n) => n + 1);
+        v.reset();
         requestAnimationFrame(() => document.querySelector<HTMLInputElement>("[data-form-sheet] [role='combobox'][aria-label='Item 1']")?.focus());
         return;
       }
@@ -229,25 +233,32 @@ export function MaterialForm({
         void submit(false);
       }}
       busy={saving}
+      dirty={dirty}
       error={error}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
+          {/* One row on phones too: shorter words there, the full ones on computers. */}
+          <SheetCancel />
           {!editing && (
-            <Button type="button" variant="outline" onClick={() => void submit(true)} disabled={saving} data-save-another>
-              <Plus aria-hidden /> Send &amp; add another
+            <Button type="button" variant="outline" onClick={() => void submit(true)} disabled={saving} aria-label="Send & add another" className="max-md:px-2" data-save-another>
+              <Plus aria-hidden className="max-md:hidden" />
+              <span className="md:hidden">Send &amp; next</span>
+              <span className="hidden md:inline">Send &amp; add another</span>
             </Button>
           )}
-          <SheetSubmit busy={saving} data-create-submit>
-            {!saving && <Send aria-hidden />} {editing ? "Save changes" : "Send request"}
+          <SheetSubmit busy={saving} className="max-md:px-2" data-create-submit>
+            {!saving && <Send aria-hidden />} {editing ? "Save changes" : (
+              <>
+                <span className="md:hidden">Send</span>
+                <span className="hidden md:inline">Send request</span>
+              </>
+            )}
           </SheetSubmit>
         </>
       }
     >
           {!fixedProject && (
-            <Field id="mf-project" label="Project" required error={errors.project}>
+            <Field id="mf-project" label="Project" required error={err("project")}>
               <SearchPicker
                 items={(projects ?? []).map((p) => ({ id: p.id, label: p.name, icon: FolderKanban }))}
                 value={projectId || null}
@@ -272,13 +283,19 @@ export function MaterialForm({
               </span>
               <span className="sr-only"> (required)</span>
             </legend>
-            {errors.items && (
+            {err("items") && (
               <p className="flex items-start gap-1.5 text-sm text-destructive" data-invalid>
-                <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> {errors.items}
+                <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> {err("items")}
               </p>
             )}
             {items.map((it, i) => (
-              <div key={i} className={cn("grid gap-2 rounded-xl border p-3", (errors[`items.${i}.name`] || errors[`items.${i}.quantity`]) && "border-destructive")} data-invalid={errors[`items.${i}.name`] || errors[`items.${i}.quantity`] ? "" : undefined}>
+              <div
+                key={i}
+                // Leaving a row you filled in part of: say what's missing now, not only on Send.
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null) && (it.name.trim() || it.quantity.trim())) v.touch(`items.${i}.name`, `items.${i}.quantity`);
+                }}
+                className={cn("grid gap-2 rounded-xl border p-3", (err(`items.${i}.name`) || err(`items.${i}.quantity`)) && "border-destructive")} data-invalid={err(`items.${i}.name`) || err(`items.${i}.quantity`) ? "" : undefined}>
                 <div className="flex gap-2">
                   <ProductPicker
                     products={catalogue}
@@ -286,7 +303,7 @@ export function MaterialForm({
                     productId={it.product_id ?? null}
                     label={`Item ${i + 1}`}
                     onChange={({ name, product }) => setItem(i, product ? { name, product_id: product.id, unit: product.unit } : { name, product_id: null })}
-                    invalid={!!errors[`items.${i}.name`]}
+                    invalid={!!err(`items.${i}.name`)}
                   />
                   {items.length > 1 && (
                     <Button type="button" variant="ghost" size="icon" onClick={() => setItems((xs) => xs.filter((_, j) => j !== i))} aria-label={`Remove item ${i + 1}`}>
@@ -301,7 +318,7 @@ export function MaterialForm({
                     inputMode="decimal"
                     placeholder="Qty"
                     aria-label={`Quantity for item ${i + 1}`}
-                    aria-invalid={errors[`items.${i}.quantity`] ? true : undefined}
+                    aria-invalid={err(`items.${i}.quantity`) ? true : undefined}
                     className="w-24"
                   />
                   <div className="w-32">
@@ -318,9 +335,18 @@ export function MaterialForm({
                     <Input value={it.unit} onChange={(e) => setItem(i, { unit: e.target.value })} placeholder="Unit" aria-label={`Custom unit for item ${i + 1}`} maxLength={20} className="w-24" />
                   )}
                 </div>
-                {(errors[`items.${i}.name`] || errors[`items.${i}.quantity`]) && (
+                {(err(`items.${i}.name`) || err(`items.${i}.quantity`)) && (
                   <p className="flex items-start gap-1.5 text-sm text-destructive">
-                    <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> {[errors[`items.${i}.name`], errors[`items.${i}.quantity`]].filter(Boolean).join(" ")}
+                    <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    <span>
+                      {[err(`items.${i}.name`), err(`items.${i}.quantity`)]
+                        .filter(Boolean)
+                        .map((m) => (
+                          <span key={m} className="block">
+                            {m}
+                          </span>
+                        ))}
+                    </span>
                   </p>
                 )}
                 <Input value={it.note} onChange={(e) => setItem(i, { note: e.target.value })} placeholder="Note (optional) — size, colour, brand…" aria-label={`Note for item ${i + 1}`} maxLength={300} />

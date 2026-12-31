@@ -83,7 +83,10 @@ test("@supabase a technician posts a daily update with a photo", async ({ page }
   await signIn(page, "tech1@orion.test");
   await page.waitForURL(/\/home/);
   await page.goto("/daily-update");
-  await page.getByLabel("Project").selectOption({ label: "Valletta Office Fit-out" });
+  // Prompt 10B: the project is a searchable picker.
+  await page.locator("#d-project").click();
+  await page.getByPlaceholder("Find a project").fill("Valletta");
+  await page.locator("[data-picker-sheet] [data-pick-item]", { hasText: "Valletta Office Fit-out" }).click();
   const text = `E2E diary ${Date.now()}`;
   await page.getByLabel("What did you do today?").fill(text);
   await page.getByRole("button", { name: "8 h" }).click();

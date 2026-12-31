@@ -17,7 +17,10 @@ export function Field({
   children,
   className,
   as = "div",
+  onTouched,
 }: {
+  /** Called when someone types in the field and moves on — to check it then, not only on Create. */
+  onTouched?: () => void;
   id: string;
   label: React.ReactNode;
   required?: boolean;
@@ -37,8 +40,18 @@ export function Field({
   });
   const Label = as === "fieldset" ? "legend" : "label";
   const Wrap = as;
+  const typed = React.useRef(false);
   return (
-    <Wrap className={cn("grid min-w-0 content-start gap-1.5", className)} data-field={id} data-invalid={error ? "" : undefined}>
+    <Wrap
+      className={cn("grid min-w-0 content-start gap-1.5", className)}
+      data-field={id}
+      data-invalid={error ? "" : undefined}
+      onInput={() => (typed.current = true)}
+      onBlur={(e: React.FocusEvent<HTMLElement>) => {
+        // Leaving a text box you typed in: check it now (empty buttons you tab past aren't flagged).
+        if (typed.current && onTouched && !e.currentTarget.contains(e.relatedTarget as Node | null)) onTouched();
+      }}
+    >
       <Label {...(as === "fieldset" ? {} : { htmlFor: id })} className="text-sm font-medium">
         {label}
         {required && (
@@ -90,4 +103,44 @@ export function MoreOptions({ children, label = "More options", summary, default
       <div className="grid gap-4 border-t p-3">{children}</div>
     </details>
   );
+}
+
+/**
+ * When to show each field's message: after Create was tapped (then they update as you fix them), or
+ * once you've typed in a field and left it. `errors` is worked out from the values on every render, so
+ * a message disappears as soon as the field is right. Nothing typed is ever cleared.
+ */
+export function useValidation(errors: Record<string, string>) {
+  const [touched, setTouched] = React.useState<Record<string, true>>({});
+  const [submitted, setSubmitted] = React.useState(false);
+  return {
+    error: (key: string): string | null => (submitted || touched[key] ? (errors[key] ?? null) : null),
+    touch: (...keys: string[]) => setTouched((t) => (keys.every((k) => t[k]) ? t : { ...t, ...Object.fromEntries(keys.map((k) => [k, true as const])) })),
+    /** On Create: true if it can be saved; otherwise shows every message and focuses the first. */
+    check: (root?: ParentNode | null): boolean => {
+      setSubmitted(true);
+      if (!Object.keys(errors).length) return true;
+      focusFirstError(root ?? (typeof document === "undefined" ? null : document.querySelector("[data-form-sheet]")));
+      return false;
+    },
+    /** After a save that keeps the form open (e.g. Send & add another): start fresh. */
+    reset: () => {
+      setSubmitted(false);
+      setTouched({});
+    },
+  };
+}
+
+/**
+ * Has anything changed since the form opened (closing then asks before discarding)? Bump `version`
+ * after a save that keeps the form open, so what's there then counts as the new starting point.
+ */
+export function useDirty(values: unknown, version = 0): boolean {
+  const now = JSON.stringify(values);
+  const [base, setBase] = React.useState({ version, snap: now });
+  if (base.version !== version) {
+    setBase({ version, snap: now });
+    return false;
+  }
+  return now !== base.snap;
 }

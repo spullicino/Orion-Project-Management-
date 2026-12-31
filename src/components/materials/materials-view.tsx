@@ -1,5 +1,6 @@
 "use client";
 
+import { FormSheetSkeleton } from "@/components/forms/form-sheet";
 import {
   Camera,
   ChevronDown,
@@ -459,6 +460,8 @@ export function MaterialsView({
           setForm({ start, projectId: p, key: Date.now() });
         }}
       />
+      {/* Opened from a link (/materials?new=1): show the form's frame straight away while the page wakes up. */}
+      {!form && wantsNew && editable.length > 0 && <FormSheetSkeleton title="New material request" />}
       {form && (
         <MaterialForm
           key={form.key}
