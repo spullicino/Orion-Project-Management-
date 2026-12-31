@@ -49,7 +49,8 @@ describe("context", () => {
   });
   it("inside a project: task on its Board, daily update and material request for it", () => {
     const l = list({ role: "manager" }, `/projects/${P}/gantt`);
-    expect(l).toContain(`task /projects/${P}/board`);
+    // Prompt 10: managers get the New task form with the project filled in.
+    expect(l).toContain(`task /my-tasks?general=new&project=${P}`);
     expect(l).toContain(`daily /daily-update?project=${P}`);
     expect(l).toContain(`material /projects/${P}/materials?new=1`);
     expect(list({ role: "technician" }, `/projects/${P}/board`)[0]).toBe(`task /projects/${P}/board`);

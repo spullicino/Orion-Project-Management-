@@ -1,19 +1,25 @@
 "use client";
 
-import { Loader2, Plus } from "lucide-react";
+import { Camera, ImagePlus, MapPin, Plus, UserRound, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { createTicket } from "@/app/(app)/aftersales/actions";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Field, focusFirstError, MoreOptions } from "@/components/forms/field";
+import { FormSheet, SheetSubmit } from "@/components/forms/form-sheet";
+import { SearchPicker, type PickItem } from "@/components/forms/search-picker";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { TICKET_PRIORITIES, TICKET_PRIORITY, ticketRef } from "@/lib/aftersales";
+import { pushRecent } from "@/lib/recents";
+import { newTicketSchema } from "@/lib/validation/aftersales";
+import { fieldErrors } from "@/lib/validation/field-errors";
 import type { AsLookups } from "@/types/aftersales";
 import type { TicketPriority } from "@/types/database";
 import { CustomerPicker } from "./customer-picker";
+import { uploadTicketFile } from "./ticket-view";
 
 /** Staff open a ticket themselves (e.g. after a phone call). Emails to support@ will open them automatically (stage 2). */
 export function NewTicketButton({ lookups, presetCustomer, openOnLoad = false }: { lookups: AsLookups; presetCustomer?: { id: string; name: string }; /** Opened from a link (+ Create → Ticket: /aftersales?new=1). */ openOnLoad?: boolean }) {
@@ -49,132 +55,164 @@ function NewTicketDialog({ lookups, presetCustomer, onClose }: { lookups: AsLook
   });
   const [categoryId, setCategoryId] = useState("");
   const [priority, setPriority] = useState<TicketPriority>("normal");
-  const [assignee, setAssignee] = useState("");
+  const [assignee, setAssignee] = useState<string | null>(null);
   const [report, setReport] = useState("");
+  const [photos, setPhotos] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const gallery = useRef<HTMLInputElement>(null);
 
   const contacts = customer ? lookups.contacts.filter((c) => c.customer_id === customer.id) : [];
   const sites = customer ? lookups.sites.filter((s) => s.customer_id === customer.id) : [];
+  const siteItems: PickItem[] = sites.map((s) => ({ id: s.id, label: s.name, sub: s.address, icon: MapPin }));
+  const peopleItems: PickItem[] = lookups.people.map((p) => ({ id: p.id, label: p.name, person: true }));
+  const addPhotos = (files: FileList | null) => setPhotos((ps) => [...ps, ...Array.from(files ?? [])].slice(0, 10));
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError(null);
+    const values = {
+      subject,
+      priority,
+      category_id: categoryId || null,
+      customer_id: customer?.id ?? null,
+      contact_id: contactId || null,
+      site_id: siteId || null,
+      assigned_to: assignee,
+      report,
+    };
+    const parsed = newTicketSchema.safeParse(values);
+    const errs = parsed.success ? {} : fieldErrors(parsed.error);
+    setErrors(errs);
+    if (Object.keys(errs).length) return focusFirstError(document.querySelector("[data-form-sheet]"));
+    setBusy(true);
+    const res = await createTicket(values);
+    if (!res.ok) {
+      setBusy(false);
+      // Everything typed stays; the reason is shown above the buttons.
+      return setFormError(res.error);
+    }
+    let allPhotos = true;
+    for (const f of photos) allPhotos = (await uploadTicketFile(res.data!.id, f, null)) && allPhotos;
+    setBusy(false);
+    if (assignee) pushRecent("people", assignee);
+    toast.success(`Ticket ${ticketRef(res.data!.number)} opened`);
+    if (!allPhotos) toast.error("Some photos didn't upload — add them on the ticket.");
+    onClose();
+    router.push(`/aftersales/tickets/${res.data!.number}`);
+  }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent title="New ticket" description="For a call or visit. Emails to support@ open tickets by themselves once Gmail is connected." className="max-w-lg">
-        <form
-          className="grid gap-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setBusy(true);
-            const res = await createTicket({
-              subject,
-              priority,
-              category_id: categoryId || null,
-              customer_id: customer?.id ?? null,
-              contact_id: contactId || null,
-              site_id: siteId || null,
-              assigned_to: assignee || null,
-              report,
-            });
-            setBusy(false);
-            if (!res.ok) return void toast.error(res.error);
-            toast.success(`Ticket ${ticketRef(res.data!.number)} opened`);
-            onClose();
-            router.push(`/aftersales/tickets/${res.data!.number}`);
+    <FormSheet
+      title="New ticket"
+      description="For a call or visit. Emails to support@ open tickets by themselves once Gmail is connected."
+      onClose={onClose}
+      onSubmit={submit}
+      busy={busy}
+      error={formError}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <SheetSubmit busy={busy} data-create-submit>
+            {!busy && <Plus aria-hidden />} Open ticket
+          </SheetSubmit>
+        </>
+      }
+    >
+      <Field id="nt-subject" label="Subject" required error={errors.subject}>
+        <Input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={300} placeholder="e.g. Fire alarm panel beeping – Block B" autoFocus />
+      </Field>
+      <Field id="nt-customer" label="Customer" hint="Search by name, contact, email or phone — or add a new one.">
+        <CustomerPicker
+          customers={lookups.customers}
+          contacts={lookups.contacts}
+          value={customer}
+          onChange={(c) => {
+            setCustomer(c ? { id: c.id, name: c.name } : null);
+            setContactId(c?.contactId ?? "");
+            const ss = c ? lookups.sites.filter((s) => s.customer_id === c.id) : [];
+            setSiteId(ss.length === 1 ? ss[0].id : "");
           }}
-        >
-          <label className="grid gap-1 text-sm font-medium">
-            Subject
-            <Input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={300} required placeholder="e.g. Fire alarm panel beeping – Block B" />
-          </label>
-          <div className="grid gap-1 text-sm font-medium">
-            Customer
-            <CustomerPicker
-              customers={lookups.customers}
-              contacts={lookups.contacts}
-              value={customer}
-              onChange={(c) => {
-                setCustomer(c ? { id: c.id, name: c.name } : null);
-                setContactId(c?.contactId ?? "");
-                const ss = c ? lookups.sites.filter((s) => s.customer_id === c.id) : [];
-                setSiteId(ss.length === 1 ? ss[0].id : "");
-              }}
-            />
+        />
+      </Field>
+      {customer && (
+        <Field id="nt-site" label="Site" hint={sites.length ? (sites.length === 1 ? "Their only site — filled in." : undefined) : "This customer has no sites yet (add them on the customer's page)."}>
+          <SearchPicker items={siteItems} value={siteId || null} onChange={(id) => setSiteId(id ?? "")} placeholder={sites.length ? "Choose the site" : "No sites yet"} title="Which site?" searchPlaceholder="Find a site or address" icon={MapPin} disabled={!sites.length} />
+        </Field>
+      )}
+      <Field id="nt-report" label="What did the customer report?">
+        <Textarea value={report} onChange={(e) => setReport(e.target.value)} rows={3} maxLength={20000} placeholder="e.g. Panel shows fault on zone 3 since yesterday evening" />
+      </Field>
+      <Field id="nt-assign" label="Assign to" hint="Recent picks come first.">
+        <SearchPicker items={peopleItems} value={assignee} onChange={setAssignee} placeholder="Not assigned yet" title="Assign to" searchPlaceholder="Find a colleague" recentKey="people" noneLabel="Not assigned yet" icon={UserRound} />
+      </Field>
+      <Field id="nt-photos" label="Photos" as="fieldset" hint="Optional — e.g. the fault, the panel's display.">
+        <div className="grid gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => camera.current?.click()} disabled={busy}>
+              <Camera aria-hidden /> Take photo
+            </Button>
+            <Button type="button" variant="outline" onClick={() => gallery.current?.click()} disabled={busy}>
+              <ImagePlus aria-hidden /> From gallery
+            </Button>
+            <input ref={camera} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => (addPhotos(e.target.files), (e.target.value = ""))} />
+            <input ref={gallery} type="file" accept="image/*" multiple className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => (addPhotos(e.target.files), (e.target.value = ""))} />
           </div>
-          {customer && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="grid min-w-0 gap-1 text-sm font-medium">
-                Contact
-                <NativeSelect value={contactId} onChange={(e) => setContactId(e.target.value)}>
-                  <option value="">—</option>
-                  {contacts.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name || c.email || c.phone}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </label>
-              <label className="grid min-w-0 gap-1 text-sm font-medium">
-                Site
-                <NativeSelect value={siteId} onChange={(e) => setSiteId(e.target.value)}>
-                  <option value="">{sites.length ? "—" : "No sites yet"}</option>
-                  {sites.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </label>
-            </div>
+          {photos.length > 0 && (
+            <ul className="flex flex-wrap gap-2">
+              {photos.map((f, i) => (
+                <li key={`${f.name}-${i}`} className="inline-flex h-9 max-w-full items-center gap-1 rounded-full border bg-muted/50 pl-3 text-sm">
+                  <span className="truncate">{f.name}</span>
+                  <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setPhotos(photos.filter((_, j) => j !== i))} className="flex size-9 items-center justify-center">
+                    <X className="size-4" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid min-w-0 gap-1 text-sm font-medium">
-              Category
-              <NativeSelect value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-                <option value="">—</option>
-                {lookups.categories
-                  .filter((c) => c.active)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-              </NativeSelect>
-            </label>
-            <label className="grid min-w-0 gap-1 text-sm font-medium">
-              Priority
-              <NativeSelect value={priority} onChange={(e) => setPriority(e.target.value as TicketPriority)}>
-                {TICKET_PRIORITIES.map((p) => (
-                  <option key={p} value={p}>
-                    {TICKET_PRIORITY[p].label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
-          </div>
-          <label className="grid gap-1 text-sm font-medium">
-            Assign to
-            <NativeSelect value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-              <option value="">Not yet</option>
-              {lookups.people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
+        </div>
+      </Field>
+      <MoreOptions summary={[TICKET_PRIORITY[priority].label + " priority", lookups.categories.find((c) => c.id === categoryId)?.name, contacts.find((c) => c.id === contactId)?.name].filter(Boolean).join(" · ")}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="nt-priority" label="Priority">
+            <NativeSelect value={priority} onChange={(e) => setPriority(e.target.value as TicketPriority)}>
+              {TICKET_PRIORITIES.map((p) => (
+                <option key={p} value={p}>
+                  {TICKET_PRIORITY[p].label}
                 </option>
               ))}
             </NativeSelect>
-          </label>
-          <label className="grid gap-1 text-sm font-medium">
-            What did the customer report? (optional)
-            <Textarea value={report} onChange={(e) => setReport(e.target.value)} rows={4} maxLength={20000} placeholder="e.g. Panel shows fault on zone 3 since yesterday evening" />
-          </label>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={busy || !subject.trim()}>
-              {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Plus aria-hidden />} Open ticket
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+          </Field>
+          <Field id="nt-category" label="Category">
+            <NativeSelect value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              <option value="">—</option>
+              {lookups.categories
+                .filter((c) => c.active)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </NativeSelect>
+          </Field>
+        </div>
+        {customer && contacts.length > 0 && (
+          <Field id="nt-contact" label="Contact" hint={contacts.length === 1 ? "Their only contact — filled in." : undefined}>
+            <NativeSelect value={contactId} onChange={(e) => setContactId(e.target.value)}>
+              <option value="">—</option>
+              {contacts.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name || c.email || c.phone}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+        )}
+      </MoreOptions>
+    </FormSheet>
   );
 }

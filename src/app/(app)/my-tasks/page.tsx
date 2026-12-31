@@ -16,8 +16,8 @@ import type { GeneralTask } from "@/types/general-tasks";
 export const metadata: Metadata = { title: "My Tasks" };
 const nowMs = () => Date.now();
 
-export default async function MyTasksPage({ searchParams }: { searchParams: Promise<{ general?: string; tab?: string }> }) {
-  const [me, { general: openId, tab }] = await Promise.all([requireActiveProfile(), searchParams]);
+export default async function MyTasksPage({ searchParams }: { searchParams: Promise<{ general?: string; tab?: string; project?: string }> }) {
+  const [me, { general: openId, tab, project: fromProject }] = await Promise.all([requireActiveProfile(), searchParams]);
   const gaveTab = tab === "gave";
   let tasks: Awaited<ReturnType<typeof getMyTasks>>;
   try {
@@ -73,7 +73,9 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
         people={people.filter((p) => p.role !== "basic").map((p) => ({ id: p.id, name: fullName(p), role: p.role }))}
         clients={clients.map((c) => ({ id: c.id, name: c.name }))}
         projects={projectChoices}
-        openId={openId && /^[0-9a-f-]{36}$/i.test(openId) ? openId : null}
+        // ?general=new (+ Create → Task) opens the New task form; &project= puts it in that project.
+        openId={openId === "new" && hasRole(me.role, "manager") ? "new" : openId && /^[0-9a-f-]{36}$/i.test(openId) ? openId : null}
+        initialProject={fromProject && /^[0-9a-f-]{36}$/i.test(fromProject) ? fromProject : null}
       />
     </>
   );

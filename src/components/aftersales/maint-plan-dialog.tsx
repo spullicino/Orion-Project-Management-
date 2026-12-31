@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchPicker } from "@/components/forms/search-picker";
 import { Loader2, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -175,17 +176,19 @@ export function MaintPlanDialog({
                 ))}
               </NativeSelect>
             </label>
-            <label className="grid min-w-0 gap-1 text-sm font-medium">
-              Project (optional)
-              <NativeSelect value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                <option value="">Not in the app</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
+            <div className="grid min-w-0 gap-1 text-sm font-medium">
+              <span id="mp-project-label">Project (optional)</span>
+              <SearchPicker
+                aria-labelledby="mp-project-label"
+                items={projects.map((p) => ({ id: p.id, label: p.name }))}
+                value={projectId || null}
+                onChange={(id) => setProjectId(id ?? "")}
+                placeholder="Not in the app"
+                title="Which project?"
+                searchPlaceholder="Find a project"
+                recentKey="projects"
+              />
+            </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid min-w-0 gap-1 text-sm font-medium">
@@ -239,17 +242,20 @@ export function MaintPlanDialog({
             </div>
           )}
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid min-w-0 gap-1 text-sm font-medium">
-              {kind === "renewal" ? "Looked after by" : "Technician"}
-              <NativeSelect value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-                <option value="">Not yet</option>
-                {lookups.people.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
+            <div className="grid min-w-0 gap-1 text-sm font-medium">
+              <span id="mp-assignee-label">{kind === "renewal" ? "Looked after by" : "Technician"}</span>
+              <SearchPicker
+                aria-labelledby="mp-assignee-label"
+                items={lookups.people.map((p) => ({ id: p.id, label: p.name, person: true }))}
+                value={assignee || null}
+                onChange={(id) => setAssignee(id ?? "")}
+                placeholder="Not yet"
+                noneLabel="Not yet"
+                title={kind === "renewal" ? "Who looks after it?" : "Which technician?"}
+                searchPlaceholder="Find a colleague"
+                recentKey="people"
+              />
+            </div>
             <label className="grid min-w-0 gap-1 text-sm font-medium">
               Remind (days before)
               <Input type="number" inputMode="numeric" min={0} max={365} value={remind} onChange={(e) => setRemind(e.target.value)} />

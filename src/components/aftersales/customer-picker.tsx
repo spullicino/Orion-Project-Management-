@@ -1,5 +1,6 @@
 "use client";
 
+import { pushRecent, readRecent } from "@/lib/recents";
 import { Building2, Check, Loader2, Plus, Search, UserRound } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -19,7 +20,13 @@ export function CustomerPicker({
   value,
   onChange,
   disabled,
+  id,
+  ...aria
 }: {
+  /** From the form's Field: ties its label (and hint / error) to the button. */
+  id?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
   customers: AsCustomer[];
   contacts: AsContact[];
   value: { id: string; name: string } | null;
@@ -32,12 +39,17 @@ export function CustomerPicker({
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ name: "", kind: "company" as "company" | "person", contactName: "", email: "", phone: "" });
 
+  // Nothing typed: the customers picked lately on this device first (Prompt 10).
+  const [recent] = useState(() => readRecent("customers"));
   const matches = useMemo(() => {
     const w = q.trim().toLowerCase();
-    if (!w) return customers.slice(0, 50);
+    if (!w) {
+      const rec = recent.map((rid) => customers.find((c) => c.id === rid)).filter((c): c is AsCustomer => !!c);
+      return [...rec, ...customers.filter((c) => !recent.includes(c.id))].slice(0, 50);
+    }
     const viaContact = new Set(contacts.filter((c) => c.name.toLowerCase().includes(w) || (c.email ?? "").toLowerCase().includes(w) || (c.phone ?? "").includes(w)).map((c) => c.customer_id));
     return customers.filter((c) => c.name.toLowerCase().includes(w) || viaContact.has(c.id)).slice(0, 50);
-  }, [q, customers, contacts]);
+  }, [q, customers, contacts, recent]);
 
   const close = () => {
     setOpen(false);
@@ -48,7 +60,7 @@ export function CustomerPicker({
   return (
     <>
       <div className="flex min-w-0 gap-2">
-        <Button type="button" variant="outline" className="min-w-0 flex-1 justify-start" onClick={() => setOpen(true)} disabled={disabled}>
+        <Button id={id} aria-describedby={aria["aria-describedby"]} aria-haspopup="dialog" type="button" variant="outline" className="min-w-0 flex-1 justify-start" onClick={() => setOpen(true)} disabled={disabled}>
           <Building2 aria-hidden />
           <span className={cn("truncate", !value && "text-muted-foreground")}>{value?.name ?? "Choose or add a customer"}</span>
         </Button>
@@ -75,6 +87,7 @@ export function CustomerPicker({
                         type="button"
                         className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-accent"
                         onClick={() => {
+                          pushRecent("customers", c.id);
                           onChange({ id: c.id, name: c.name, contactId: cs.length === 1 ? cs[0].id : null });
                           close();
                         }}

@@ -3,6 +3,7 @@
 import { Check, PackageSearch } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { pushRecent, readRecent } from "@/lib/recents";
 import { cn } from "@/lib/utils";
 import type { Product } from "@/types/materials";
 
@@ -16,7 +17,9 @@ export function ProductPicker({
   productId,
   onChange,
   label,
+  invalid = false,
 }: {
+  invalid?: boolean;
   products: Product[];
   value: string;
   productId: string | null;
@@ -28,16 +31,25 @@ export function ProductPicker({
   const listId = useId();
   const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  // Nothing typed yet: the products this phone asked for lately come first.
+  const [recent] = useState(() => readRecent("products"));
   const matches = useMemo(() => {
     const words = value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length && recent.length) {
+      const byId = new Map(products.map((p) => [p.id, p]));
+      const rec = recent.map((id) => byId.get(id)).filter((p): p is Product => !!p);
+      return [...rec, ...products.filter((p) => !recent.includes(p.id))].slice(0, 30);
+    }
     const list = products.filter((p) => {
       const hay = `${p.name} ${p.category ?? ""} ${p.code ?? ""}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
     return list.slice(0, 30);
-  }, [products, value]);
+  }, [products, value, recent]);
+  const recentCount = value.trim() ? 0 : matches.filter((p) => recent.includes(p.id)).length;
 
   const pick = (p: Product) => {
+    pushRecent("products", p.id);
     onChange({ name: p.name, product: p });
     setOpen(false);
   };
@@ -69,6 +81,7 @@ export function ProductPicker({
         }}
         placeholder={products.length ? "Search products, or type an item…" : "e.g. Plasterboard 12.5mm"}
         aria-label={label}
+        aria-invalid={invalid || undefined}
         role="combobox"
         aria-expanded={showList}
         aria-controls={listId}
@@ -86,7 +99,17 @@ export function ProductPicker({
           className="absolute inset-x-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-xl border bg-popover p-1 shadow-lg"
           onMouseDown={(e) => e.preventDefault()} // keep focus in the input while picking
         >
-          {matches.map((p, i) => (
+          {matches.map((p, i) => [
+            i === 0 && recentCount > 0 && (
+              <li key="recent" role="presentation" className="px-3 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Recent
+              </li>
+            ),
+            i === recentCount && recentCount > 0 && (
+              <li key="all" role="presentation" className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                All products
+              </li>
+            ),
             <li
               key={p.id}
               id={`${listId}-${i}`}
@@ -100,8 +123,8 @@ export function ProductPicker({
                 {(p.category || p.code) && <span className="block truncate text-xs text-muted-foreground">{[p.category, p.code].filter(Boolean).join(" · ")}</span>}
               </span>
               <span className="shrink-0 text-xs text-muted-foreground">{p.unit}</span>
-            </li>
-          ))}
+            </li>,
+          ])}
           {!matches.length && (
             <li className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground">
               <PackageSearch className="size-4 shrink-0" aria-hidden /> Not in the product list — it&apos;ll be sent as you typed it.

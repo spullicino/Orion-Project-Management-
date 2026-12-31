@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchPicker } from "@/components/forms/search-picker";
 import { Copy, Plus, Trash2, UserMinus, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -85,14 +86,17 @@ export function MembersCard({ board, people }: { board: Board; people: Person[] 
         </ul>
         {candidates.length > 0 && (
           <div className="flex gap-2">
-            <NativeSelect aria-label="Person to add" value={toAdd} onChange={(e) => setToAdd(e.target.value)}>
-              <option value="">Choose a person to add…</option>
-              {candidates.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {fullName(p)} ({ROLE_LABEL[p.role]})
-                </option>
-              ))}
-            </NativeSelect>
+            <SearchPicker
+              className="min-w-0 flex-1"
+              aria-label="Person to add"
+              items={candidates.map((p) => ({ id: p.id, label: fullName(p), sub: ROLE_LABEL[p.role], person: true, avatarSrc: p.avatar_src ?? null }))}
+              value={toAdd || null}
+              onChange={(id) => setToAdd(id ?? "")}
+              placeholder="Choose a person to add"
+              title="Add someone to the project"
+              searchPlaceholder="Find a colleague"
+              recentKey="people"
+            />
             <Button disabled={!toAdd || pending} onClick={() => run(() => addMembers(board.project.id, [toAdd]), () => setToAdd(""))}>
               <UserPlus aria-hidden /> Add
             </Button>

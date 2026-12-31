@@ -1,18 +1,24 @@
 "use client";
 
-import { Camera, ImagePlus, Loader2, Plus, Send, Trash2, X } from "lucide-react";
+import { AlertCircle, Camera, FolderKanban, ImagePlus, Loader2, Plus, Send, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { editMaterialRequest, loadSuppliers } from "@/app/(app)/materials/actions";
 import { useOutbox } from "@/components/diary/outbox-provider";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Field, focusFirstError } from "@/components/forms/field";
+import { FormSheet, SheetSubmit } from "@/components/forms/form-sheet";
+import { QuickDate } from "@/components/forms/quick-date";
+import { SearchPicker } from "@/components/forms/search-picker";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { todayISO } from "@/lib/board";
 import { processPhoto, type ProcessedPhoto } from "@/lib/images/compress";
+import { pushRecent } from "@/lib/recents";
+import { cn } from "@/lib/utils";
+import { materialFormErrors } from "@/lib/validation/material-form";
 import { MAX_MATERIAL_PHOTOS } from "@/lib/validation/materials";
 import { COMMON_UNITS, type Product } from "@/types/materials";
 import { ProductPicker } from "./product-picker";
@@ -119,6 +125,8 @@ export function MaterialForm({
   const [processing, setProcessing] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [sentCount, setSentCount] = useState(0);
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
   const editing = start.mode === "edit";
@@ -145,14 +153,14 @@ export function MaterialForm({
     }
   }
 
-  async function submit() {
+  /** "Send" or "Send & add another" (keeps the project, needed-by and delivery details for the next one). */
+  async function submit(again = false) {
     setError(null);
-    const filled = items.filter((it) => it.name.trim() || it.quantity.trim());
-    if (!fixedProject && !projectId) return setError("Choose the project.");
-    if (!filled.length) return setError("Add at least one item.");
-    const bad = filled.find((it) => !it.name.trim() || !(Number(it.quantity) > 0));
-    if (bad) return setError("Each item needs a name and a quantity more than 0.");
+    const errs = materialFormErrors({ needProject: !fixedProject, projectId, items });
+    setErrors(errs);
+    if (Object.keys(errs).length) return focusFirstError(document.querySelector("[data-form-sheet]"));
     if (processing) return setError("Please wait — photos are still being prepared.");
+    const filled = items.filter((it) => it.name.trim() || it.quantity.trim());
     const clean = filled.map((it) => ({
       name: it.name.trim(),
       quantity: Number(it.quantity),
@@ -183,8 +191,18 @@ export function MaterialForm({
         });
         photos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
         toast.success("Request saved — sending now");
+        if (!fixedProject && projectId) pushRecent("projects", projectId);
       }
       onSaved?.();
+      if (again && !editing) {
+        // Next request for the same project: the items, photos and urgency start fresh.
+        setItems([blank()]);
+        setPhotos([]);
+        setUrgent(false);
+        setSentCount((n) => n + 1);
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>("[data-form-sheet] [role='combobox'][aria-label='Item 1']")?.focus());
+        return;
+      }
       onClose();
     } catch (e) {
       setError((e as Error).message || "Couldn't save the request on this phone.");
@@ -193,32 +211,74 @@ export function MaterialForm({
     }
   }
 
+  const title = editing ? "Edit material request" : start.copiedFrom ? "Reorder materials" : "New material request";
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        title={editing ? "Edit material request" : start.copiedFrom ? "Reorder materials" : "New material request"}
-        description={editing ? "You can change it until someone starts handling it." : "Say what you need on site. The project's managers are notified straight away."}
-        className="max-w-xl"
-      >
-        <div className="grid gap-4">
+    <FormSheet
+      open={open}
+      title={title}
+      description={
+        sentCount > 0
+          ? `${sentCount} sent — this is the next one${projectName ? ` for ${projectName}` : ""}.`
+          : editing
+            ? "You can change it until someone starts handling it."
+            : "Say what you need on site. The project's managers are notified straight away."
+      }
+      onClose={onClose}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit(false);
+      }}
+      busy={saving}
+      error={error}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          {!editing && (
+            <Button type="button" variant="outline" onClick={() => void submit(true)} disabled={saving} data-save-another>
+              <Plus aria-hidden /> Send &amp; add another
+            </Button>
+          )}
+          <SheetSubmit busy={saving} data-create-submit>
+            {!saving && <Send aria-hidden />} {editing ? "Save changes" : "Send request"}
+          </SheetSubmit>
+        </>
+      }
+    >
           {!fixedProject && (
-            <label className="grid gap-1 text-sm font-medium">
-              Project
-              <NativeSelect value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                <option value="">Choose the project…</option>
-                {(projects ?? []).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
+            <Field id="mf-project" label="Project" required error={errors.project}>
+              <SearchPicker
+                items={(projects ?? []).map((p) => ({ id: p.id, label: p.name, icon: FolderKanban }))}
+                value={projectId || null}
+                onChange={(id) => setProjectId(id ?? "")}
+                placeholder="Choose the project"
+                title="Which project?"
+                searchPlaceholder="Find a project"
+                recentKey="projects"
+                icon={FolderKanban}
+                clearable={false}
+                disabled={editing}
+              />
+            </Field>
           )}
 
           <fieldset className="grid gap-2">
-            <legend className="mb-1 text-sm font-medium">What do you need?</legend>
+            <legend className="mb-1 text-sm font-medium">
+              What do you need?
+              <span className="text-destructive" aria-hidden>
+                {" "}
+                *
+              </span>
+              <span className="sr-only"> (required)</span>
+            </legend>
+            {errors.items && (
+              <p className="flex items-start gap-1.5 text-sm text-destructive" data-invalid>
+                <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> {errors.items}
+              </p>
+            )}
             {items.map((it, i) => (
-              <div key={i} className="grid gap-2 rounded-xl border p-3">
+              <div key={i} className={cn("grid gap-2 rounded-xl border p-3", (errors[`items.${i}.name`] || errors[`items.${i}.quantity`]) && "border-destructive")} data-invalid={errors[`items.${i}.name`] || errors[`items.${i}.quantity`] ? "" : undefined}>
                 <div className="flex gap-2">
                   <ProductPicker
                     products={catalogue}
@@ -226,9 +286,10 @@ export function MaterialForm({
                     productId={it.product_id ?? null}
                     label={`Item ${i + 1}`}
                     onChange={({ name, product }) => setItem(i, product ? { name, product_id: product.id, unit: product.unit } : { name, product_id: null })}
+                    invalid={!!errors[`items.${i}.name`]}
                   />
                   {items.length > 1 && (
-                    <Button variant="ghost" size="icon" onClick={() => setItems((xs) => xs.filter((_, j) => j !== i))} aria-label={`Remove item ${i + 1}`}>
+                    <Button type="button" variant="ghost" size="icon" onClick={() => setItems((xs) => xs.filter((_, j) => j !== i))} aria-label={`Remove item ${i + 1}`}>
                       <Trash2 />
                     </Button>
                   )}
@@ -240,6 +301,7 @@ export function MaterialForm({
                     inputMode="decimal"
                     placeholder="Qty"
                     aria-label={`Quantity for item ${i + 1}`}
+                    aria-invalid={errors[`items.${i}.quantity`] ? true : undefined}
                     className="w-24"
                   />
                   <div className="w-32">
@@ -256,6 +318,11 @@ export function MaterialForm({
                     <Input value={it.unit} onChange={(e) => setItem(i, { unit: e.target.value })} placeholder="Unit" aria-label={`Custom unit for item ${i + 1}`} maxLength={20} className="w-24" />
                   )}
                 </div>
+                {(errors[`items.${i}.name`] || errors[`items.${i}.quantity`]) && (
+                  <p className="flex items-start gap-1.5 text-sm text-destructive">
+                    <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> {[errors[`items.${i}.name`], errors[`items.${i}.quantity`]].filter(Boolean).join(" ")}
+                  </p>
+                )}
                 <Input value={it.note} onChange={(e) => setItem(i, { note: e.target.value })} placeholder="Note (optional) — size, colour, brand…" aria-label={`Note for item ${i + 1}`} maxLength={300} />
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm text-muted-foreground">Get it from</span>
@@ -285,35 +352,32 @@ export function MaterialForm({
                 <option key={x} value={x} />
               ))}
             </datalist>
-            <Button variant="outline" className="justify-self-start" onClick={() => setItems((xs) => [...xs, blank()])} disabled={items.length >= 100}>
+            <Button type="button" variant="outline" className="justify-self-start" onClick={() => setItems((xs) => [...xs, blank()])} disabled={items.length >= 100}>
               <Plus aria-hidden /> Add another item
             </Button>
           </fieldset>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-sm font-medium">
-              Needed by
-              <Input type="date" placeholder="Any time" value={neededBy} min={editing ? undefined : todayISO()} onChange={(e) => setNeededBy(e.target.value)} />
-            </label>
-            <label className="flex items-center gap-3 self-end rounded-lg border px-3 py-2">
-              <Switch checked={urgent} onCheckedChange={setUrgent} />
-              <span className="text-sm font-medium">Urgent</span>
-            </label>
-          </div>
-
-          <label className="grid gap-1 text-sm font-medium">
-            Delivery notes (optional)
-            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Deliver to the back gate, call Tina on arrival" maxLength={1000} rows={2} />
+          <Field id="mf-needed" label="Needed by">
+            <QuickDate value={neededBy} onChange={setNeededBy} noneLabel="Any time" min={editing ? undefined : todayISO()} label="Needed by" />
+          </Field>
+          <label className="flex min-h-11 items-center gap-3 rounded-lg border px-3 py-2">
+            <Switch checked={urgent} onCheckedChange={setUrgent} />
+            <span className="text-sm font-medium">Urgent</span>
+            <span className="text-xs text-muted-foreground">— the managers see it at the top</span>
           </label>
+
+          <Field id="mf-deliver" label="Deliver to / notes" hint="Optional — where on site, who to call.">
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Back gate, Level 2 — call Tina on arrival" maxLength={1000} rows={2} />
+          </Field>
 
           {!editing && (
             <div className="grid gap-2">
               <span className="text-sm font-medium">Photos (optional)</span>
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => camera.current?.click()}>
+                <Button type="button" variant="outline" onClick={() => camera.current?.click()}>
                   <Camera aria-hidden /> Take photo
                 </Button>
-                <Button variant="outline" onClick={() => gallery.current?.click()}>
+                <Button type="button" variant="outline" onClick={() => gallery.current?.click()}>
                   <ImagePlus aria-hidden /> From gallery
                 </Button>
                 <input ref={camera} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { void addPhotos(e.target.files); e.target.value = ""; }} />
@@ -340,17 +404,6 @@ export function MaterialForm({
             </div>
           )}
 
-          {error && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button onClick={submit} disabled={saving}>
-              {saving ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />} {editing ? "Save changes" : "Send request"}
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+    </FormSheet>
   );
 }

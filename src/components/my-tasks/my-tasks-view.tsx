@@ -16,6 +16,7 @@ import type { MyTask } from "@/types/board";
 import type { AppRole } from "@/types/database";
 import { GENERAL_STATUSES, type GeneralTask } from "@/types/general-tasks";
 import { GeneralTaskSheet, type PickClient, type PickPerson, type PickProject } from "./general-task-sheet";
+import { NewTaskSheet } from "./new-task-sheet";
 import { TaskItem } from "./my-tasks-list";
 
 type Item = { kind: "project"; task: MyTask; completed_at: string | null; done?: boolean; due_date: string | null } | { kind: "general"; task: GeneralTask; completed_at: string | null; due_date: string | null };
@@ -84,7 +85,9 @@ export function MyTasksView({
   clients,
   projects = [],
   openId,
+  initialProject = null,
 }: {
+  initialProject?: string | null;
   projectTasks: MyTask[];
   general: GeneralTask[] | null; // null: database update 0026 not run yet
   me: { id: string; role: AppRole };
@@ -258,10 +261,23 @@ export function MyTasksView({
         </div>
       )}
 
-      {open && (open === "new" || openTask) && (
+      {open === "new" && (
+        <NewTaskSheet
+          onClose={() => {
+            setOpen(null);
+            if (openId) router.replace("/my-tasks", { scroll: false });
+          }}
+          onCreated={refresh}
+          people={people}
+          clients={clients}
+          projects={projects}
+          initialProject={initialProject}
+        />
+      )}
+      {open && open !== "new" && openTask && (
         <GeneralTaskSheet
           key={open}
-          task={open === "new" ? null : openTask}
+          task={openTask}
           open
           onClose={() => {
             setOpen(null);

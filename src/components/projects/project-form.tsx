@@ -1,11 +1,12 @@
 "use client";
 
-import { Loader2, Wrench } from "lucide-react";
+import { Building2, Loader2, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { createProject, updateProject } from "@/app/(app)/projects/actions";
+import { SearchPicker } from "@/components/forms/search-picker";
 import { UserAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -128,13 +129,17 @@ export function ProjectForm({
 
       <div className="grid gap-5 sm:grid-cols-2">
         <FormField id="client" label="Customer (optional)">
-          <NativeSelect value={clientChoice} onChange={(e) => setClientChoice(e.target.value)}>
-            <option value="">No customer</option>
-            {customers.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-            <option value={NEW_CLIENT}>+ New customer…</option>
-          </NativeSelect>
+          <SearchPicker
+            items={customers.map((c) => ({ id: c.id, label: c.name, icon: Building2 }))}
+            value={clientChoice && clientChoice !== NEW_CLIENT ? clientChoice : null}
+            onChange={(id) => setClientChoice(id ?? "")}
+            placeholder={clientChoice === NEW_CLIENT ? "New customer (below)" : "No customer"}
+            title="Choose a customer"
+            searchPlaceholder="Find a customer"
+            recentKey="customers"
+            icon={Building2}
+            addNew={{ label: "New customer", onAdd: () => setClientChoice(NEW_CLIENT) }}
+          />
         </FormField>
         <FormField id="code" label="Project code (optional)">
           <Input name="code" defaultValue={project?.code ?? ""} maxLength={40} placeholder="e.g. SLM-014" />

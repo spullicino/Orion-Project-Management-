@@ -214,8 +214,9 @@ export function createActions(a: Access, opts: { pathname?: string; desktop?: bo
   const ctx = createContext(opts.pathname ?? "");
   const p = ctx.projectId;
   const out: CreateAction[] = [];
-  if (tech && p) out.push({ key: "task", label: "Task", description: "Add it on this project's Board", href: `/projects/${p}/board`, icon: SquareCheckBig });
-  else if (manager) out.push({ key: "task", label: "Task", description: "In a project, or a general task", href: "/my-tasks?general=new", icon: SquareCheckBig });
+  // Managers get the New task form (the project filled in when inside one); technicians add on the Board.
+  if (manager) out.push({ key: "task", label: "Task", description: p ? "For this project" : "In a project, or a general task", href: p ? `/my-tasks?general=new&project=${p}` : "/my-tasks?general=new", icon: SquareCheckBig });
+  else if (tech && p) out.push({ key: "task", label: "Task", description: "Add it on this project's Board", href: `/projects/${p}/board`, icon: SquareCheckBig });
   else if (tech) out.push({ key: "task", label: "Task", description: "Open a project and add it on its board", href: "/projects", icon: SquareCheckBig });
   if (a.aftersales)
     out.push(

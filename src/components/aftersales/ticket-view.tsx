@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchPickerButton } from "@/components/forms/search-picker";
 import { ArrowLeft, Building2, CalendarPlus, CircleDot, Clock, FileText, FolderKanban, Hand, Loader2, Lock, Mail, MapPin, MessageSquareReply, Paperclip, Pencil, Phone, Send, Trash2, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -303,17 +304,21 @@ export function TicketView({
     </SelectButton>
   );
   const assignSelect = (label: string, className?: string) => (
-    <SelectButton label={label} icon={UserRound} value={ticket.assigned_to ?? ""} disabled={saving === "assigned"} onChange={(v) => save("assigned", { assigned_to: v || null }, v ? `Assigned to ${v === meId ? "you" : (lookups.people.find((p) => p.id === v)?.name ?? "them")}` : "Unassigned")} className={className} data-ticket-assign>
-      <option value="">Not assigned</option>
-      {lookups.people.some((p) => p.id === meId) && <option value={meId}>Me</option>}
-      {lookups.people
-        .filter((p) => p.id !== meId)
-        .map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-    </SelectButton>
+    // Searchable, recent first (Prompt 10) — no long dropdown of everyone.
+    <SearchPickerButton
+      label={label}
+      icon={UserRound}
+      items={lookups.people.map((p) => ({ id: p.id, label: p.id === meId ? `${p.name} (me)` : p.name, person: true }))}
+      value={ticket.assigned_to}
+      onChange={(v) => save("assigned", { assigned_to: v || null }, v ? `Assigned to ${v === meId ? "you" : (lookups.people.find((p) => p.id === v)?.name ?? "them")}` : "Unassigned")}
+      title={`Who should handle ${ticketRef(ticket.number)}?`}
+      searchPlaceholder="Find a colleague"
+      recentKey="people"
+      noneLabel="Not assigned"
+      disabled={saving === "assigned"}
+      className={className}
+      data-ticket-assign
+    />
   );
   const overflow: OverflowItem[] = [
     { key: "subject", label: "Change the subject", icon: Pencil, onSelect: () => setEditSubject(true) },

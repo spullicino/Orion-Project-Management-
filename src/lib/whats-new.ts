@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-04-forms",
+    date: "2027-01-04",
+    title: "✍️ Shorter forms, quicker picks",
+    body: "New project, task, ticket and material request now open the same way: a window on a computer, a sheet from the bottom on a phone, with Create always on screen. Pick people, customers, sites, projects and products by searching — the ones you chose lately come first. Due dates are one tap (Today / Tomorrow / No date), the extras are under More options, and a missing field says what's wrong right beside it.",
+    help: "/help#forms",
+  },
+  {
     id: "2027-01-03-detail-pages",
     date: "2027-01-03",
     title: "👆 The next step, always in reach",

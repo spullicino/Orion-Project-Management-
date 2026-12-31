@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/layout/page-header";
-import { ProjectForm } from "@/components/projects/project-form";
-import { Card, CardContent } from "@/components/ui/card";
+import { NewProjectSheet } from "@/components/projects/new-project-sheet";
 import { requireRole } from "@/lib/auth/session";
 import { listActivePeople, listCustomerOptions, listProjects } from "@/lib/data/projects";
 
@@ -19,17 +18,13 @@ export default async function NewProjectPage() {
   return (
     <>
       <PageHeader title="New project" />
-      <Card className="max-w-3xl">
-        <CardContent className="p-5 md:p-6">
-          <ProjectForm
-            mode="create"
-            customers={clients}
-            meId={me.id}
-            sources={sources}
-            people={people.map((p) => ({ id: p.id, first_name: p.first_name, last_name: p.last_name, email: p.email, avatar_src: p.avatar_src, role: p.role }))}
-          />
-        </CardContent>
-      </Card>
+      {/* The same create pattern as everywhere: a window on computers, a bottom sheet on phones. */}
+      <NewProjectSheet
+        customers={clients}
+        meId={me.id}
+        sources={sources}
+        people={people.map((p) => ({ id: p.id, first_name: p.first_name, last_name: p.last_name, email: p.email, avatar_src: p.avatar_src, role: p.role }))}
+      />
     </>
   );
 }

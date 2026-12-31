@@ -71,7 +71,7 @@ async function afterResolved(ticketId: string, before: string | undefined, tell:
   return Object.values(QUIET).includes(res.reason as (typeof QUIET)[keyof typeof QUIET]) ? {} : { emailSkipped: res.reason };
 }
 
-export async function createTicket(input: unknown): Promise<Result<{ number: number }>> {
+export async function createTicket(input: unknown): Promise<Result<{ number: number; id: string }>> {
   const me = await member();
   if (!me) return fail(NO_ACCESS);
   const parsed = newTicketSchema.safeParse(input);
@@ -94,7 +94,8 @@ export async function createTicket(input: unknown): Promise<Result<{ number: num
   }
   queuePush();
   refresh();
-  return { ok: true, data: { number: data.number } };
+  // The id too: the New ticket form attaches its photos to the ticket straight after.
+  return { ok: true, data: { number: data.number, id: data.id } };
 }
 
 export async function updateTicket(id: string, patch: unknown, opts: { tellCustomer?: boolean; closingText?: string } = {}): Promise<Result<ResolvedEmail>> {

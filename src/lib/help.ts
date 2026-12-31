@@ -100,6 +100,44 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "forms",
+    title: "Creating things: forms and pickers",
+    icon: "SquarePen",
+    summary: "New project, task, ticket and material request all work the same way — the essentials first, the button always on screen.",
+    where: "+ Create, New project, New task, New ticket, Request materials",
+    guides: [
+      {
+        title: "Fill in a form",
+        steps: [
+          "Fields marked with a red * are needed; everything else can wait. Extras (template, code, priority, category…) are under **More options**.",
+          "The **Create** button (or Send / Open ticket) stays at the bottom of the form — no scrolling to find it. **Cancel** is beside it.",
+          "If something's missing, the field turns red and says what to fix right beside it. Nothing you typed is lost.",
+          "Dates are one tap: **Today**, **Tomorrow** or **No date** — or pick another day. A new project starts today unless you change it.",
+        ],
+      },
+      {
+        title: "Pick a person, customer or project",
+        steps: [
+          "Tap the field and start typing a name — the list narrows as you type. Arrow keys and Enter work on a computer.",
+          "The ones you picked lately are listed first, under **Recent** (remembered on this device only).",
+          "For a project's team, tick everyone you need and tap **Done**; remove someone with the × on their name.",
+          "Customer not there? Tap **New customer** at the bottom of the list.",
+        ],
+      },
+      {
+        title: "Material requests",
+        steps: [
+          "Search the product list (products you asked for lately come first), or type something that isn't in it.",
+          "**Send & add another** sends this request and starts the next one for the same project, keeping Needed by and Deliver to.",
+        ],
+      },
+      {
+        title: "Drafts",
+        steps: ["There's no Save draft. A material request or daily update made without signal waits on your phone and sends itself later; other forms need a connection to save."],
+      },
+    ],
+  },
+  {
     id: "details",
     title: "Ticket, task and project pages",
     icon: "PanelTop",

@@ -1,0 +1,164 @@
+"use client";
+
+import { Building2, LayoutTemplate } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+import { createProject } from "@/app/(app)/projects/actions";
+import { Field, focusFirstError, MoreOptions } from "@/components/forms/field";
+import { FormSheet, SheetSubmit } from "@/components/forms/form-sheet";
+import { MultiSearchPicker, SearchPicker, type PickItem } from "@/components/forms/search-picker";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { todayISO } from "@/lib/board";
+import type { CustomerOption } from "@/lib/data/projects";
+import { pushRecent } from "@/lib/recents";
+import { fullName } from "@/lib/utils";
+import { createProjectSchema } from "@/lib/validation/projects";
+import { fieldErrors } from "@/lib/validation/field-errors";
+import { ColorPicker } from "./color-picker";
+
+type Person = { id: string; first_name: string; last_name: string; email: string; avatar_src: string | null; role: string };
+type Source = { id: string; name: string; is_template: boolean };
+
+/**
+ * New project — the one create pattern (window on computers, bottom sheet on phones, Create always on
+ * screen). Essentials first: name, customer, dates (starts today), who works on it. Template, code,
+ * colour and description are under More options.
+ */
+export function NewProjectSheet({ customers, people, sources, meId }: { customers: CustomerOption[]; people: Person[]; sources: Source[]; meId: string }) {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [newClient, setNewClient] = useState<string | null>(null);
+  const [start, setStart] = useState(todayISO());
+  const [end, setEnd] = useState("");
+  const [members, setMembers] = useState<string[]>([]);
+  const [sourceId, setSourceId] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [color, setColor] = useState("#2d57a3");
+  const [description, setDescription] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const customerItems: PickItem[] = customers.map((c) => ({ id: c.id, label: c.name, sub: c.kind === "person" ? "Private person" : null, icon: Building2 }));
+  const peopleItems: PickItem[] = people.filter((p) => p.id !== meId).map((p) => ({ id: p.id, label: fullName(p), sub: p.role.charAt(0).toUpperCase() + p.role.slice(1), person: true, avatarSrc: p.avatar_src, keywords: p.email }));
+  const sourceItems: PickItem[] = sources.map((s) => ({ id: s.id, label: s.name, sub: s.is_template ? "Template" : "Copy of a project", icon: LayoutTemplate }));
+  const close = () => router.push("/projects");
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError(null);
+    const values = {
+      name,
+      code,
+      description,
+      customer_id: newClient !== null ? null : customerId,
+      new_client_name: newClient,
+      start_date: start,
+      end_date: end,
+      color,
+      status: "active",
+      source_id: sourceId,
+      member_ids: members,
+    };
+    const parsed = createProjectSchema.safeParse(values);
+    const errs: Record<string, string> = parsed.success ? {} : fieldErrors(parsed.error);
+    if (newClient !== null && !newClient.trim()) errs.new_client_name = "Write the new customer's name";
+    setErrors(errs);
+    if (Object.keys(errs).length) return focusFirstError(document.querySelector("[data-form-sheet]"));
+    setBusy(true);
+    const res = await createProject(values);
+    setBusy(false);
+    // Nothing typed is lost on an error: the form stays as it is.
+    if (!res.ok) return setFormError(res.error);
+    if (members.length) pushRecent("people", members);
+    if (customerId) pushRecent("customers", customerId);
+    toast.success("Project created");
+    router.push(`/projects/${res.data!.id}/board`);
+  }
+
+  const err = (k: string) => errors[k] ?? null;
+  return (
+    <FormSheet
+      title="New project"
+      description="You're added to it automatically. Everything can be changed later in its Settings."
+      onClose={close}
+      onSubmit={submit}
+      busy={busy}
+      size="lg"
+      error={formError}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={close} disabled={busy}>
+            Cancel
+          </Button>
+          <SheetSubmit busy={busy} data-create-submit>
+            Create project
+          </SheetSubmit>
+        </>
+      }
+    >
+      <div className="grid gap-4 md:grid-cols-2 md:gap-x-6">
+        <div className="grid content-start gap-4">
+          <Field id="np-name" label="Project name" required error={err("name")}>
+            <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={160} placeholder="e.g. Sliema Apartment Refurbishment" autoFocus />
+          </Field>
+          <Field id="np-customer" label="Customer" hint={newClient === null ? "Optional. Search by name, or add a new one." : undefined} error={err("customer_id")}>
+            <SearchPicker
+              items={customerItems}
+              value={newClient !== null ? null : customerId}
+              onChange={(id) => {
+                setCustomerId(id);
+                setNewClient(null);
+              }}
+              placeholder={newClient !== null ? "New customer (below)" : "Choose a customer"}
+              title="Choose a customer"
+              searchPlaceholder="Find a customer"
+              recentKey="customers"
+              icon={Building2}
+              addNew={{ label: "New customer", onAdd: (typed) => (setCustomerId(null), setNewClient(typed)) }}
+            />
+          </Field>
+          {newClient !== null && (
+            <Field id="np-new-client" label="New customer's name" required error={err("new_client_name")} hint="Added to the customer list — Aftersales can add their contacts and sites.">
+              <Input value={newClient} onChange={(e) => setNewClient(e.target.value)} maxLength={160} autoFocus />
+            </Field>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <Field id="np-start" label="Start date" error={err("start_date")}>
+              <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+            </Field>
+            <Field id="np-end" label="End date" error={err("end_date")}>
+              <Input type="date" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} />
+            </Field>
+          </div>
+        </div>
+        <Field id="np-members" label="Who works on it?" hint="Search by name. Recent picks come first." error={err("member_ids")}>
+          <MultiSearchPicker items={peopleItems} value={members} onChange={setMembers} placeholder="Add people" title="Who works on this project?" searchPlaceholder="Find a colleague" recentKey="people" />
+        </Field>
+      </div>
+
+      <MoreOptions summary={[sourceId ? sourceItems.find((s) => s.id === sourceId)?.label : null, code || null].filter(Boolean).join(" · ") || "template, code, colour, description"}>
+        {sources.length > 0 && (
+          <Field id="np-source" label="Start from" hint="Copies the groups, tasks, statuses and checklists. Dates move to the new start date.">
+            <SearchPicker items={sourceItems} value={sourceId} onChange={setSourceId} placeholder="A blank project" title="Start from a template or project" searchPlaceholder="Find a template or project" icon={LayoutTemplate} />
+          </Field>
+        )}
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field id="np-code" label="Project code" error={err("code")}>
+            <Input value={code} onChange={(e) => setCode(e.target.value)} maxLength={40} placeholder="e.g. SLM-014" />
+          </Field>
+          <Field id="np-color" label="Colour" as="fieldset">
+            <ColorPicker value={color} onChange={setColor} />
+          </Field>
+        </div>
+        <Field id="np-description" label="Description" error={err("description")}>
+          <Textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={8000} rows={3} placeholder="Scope, site address, key contacts…" />
+        </Field>
+      </MoreOptions>
+    </FormSheet>
+  );
+}
