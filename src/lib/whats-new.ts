@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-25-front-page",
+    date: "2027-01-25",
+    title: "🏠 A new front page",
+    body: "Opening the app address when you're signed out now shows a front page: what Orion Projects does for technicians, managers, admins and customers, sample screens, and the sign-in box right there (on a phone, just under the headline). Signed in? You still go straight to Today. Sign-in, Forgot password and links into the app work as before.",
+    help: "/help#getting-started",
+  },
+  {
     id: "2027-01-24-photo-markup",
     date: "2027-01-24",
     title: "🖍️ Mark up photos",

@@ -38,8 +38,8 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Sign in",
         steps: [
-          "Open the app address in your browser.",
-          "Type your email and password and tap **Sign in** — or tap **Continue with Google**.",
+          "Open the app address in your browser. The front page shows what Orion Projects does, with the sign-in box on the right (on a phone, just under the headline — or tap **Sign in** at the top).",
+          "Type your email and password and tap **Sign in** — or tap **Continue with Google**. Already signed in? You go straight to **Today**.",
           "Leave **Keep me signed in on this device** ticked on your own phone. Untick it on a shared computer.",
         ],
         tip: "Forgot your password? Tap **Forgot password?** on the sign-in page and we'll email you a link.",
@@ -47,7 +47,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Create an account",
         steps: [
-          "On the sign-in page tap **Create an account**.",
+          "On the front page (or the sign-in page) tap **Create an account** under the sign-in box.",
           "Fill in your name, email and a password, then tap **Create account**.",
           "Open the email we send you and tap the confirmation link.",
           "Wait for an administrator to approve you — you'll see an “Almost there!” page until then.",

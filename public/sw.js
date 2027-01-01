@@ -71,8 +71,9 @@ async function handleNavigation(event) {
       new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), NETWORK_TIMEOUT_MS)),
     ]));
     const finalPath = new URL(network.url || req.url).pathname;
-    if (finalPath === "/login" || finalPath === "/pending") {
+    if (finalPath === "/login" || finalPath === "/pending" || finalPath === "/") {
       // Signed out (or not approved): forget saved private pages on this device.
+      // ("/" only answers with a page when signed out — signed-in visits go on to /home.)
       event.waitUntil(clearUserData());
     } else if (network.ok && (network.headers.get("content-type") || "").includes("text/html")) {
       const copy = network.clone();
