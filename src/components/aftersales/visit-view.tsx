@@ -1,5 +1,8 @@
 "use client";
 
+import { MarkedBadge, MarkUpButton } from "@/components/markup/markup";
+import { PendingTray } from "@/components/markup/pending-tray";
+import { isMarkedName } from "@/lib/markup";
 import { getLocation } from "@/lib/geo";
 import { ArrowLeft, Camera, Car, CheckCircle2, CloudOff, FileText, Loader2, Mail, Monitor, Pause, Play, Plus, RotateCcw, Square, TimerReset, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -105,6 +108,7 @@ export function VisitView({
   const [materials, setMaterials] = useState<Material[]>(visit.materials);
   const [draft, setDraft] = useState({ description: "", quantity: "1", unit: "" });
   const [queued, setQueued] = useState(0);
+  const [pending, setPending] = useState<{ role: "photo_before" | "photo_after" | "photo"; files: File[] } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [now, setNow] = useState(nowMs);
   const [signing, setSigning] = useState(false);
@@ -456,12 +460,30 @@ export function VisitView({
           {visit.photos.length > 0 ? (
             <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
               {visit.photos.map((p) => (
-                <li key={p.id}>
+                <li key={p.id} className="relative">
                   <a href={`/api/aftersales-files/${p.id}`} target="_blank" rel="noreferrer" className="grid gap-1 text-xs">
                     {/* eslint-disable-next-line @next/next/no-img-element -- private file through our own link */}
                     <img src={`/api/aftersales-files/${p.id}`} alt={p.file_name} className="aspect-square w-full rounded-lg border object-cover" loading="lazy" />
-                    <span className="text-muted-foreground">{p.role === "photo_before" ? "Before" : p.role === "photo_after" ? "After" : "Photo"}</span>
+                    <span className="flex items-center gap-1 text-muted-foreground">
+                      {p.role === "photo_before" ? "Before" : p.role === "photo_after" ? "After" : "Photo"}
+                      {isMarkedName(p.file_name) && <MarkedBadge />}
+                    </span>
                   </a>
+                  {/* A new marked copy on this visit, same Before/After; the original stays. */}
+                  {editable && (
+                    <MarkUpButton
+                      overlay
+                      className="absolute right-1 top-1"
+                      source={{ url: `/api/aftersales-files/${p.id}`, name: p.file_name }}
+                      onMarked={async (m) => {
+                        const role = p.role === "photo_before" || p.role === "photo_after" ? p.role : "photo";
+                        if (await uploadTicketFile(ticket.id, m, null, { visit_id: visit.id, file_role: role })) {
+                          toast.success("Marked copy added — the original is kept.");
+                          router.refresh();
+                        }
+                      }}
+                    />
+                  )}
                 </li>
               ))}
             </ul>
@@ -481,20 +503,37 @@ export function VisitView({
                     multiple
                     className="sr-only"
                     disabled={!!busy}
-                    onChange={async (e) => {
+                    onChange={(e) => {
                       const files = Array.from(e.target.files ?? []).slice(0, 6);
                       e.target.value = "";
                       if (!files.length) return;
-                      if (!navigator.onLine) return void toast.error("Photos need signal — take them now and add them when you're back online.");
-                      setBusy(role);
-                      for (const f of files) await uploadTicketFile(ticket.id, f, null, { visit_id: visit.id, file_role: role });
-                      setBusy(null);
-                      router.refresh();
+                      // Shown first, so a photo can be marked up before it's added (Prompt 17).
+                      setPending((p) => ({ role, files: p?.role === role ? [...p.files, ...files].slice(0, 12) : files }));
                     }}
                   />
                 </label>
               ))}
             </div>
+          )}
+          {editable && pending && (
+            <PendingTray
+              files={pending.files}
+              onChange={(files) => setPending(files.length ? { ...pending, files } : null)}
+              sending={busy === pending.role}
+              max={12}
+              sendLabel={`Add ${pending.files.length} ${pending.role === "photo_before" ? "before" : pending.role === "photo_after" ? "after" : ""} photo${pending.files.length === 1 ? "" : "s"}`.replace("  ", " ")}
+              onSend={async () => {
+                if (!navigator.onLine) return void toast.error("Photos need signal — keep them here and add them when you're back online.");
+                const { role, files } = pending;
+                setBusy(role);
+                // Only the ones that didn't go stay in the tray, so trying again never sends a photo twice.
+                const left: File[] = [];
+                for (const f of files) if (!(await uploadTicketFile(ticket.id, f, null, { visit_id: visit.id, file_role: role }))) left.push(f);
+                setBusy(null);
+                setPending(left.length ? { role, files: left } : null);
+                router.refresh();
+              }}
+            />
           )}
         </CardContent>
       </Card>

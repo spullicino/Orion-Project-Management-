@@ -713,6 +713,17 @@ export const HELP_TOPICS: HelpTopic[] = [
     where: "Daily Update",
     guides: [
       {
+        title: "Mark up a photo (arrows, circles, labels)",
+        steps: [
+          "Anywhere you add a photo — Daily Update, material requests, tickets, visits, task files and comments, chats and the customer portal — tap **Mark up** (the highlighter) on the photo before you send it.",
+          "Pick a tool: **Pen** to draw, **Arrow**, **Circle**, or **Text** (tap where the label goes, type it, tap **Add**). Choose a colour and a line width (thin, medium, thick).",
+          "Made a mistake? **Undo** / **Redo**, or **Clear** to start again (Undo brings the marks back). Pinch or use **+ / −** to zoom in; with two fingers (or the **Move** tool) you move around the photo.",
+          "Tap **Save marked copy**. The photo stays as it was and a second photo labelled **Marked** is added next to it — both are sent. Changed your mind? Tap **Use original** on the marked copy to remove it. **Cancel** closes without changing anything.",
+          "Already sent? Open the photo (in the Diary, a ticket's Files, a visit, a material request, a task's files or a chat) and tap **Mark up**: a new marked copy is added to the same update, ticket, request, task or chat. The original is never changed.",
+        ],
+        tip: "No signal? A marked photo waits on your phone with the update or request and sends with it — trying again never sends it twice. Marked copies can be seen by exactly the same people as the original. Keyboard: P pen, A arrow, O circle, T text, M move, Enter adds a mark in the middle and the arrow keys move it, Ctrl+Z undo.",
+      },
+      {
         title: "Comment on a daily update",
         steps: [
           "Under any daily update you can see, tap **Comment** (or **Comments (2)** when there are some).",

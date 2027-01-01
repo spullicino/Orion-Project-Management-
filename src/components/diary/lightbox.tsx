@@ -1,10 +1,12 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Highlighter, X } from "lucide-react";
 import { Dialog as D } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
+import { MarkedBadge, useMarkup } from "@/components/markup/markup";
+import { isMarkedName, MARKED_CAPTION } from "@/lib/markup";
 
-export type LightboxPhoto = { id: string; full_url?: string | null; thumb_url?: string | null; caption?: string | null; meta?: string };
+export type LightboxPhoto = { id: string; full_url?: string | null; thumb_url?: string | null; caption?: string | null; meta?: string; /** File name (Mark up names the copy after it). */ name?: string | null };
 
 /** Full-screen photo viewer: swipe or use the arrows / keyboard to move between photos. */
 export function Lightbox({
@@ -12,13 +14,20 @@ export function Lightbox({
   index,
   onClose,
   action,
+  markup,
 }: {
   photos: LightboxPhoto[];
   index: number | null;
   onClose: () => void;
   /** Optional button under the photo, e.g. "Go to message". */
   action?: { label: string; onClick: (photoIndex: number) => void };
+  /**
+   * Optional Mark up (Prompt 17): the viewer closes, the editor opens on this photo, and the new marked copy
+   * goes to `onMarked` to be saved on the same record. The original is never changed.
+   */
+  markup?: { onMarked: (file: File, photoIndex: number) => void | Promise<void> };
 }) {
+  const openMarkup = useMarkup();
   const [i, setI] = useState(index ?? 0);
   const touchX = useRef<number | null>(null);
   const touchY = useRef<number | null>(null);
@@ -118,11 +127,30 @@ export function Lightbox({
             )}
           </div>
           <div className="relative z-10 grid shrink-0 justify-items-center gap-3 p-4 pb-[max(env(safe-area-inset-bottom),1rem)]">
-            {(p?.caption || p?.meta) && <p className="text-center text-sm text-white/80">{[p?.caption, p?.meta].filter(Boolean).join(" · ")}</p>}
+            {(p?.caption === MARKED_CAPTION || isMarkedName(p?.name ?? "")) && <MarkedBadge />}
+            {((p?.caption && p.caption !== MARKED_CAPTION) || p?.meta) && (
+              <p className="text-center text-sm text-white/80">{[p?.caption === MARKED_CAPTION ? null : p?.caption, p?.meta].filter(Boolean).join(" · ")}</p>
+            )}
             <div className="flex flex-wrap justify-center gap-2">
               {action && (
                 <button type="button" onClick={() => action.onClick(i)} className={pill}>
                   {action.label}
+                </button>
+              )}
+              {markup && p?.full_url && (
+                <button
+                  type="button"
+                  className={pill}
+                  data-markup-open
+                  onClick={async () => {
+                    const at = i;
+                    const photo = p;
+                    onClose();
+                    const f = await openMarkup({ url: photo.full_url!, name: photo.name || `photo-${photo.id.slice(0, 8)}.jpg` });
+                    if (f) await markup.onMarked(f, at);
+                  }}
+                >
+                  <Highlighter className="size-4" aria-hidden /> Mark up
                 </button>
               )}
               {p?.full_url && (
@@ -142,7 +170,7 @@ export function Lightbox({
 }
 
 /** A grid of photo thumbnails; tapping one opens the lightbox. */
-export function PhotoGrid({ photos, meta, max }: { photos: LightboxPhoto[]; meta?: string; max?: number }) {
+export function PhotoGrid({ photos, meta, max, markup }: { photos: LightboxPhoto[]; meta?: string; max?: number; markup?: React.ComponentProps<typeof Lightbox>["markup"] }) {
   const [open, setOpen] = useState<number | null>(null);
   if (!photos.length) return null;
   const shown = max ? photos.slice(0, max) : photos;
@@ -160,6 +188,7 @@ export function PhotoGrid({ photos, meta, max }: { photos: LightboxPhoto[]; meta
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- signed URLs */}
               <img src={p.thumb_url ?? ""} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+              {(p.caption === MARKED_CAPTION || isMarkedName(p.name)) && <MarkedBadge className="pointer-events-none absolute bottom-1 left-1" />}
               {extra > 0 && idx === shown.length - 1 && (
                 <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/50 text-lg font-semibold text-white">+{extra}</span>
               )}
@@ -167,7 +196,7 @@ export function PhotoGrid({ photos, meta, max }: { photos: LightboxPhoto[]; meta
           </li>
         ))}
       </ul>
-      <Lightbox photos={photos.map((p) => ({ ...p, meta: p.meta ?? meta }))} index={open} onClose={() => setOpen(null)} />
+      <Lightbox photos={photos.map((p) => ({ ...p, meta: p.meta ?? meta }))} index={open} onClose={() => setOpen(null)} markup={markup} />
     </>
   );
 }

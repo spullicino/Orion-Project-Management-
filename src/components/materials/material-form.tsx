@@ -1,5 +1,6 @@
 "use client";
 
+import { PhotoTileMarkup } from "@/components/markup/markup";
 import { AlertCircle, Camera, FolderKanban, ImagePlus, Loader2, Plus, Send, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -198,7 +199,7 @@ export function MaterialForm({
           delivery_note: note.trim() || null,
           items: clean,
           copied_from: start.copiedFrom ?? null,
-          photos: photos.map((p) => ({ id: p.id, full: p.full, thumb: p.thumb, width: p.width, height: p.height, uploaded: false })),
+          photos: photos.map((p) => ({ id: p.id, full: p.full, thumb: p.thumb, width: p.width, height: p.height, uploaded: false, ...(p.markedOf ? { marked: true } : {}) })),
         });
         photos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
         toast.success("Request saved — sending now");
@@ -432,12 +433,20 @@ export function MaterialForm({
               {(photos.length > 0 || processing > 0) && (
                 <ul className="flex flex-wrap gap-2">
                   {photos.map((p) => (
-                    <li key={p.id} className="relative">
+                    <li key={p.id} className="relative size-24 overflow-hidden rounded-lg" data-pending-photo={p.markedOf ? "marked" : "original"}>
                       {/* eslint-disable-next-line @next/next/no-img-element -- local preview */}
-                      <img src={p.previewUrl} alt="" className="size-20 rounded-lg object-cover" />
-                      <button type="button" onClick={() => setPhotos((ps) => ps.filter((x) => x.id !== p.id))} className="absolute -right-2 -top-2 flex size-7 items-center justify-center rounded-full bg-foreground text-background" aria-label="Remove photo">
-                        <X className="size-4" />
+                      <img src={p.previewUrl} alt={p.markedOf ? "Marked copy" : "Photo"} className="size-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => setPhotos((ps) => ps.filter((x) => x.id !== p.id && x.markedOf !== p.id))}
+                        className="absolute right-0 top-0 flex size-11 items-center justify-center"
+                        aria-label={p.markedOf ? "Remove this marked copy" : "Remove photo"}
+                      >
+                        <span className="flex size-7 items-center justify-center rounded-full bg-foreground text-background">
+                          <X className="size-4" />
+                        </span>
                       </button>
+                      <PhotoTileMarkup photo={p} photos={photos} onChange={setPhotos} max={MAX_MATERIAL_PHOTOS} />
                     </li>
                   ))}
                   {processing > 0 && (

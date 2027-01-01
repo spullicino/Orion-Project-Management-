@@ -71,7 +71,15 @@ export const materialCommentSchema = z.object({ body: z.string().trim().min(1, "
 export const materialPhotoTicketSchema = z.object({
   request_id: uuid,
   photos: z
-    .array(z.object({ id: uuid, size: z.number().int().positive().max(MATERIAL_PHOTO_MAX_BYTES), thumb_size: z.number().int().positive().max(MATERIAL_PHOTO_MAX_BYTES) }))
+    .array(
+      z.object({
+        id: uuid,
+        size: z.number().int().positive().max(MATERIAL_PHOTO_MAX_BYTES),
+        thumb_size: z.number().int().positive().max(MATERIAL_PHOTO_MAX_BYTES),
+        /** A marked copy (Prompt 17): stored as "<id>-marked.jpg" so it's labelled Marked. */
+        marked: z.boolean().optional(),
+      }),
+    )
     .min(1)
     .max(MAX_MATERIAL_PHOTOS),
 });
@@ -79,7 +87,15 @@ export const materialPhotoTicketSchema = z.object({
 export const materialPhotoRegisterSchema = z.object({
   request_id: uuid,
   photos: z
-    .array(z.object({ id: uuid, width: z.number().int().positive().max(20000), height: z.number().int().positive().max(20000), size: z.number().int().positive() }))
+    .array(
+      z.object({
+        id: uuid,
+        width: z.number().int().positive().max(20000),
+        height: z.number().int().positive().max(20000),
+        size: z.number().int().positive(),
+        marked: z.boolean().optional(),
+      }),
+    )
     .min(1)
     .max(MAX_MATERIAL_PHOTOS),
 });

@@ -145,7 +145,7 @@ export async function loadTicket(supabase: Db, number: number): Promise<TicketDe
   if (!t) return null;
   const [{ data: messages }, { data: files }] = await Promise.all([
     supabase.from("as_messages").select("id, kind, author_id, from_name, from_email, body, email_status, email_to, email_error, gmail_id, created_at").eq("ticket_id", t.id).order("created_at").order("id"),
-    supabase.from("as_files").select("id, file_name, mime_type, size_bytes, uploaded_by, created_at").eq("ticket_id", t.id).order("created_at"),
+    supabase.from("as_files").select("id, file_name, mime_type, size_bytes, uploaded_by, created_at, message_id, visit_id, file_role").eq("ticket_id", t.id).order("created_at"),
   ]);
   const ids = [...new Set([t.created_by, ...(messages ?? []).map((m) => m.author_id), ...(files ?? []).map((f) => f.uploaded_by)].filter(Boolean) as string[])];
   const { data: people } = ids.length ? await supabase.from("profiles").select("id, first_name, last_name, email").in("id", ids) : { data: [] };

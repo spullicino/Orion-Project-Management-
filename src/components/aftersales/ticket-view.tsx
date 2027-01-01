@@ -1,5 +1,7 @@
 "use client";
 
+import { MarkedBadge, MarkUpButton, originalOfFile, PendingFileMarkup } from "@/components/markup/markup";
+import { canMarkUp, isMarkedName, withoutOriginal } from "@/lib/markup";
 import { SearchPickerButton } from "@/components/forms/search-picker";
 import { ArrowLeft, Building2, CalendarPlus, CircleDot, Clock, FileText, FolderKanban, Hand, Loader2, Lock, Mail, MapPin, MessageSquareReply, Paperclip, Pencil, Phone, Send, Trash2, UserRound, X } from "lucide-react";
 import Link from "next/link";
@@ -614,13 +616,29 @@ export function TicketView({
               <ul className="grid gap-1">
                 {ticket.files.map((f) => (
                   <li key={f.id} className="flex min-w-0 items-center gap-2">
-                    <a href={`/api/aftersales-files/${f.id}`} target="_blank" rel="noopener" className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-1 hover:bg-accent">
+                    <a href={`/api/aftersales-files/${f.id}`} target="_blank" rel="noopener" className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-2 rounded-lg px-1 py-1 hover:bg-accent">
                       <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                       <span className="min-w-0 flex-1 truncate text-sm font-medium text-primary">{f.file_name}</span>
-                      <span className="shrink-0 text-xs text-muted-foreground">
+                      {/* On phones this line goes under the name, so the name keeps the width. */}
+                      <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground max-sm:basis-full max-sm:pl-6">
+                        {isMarkedName(f.file_name) && <MarkedBadge />}
                         {size(f.size_bytes)} · {f.uploader ?? ""}
                       </span>
                     </a>
+                    {/* A new marked copy on the same ticket (and the same message or visit); the original stays. */}
+                    {canMarkUp(f.mime_type, f.file_name) && (
+                      <MarkUpButton
+                        source={{ url: `/api/aftersales-files/${f.id}`, name: f.file_name }}
+                        className="shrink-0"
+                        onMarked={async (m) => {
+                          const visit = f.visit_id ? { visit_id: f.visit_id, file_role: f.file_role === "photo_before" || f.file_role === "photo_after" ? f.file_role : ("photo" as const) } : undefined;
+                          if (await uploadTicketFile(ticket.id, m, f.message_id ?? null, visit)) {
+                            toast.success("Marked copy added — the original is kept.");
+                            router.refresh();
+                          }
+                        }}
+                      />
+                    )}
                     {(isManager || f.uploaded_by === meId) && (
                       <Button
                         variant="ghost"
@@ -692,9 +710,10 @@ export function TicketView({
               {files.length > 0 && (
                 <ul className="flex flex-wrap gap-2">
                   {files.map((f, i) => (
-                    <li key={`${f.name}-${i}`} className="inline-flex h-9 max-w-full items-center gap-1 rounded-full border bg-muted/50 pl-3 text-sm">
+                    <li key={`${f.name}-${i}`} className="inline-flex min-h-9 max-w-full flex-wrap items-center gap-1 rounded-full border bg-muted/50 pl-3 text-sm" data-pending-file={f.name}>
                       <span className="truncate">{f.name}</span>
-                      <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))} className="hit-44 flex size-9 items-center justify-center">
+                      <PendingFileMarkup file={f} files={files} onChange={setFiles} max={10} />
+                      <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(withoutOriginal(files, f, originalOfFile))} className="hit-44 flex size-9 items-center justify-center">
                         <X className="size-4" aria-hidden />
                       </button>
                     </li>

@@ -80,14 +80,14 @@ async function sendItem(item: OutboxItem, onProgress: (p: SyncProgress) => void)
   for (let i = 0; i < pending.length; i += PHOTO_BATCH) {
     const batch = pending.slice(i, i + PHOTO_BATCH);
     const tickets = await call(() =>
-      createPhotoUploads({ update_id: item.update_id, photos: batch.map((p) => ({ id: p.id, size: p.full.size, thumb_size: p.thumb.size })) }),
+      createPhotoUploads({ update_id: item.update_id, photos: batch.map((p) => ({ id: p.id, size: p.full.size, thumb_size: p.thumb.size, ...(p.marked ? { marked: true } : {}) })) }),
     );
     const urls = check(tickets);
     for (const photo of batch) {
       const t = urls.find((x) => x.id === photo.id)!;
       await uploadWithProgress(t.thumbUrl, photo.thumb, (n) => report(n));
       await uploadWithProgress(t.fullUrl, photo.full, (n) => report(photo.thumb.size + n));
-      const reg = await call(() => registerPhotos({ update_id: item.update_id, photos: [{ id: photo.id, width: photo.width, height: photo.height, size: photo.full.size }] }));
+      const reg = await call(() => registerPhotos({ update_id: item.update_id, photos: [{ id: photo.id, width: photo.width, height: photo.height, size: photo.full.size, ...(photo.marked ? { marked: true } : {}) }] }));
       check(reg);
       photo.uploaded = true;
       doneBytes += photo.full.size + photo.thumb.size;
@@ -143,14 +143,14 @@ async function sendMaterial(item: MaterialOutboxItem, onProgress: (p: SyncProgre
     const batch = pending.slice(i, i + PHOTO_BATCH);
     const urls = check(
       await call(() =>
-        createMaterialPhotoUploads({ request_id: item.client_ref, photos: batch.map((p) => ({ id: p.id, size: p.full.size, thumb_size: p.thumb.size })) }),
+        createMaterialPhotoUploads({ request_id: item.client_ref, photos: batch.map((p) => ({ id: p.id, size: p.full.size, thumb_size: p.thumb.size, ...(p.marked ? { marked: true } : {}) })) }),
       ),
     );
     for (const photo of batch) {
       const t = urls.find((x) => x.id === photo.id)!;
       await uploadWithProgress(t.thumbUrl, photo.thumb, (n) => report(n));
       await uploadWithProgress(t.fullUrl, photo.full, (n) => report(photo.thumb.size + n));
-      check(await call(() => registerMaterialPhotos({ request_id: item.client_ref, photos: [{ id: photo.id, width: photo.width, height: photo.height, size: photo.full.size }] })));
+      check(await call(() => registerMaterialPhotos({ request_id: item.client_ref, photos: [{ id: photo.id, width: photo.width, height: photo.height, size: photo.full.size, ...(photo.marked ? { marked: true } : {}) }] })));
       photo.uploaded = true;
       doneBytes += photo.full.size + photo.thumb.size;
       photosDone += 1;

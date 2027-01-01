@@ -21,12 +21,15 @@ export function ChatMedia({
   open,
   onClose,
   onGoToMessage,
+  onMarked,
   loader = loadChannelMedia,
 }: {
   channelId: string;
   open: boolean;
   onClose: () => void;
   onGoToMessage: (item: ChatMediaItem) => void;
+  /** Mark up a photo (Prompt 17): the marked copy is posted to the chat. Only where you can post. */
+  onMarked?: (file: File) => void;
   /** Overridable for the development preview. */
   loader?: typeof loadChannelMedia;
 }) {
@@ -165,10 +168,11 @@ export function ChatMedia({
         </div>
 
         <Lightbox
-          photos={(items.photos ?? []).map((a) => ({ id: a.id, full_url: a.url, thumb_url: a.thumb_url, meta: `${who(a)} · ${chatTime(a.created_at)}` }))}
+          photos={(items.photos ?? []).map((a) => ({ id: a.id, name: a.file_name, full_url: a.url, thumb_url: a.thumb_url, meta: `${who(a)} · ${chatTime(a.created_at)}` }))}
           index={viewing}
           onClose={() => setViewing(null)}
           action={{ label: "Go to message", onClick: (i) => items.photos?.[i] && go(items.photos[i]) }}
+          markup={onMarked ? { onMarked: (f) => (onMarked(f), onClose()) } : undefined}
         />
       </SheetContent>
     </Sheet>

@@ -61,7 +61,19 @@ export type TicketMessage = {
   email_error: string | null;
   created_at: string;
 };
-export type TicketFile = { id: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string | null; uploader: string | null; created_at: string };
+export type TicketFile = {
+  id: string;
+  file_name: string;
+  mime_type: string | null;
+  size_bytes: number | null;
+  uploaded_by: string | null;
+  uploader: string | null;
+  created_at: string;
+  /** Kept on a marked copy so it sits with the same message / visit (Prompt 17). */
+  message_id?: string | null;
+  visit_id?: string | null;
+  file_role?: "photo_before" | "photo_after" | "photo" | "report" | null;
+};
 
 export type TicketDetail = {
   id: string;

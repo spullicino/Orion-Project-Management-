@@ -1,3 +1,4 @@
+import { MarkupProvider } from "@/components/markup/markup";
 import { UnreadProvider } from "@/components/chat/unread-provider";
 import { InstallPrompt, OfflineBanner, OfflineWarmup } from "@/components/pwa/app-helpers";
 import { NotificationsProvider } from "@/components/notifications/notifications-provider";
@@ -43,6 +44,7 @@ export default async function AppLayout({
 
   return (
     <OutboxProvider userId={profile.id}>
+      <MarkupProvider>
       <UnreadProvider userId={profile.id} initial={unread}>
       <NotificationsProvider userId={profile.id} initial={notifCount}>
         <div className="flex min-h-dvh">
@@ -73,6 +75,7 @@ export default async function AppLayout({
         </div>
       </NotificationsProvider>
       </UnreadProvider>
+      </MarkupProvider>
     </OutboxProvider>
   );
 }

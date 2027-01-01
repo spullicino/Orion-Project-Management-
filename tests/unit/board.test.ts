@@ -79,7 +79,9 @@ describe("describeChange", () => {
   it("writes activity in plain language", () => {
     expect(describeChange("status_id", ["s1", "s2"], lookup)).toBe("changed status from Not started to Done");
     expect(describeChange("progress", [10, 60], lookup)).toBe("updated progress to 60%");
-    expect(describeChange("due_date", [null, "2026-03-05"], lookup)).toBe("set the due date to 5 Mar");
+    // The year shows only when it isn't this year, so this reads the same whatever the clock says.
+    const thisYear = new Date().getFullYear();
+    expect(describeChange("due_date", [null, `${thisYear}-03-05`], lookup)).toBe("set the due date to 5 Mar");
     expect(describeChange("status_id", ["s1", "zzz"], lookup)).toBe("changed status from Not started to a removed status");
   });
 });

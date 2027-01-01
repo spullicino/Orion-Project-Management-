@@ -1,5 +1,7 @@
 "use client";
 
+import { originalOfFile, PendingFileMarkup, PhotoTileMarkup } from "@/components/markup/markup";
+import { withoutOriginal } from "@/lib/markup";
 import { AlertCircle, Briefcase, Camera, FileText, FolderKanban, ImagePlus, Loader2, Package, Paperclip, Plus, Send, Ticket, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -258,6 +260,9 @@ export function DailyUpdateForm({
     }
   }
 
+  /** The files as a list of Files (for Mark up / Use original), keeping each one's id. */
+  const setDocFiles = (files: File[]) => setDocs((d) => files.map((file) => d.find((x) => x.file === file) ?? { id: crypto.randomUUID(), file }));
+
   function addDocs(files: FileList | null) {
     if (!files?.length) return;
     const list = Array.from(files);
@@ -269,11 +274,11 @@ export function DailyUpdateForm({
     setDocs((d) => [...d, ...ok.slice(0, Math.max(0, room)).map((file) => ({ id: crypto.randomUUID(), file }))]);
   }
 
+  /** Removing a photo also removes its marked copy. */
   function removePhoto(id: string) {
     setPhotos((ps) => {
-      const p = ps.find((x) => x.id === id);
-      if (p) URL.revokeObjectURL(p.previewUrl);
-      return ps.filter((x) => x.id !== id);
+      ps.filter((x) => x.id === id || x.markedOf === id).forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      return ps.filter((x) => x.id !== id && x.markedOf !== id);
     });
   }
 
@@ -316,7 +321,7 @@ export function DailyUpdateForm({
         hours: h,
         issues: issues.trim() || null,
         materials: groups.map((g) => ({ id: crypto.randomUUID(), needed_by: g.needed_by, items: g.items })),
-        photos: photos.map((p) => ({ id: p.id, full: p.full, thumb: p.thumb, width: p.width, height: p.height, uploaded: false })),
+        photos: photos.map((p) => ({ id: p.id, full: p.full, thumb: p.thumb, width: p.width, height: p.height, uploaded: false, ...(p.markedOf ? { marked: true } : {}) })),
         files: docs.map((d) => ({ id: d.id, blob: d.file, name: d.file.name.slice(0, 255), type: d.file.type, uploaded: false })),
       });
       safeStorage(() => localStorage.setItem(LAST_PROJECT, projectId), undefined);
@@ -426,17 +431,20 @@ export function DailyUpdateForm({
           {(photos.length > 0 || processing > 0) && (
             <ul className="mt-1 grid grid-cols-3 gap-2 sm:grid-cols-5">
               {photos.map((p) => (
-                <li key={p.id} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
+                <li key={p.id} className="relative aspect-square overflow-hidden rounded-lg bg-muted" data-pending-photo={p.markedOf ? "marked" : "original"}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- local preview */}
-                  <img src={p.previewUrl} alt="" className="size-full object-cover" />
+                  <img src={p.previewUrl} alt={p.markedOf ? "Marked copy" : "Photo"} className="size-full object-cover" />
                   <button
                     type="button"
                     onClick={() => removePhoto(p.id)}
-                    aria-label="Remove this photo"
-                    className="absolute right-1 top-1 flex size-9 items-center justify-center rounded-full bg-black/60 text-white"
+                    aria-label={p.markedOf ? "Remove this marked copy" : "Remove this photo"}
+                    className="absolute right-0 top-0 flex size-11 items-center justify-center text-white"
                   >
-                    <X className="size-4" />
+                    <span className="flex size-9 items-center justify-center rounded-full bg-black/60">
+                      <X className="size-4" />
+                    </span>
                   </button>
+                  <PhotoTileMarkup photo={p} photos={photos} onChange={setPhotos} max={MAX_PHOTOS_PER_UPDATE} />
                 </li>
               ))}
               {Array.from({ length: processing }).map((_, i) => (
@@ -462,7 +470,8 @@ export function DailyUpdateForm({
                   <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="min-w-0 flex-1 truncate py-2 text-sm">{d.file.name}</span>
                   <span className="shrink-0 text-xs text-muted-foreground">{fileSize(d.file.size)}</span>
-                  <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${d.file.name}`} onClick={() => setDocs((x) => x.filter((y) => y.id !== d.id))}>
+                  <PendingFileMarkup file={d.file} files={docs.map((x) => x.file)} onChange={setDocFiles} max={MAX_FILES_PER_UPDATE} />
+                  <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${d.file.name}`} onClick={() => setDocFiles(withoutOriginal(docs.map((x) => x.file), d.file, originalOfFile))}>
                     <X />
                   </Button>
                 </li>
@@ -638,17 +647,20 @@ export function DailyUpdateForm({
           {(photos.length > 0 || processing > 0) && (
             <ul className="mt-1 grid grid-cols-3 gap-2 sm:grid-cols-5">
               {photos.map((p) => (
-                <li key={p.id} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
+                <li key={p.id} className="relative aspect-square overflow-hidden rounded-lg bg-muted" data-pending-photo={p.markedOf ? "marked" : "original"}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- local preview */}
-                  <img src={p.previewUrl} alt="" className="size-full object-cover" />
+                  <img src={p.previewUrl} alt={p.markedOf ? "Marked copy" : "Photo"} className="size-full object-cover" />
                   <button
                     type="button"
                     onClick={() => removePhoto(p.id)}
-                    aria-label="Remove this photo"
-                    className="absolute right-1 top-1 flex size-9 items-center justify-center rounded-full bg-black/60 text-white"
+                    aria-label={p.markedOf ? "Remove this marked copy" : "Remove this photo"}
+                    className="absolute right-0 top-0 flex size-11 items-center justify-center text-white"
                   >
-                    <X className="size-4" />
+                    <span className="flex size-9 items-center justify-center rounded-full bg-black/60">
+                      <X className="size-4" />
+                    </span>
                   </button>
+                  <PhotoTileMarkup photo={p} photos={photos} onChange={setPhotos} max={MAX_PHOTOS_PER_UPDATE} />
                 </li>
               ))}
               {Array.from({ length: processing }).map((_, i) => (
@@ -674,7 +686,8 @@ export function DailyUpdateForm({
                   <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="min-w-0 flex-1 truncate py-2 text-sm">{d.file.name}</span>
                   <span className="shrink-0 text-xs text-muted-foreground">{fileSize(d.file.size)}</span>
-                  <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${d.file.name}`} onClick={() => setDocs((x) => x.filter((y) => y.id !== d.id))}>
+                  <PendingFileMarkup file={d.file} files={docs.map((x) => x.file)} onChange={setDocFiles} max={MAX_FILES_PER_UPDATE} />
+                  <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${d.file.name}`} onClick={() => setDocFiles(withoutOriginal(docs.map((x) => x.file), d.file, originalOfFile))}>
                     <X />
                   </Button>
                 </li>

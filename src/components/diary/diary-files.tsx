@@ -5,9 +5,12 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { createDailyFileUploads, deleteDailyFile, registerDailyFiles } from "@/app/(app)/daily-update/actions";
+import { MarkedBadge, MarkUpButton } from "@/components/markup/markup";
+import { PendingTray } from "@/components/markup/pending-tray";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { fileSize } from "@/lib/files";
+import { canMarkUp, isMarkedName } from "@/lib/markup";
 import { uploadWithProgress } from "@/lib/offline/upload";
 import { DAILY_FILE_MAX_BYTES, DAILY_FILE_TYPES, MAX_FILES_PER_UPDATE } from "@/lib/validation/diary";
 import type { DiaryFile } from "@/types/diary";
@@ -15,7 +18,18 @@ import type { DiaryFile } from "@/types/diary";
 export const dailyFileHref = (id: string, download = false) => `/api/daily-files/${id}${download ? "?download=1" : ""}`;
 
 /** One file: tap the name to open it (PDFs open in the phone's viewer), ⬇ to save it. */
-export function DailyFileRow({ file, onRemove, meta }: { file: Pick<DiaryFile, "id" | "file_name" | "size_bytes">; onRemove?: () => void; meta?: React.ReactNode }) {
+export function DailyFileRow({
+  file,
+  onRemove,
+  meta,
+  onMarked,
+}: {
+  file: Pick<DiaryFile, "id" | "file_name" | "size_bytes"> & { mime_type?: string | null };
+  onRemove?: () => void;
+  meta?: React.ReactNode;
+  /** Photos: Mark up makes a new marked copy (Prompt 17); the original stays. */
+  onMarked?: (marked: File) => void | Promise<void>;
+}) {
   return (
     <li className="flex items-center gap-2 rounded-lg border bg-card px-3 py-1">
       <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -29,6 +43,10 @@ export function DailyFileRow({ file, onRemove, meta }: { file: Pick<DiaryFile, "
           {meta}
         </span>
       </div>
+      {isMarkedName(file.file_name) && <MarkedBadge className="shrink-0" />}
+      {onMarked && canMarkUp(file.mime_type ?? null, file.file_name) && (
+        <MarkUpButton className="shrink-0" source={{ url: dailyFileHref(file.id), name: file.file_name }} onMarked={onMarked} />
+      )}
       <Button asChild variant="ghost" size="icon">
         <a href={dailyFileHref(file.id, true)} target="_blank" rel="noopener" aria-label={`Download ${file.file_name}`}>
           <Download />
@@ -50,16 +68,25 @@ export function DiaryFiles({ updateId, files, canAdd, canRemove }: { updateId: s
   const [uploading, setUploading] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
 
-  async function add(list: FileList | null) {
+  const [pending, setPending] = useState<File[]>([]);
+
+  /** Picked files wait in the tray first, so a photo can be marked up before it's added (Prompt 17). */
+  function pick(list: FileList | null) {
     if (!list?.length) return;
-    const chosen = Array.from(list);
+    // Read the files now: the picker is cleared straight after, which empties the list.
+    const picked = Array.from(list);
+    setPending((p) => [...p, ...picked]);
+  }
+
+  /** Uploads; resolves with the files that didn't go (so trying again never adds one twice). */
+  async function add(chosen: File[]): Promise<File[]> {
     const tooBig = chosen.filter((f) => f.size > DAILY_FILE_MAX_BYTES);
     if (tooBig.length) toast.error(`${tooBig.map((f) => f.name).join(", ")} ${tooBig.length === 1 ? "is" : "are"} larger than 50 MB.`);
     const room = MAX_FILES_PER_UPDATE - files.length;
     const ok = chosen.filter((f) => f.size > 0 && f.size <= DAILY_FILE_MAX_BYTES).slice(0, Math.max(0, room));
     if (!ok.length) {
       if (room <= 0) toast.warning(`An update can have up to ${MAX_FILES_PER_UPDATE} files.`);
-      return;
+      return [];
     }
     let added = 0;
     try {
@@ -80,6 +107,7 @@ export function DiaryFiles({ updateId, files, canAdd, canRemove }: { updateId: s
       setUploading(null);
       if (added) router.refresh();
     }
+    return ok.slice(added);
   }
 
   if (!files.length && !canAdd) return null;
@@ -91,6 +119,13 @@ export function DiaryFiles({ updateId, files, canAdd, canRemove }: { updateId: s
             <DailyFileRow
               key={f.id}
               file={f}
+              onMarked={
+                canAdd
+                  ? async (m) => {
+                      if (!(await add([m])).length) router.refresh();
+                    }
+                  : undefined
+              }
               onRemove={
                 canRemove(f)
                   ? async () => {
@@ -108,7 +143,8 @@ export function DiaryFiles({ updateId, files, canAdd, canRemove }: { updateId: s
       )}
       {canAdd && (
         <>
-          <input ref={picker} type="file" accept={DAILY_FILE_TYPES} multiple className="sr-only" tabIndex={-1} aria-label="Choose files to attach" onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
+          <input ref={picker} type="file" accept={DAILY_FILE_TYPES} multiple className="sr-only" tabIndex={-1} aria-label="Choose files to attach" onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
+          <PendingTray files={pending} onChange={setPending} sending={!!uploading} max={MAX_FILES_PER_UPDATE} onSend={async () => setPending(await add(pending))} />
           <Button type="button" variant="outline" size="sm" className="justify-self-start" disabled={!!uploading} onClick={() => picker.current?.click()}>
             {uploading ? <Loader2 className="animate-spin" aria-hidden /> : <Paperclip aria-hidden />}
             {uploading ?? "Add files"}

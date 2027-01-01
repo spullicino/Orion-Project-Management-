@@ -33,6 +33,9 @@ import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { MentionBox, MentionText, keptMentions, type MentionPerson } from "@/components/ui/mention-box";
 import { Textarea } from "@/components/ui/textarea";
 import { describeChange, shortDate, WAITING_CLASS, waitingTone } from "@/lib/board";
+import { MarkedBadge, MarkUpButton } from "@/components/markup/markup";
+import { PendingTray } from "@/components/markup/pending-tray";
+import { canMarkUp, isMarkedName } from "@/lib/markup";
 import { createClient } from "@/lib/supabase/client";
 import { cn, fullName } from "@/lib/utils";
 import { ATTACHMENT_MAX_BYTES } from "@/lib/validation/projects";
@@ -161,6 +164,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
   const [insert, setInsert] = useState<"above" | "below" | null>(null);
   const [checkItem, setCheckItem] = useState("");
   const [uploading, setUploading] = useState<string | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [pending, start] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
   const { confirm, dialog } = useConfirm();
@@ -302,9 +306,11 @@ function DrawerBody({ task }: { task: BoardTask }) {
     return true;
   }
 
-  async function upload(files: FileList | null) {
-    if (!files?.length) return;
-    for (const file of Array.from(files)) {
+  /** Uploads the files; resolves with the ones that didn't go (so trying again never sends one twice). */
+  async function upload(files: File[]): Promise<File[]> {
+    const failed: File[] = [];
+    if (!files.length) return failed;
+    for (const file of files) {
       if (file.size > ATTACHMENT_MAX_BYTES) {
         toast.error(`${file.name} is larger than 25 MB.`);
         continue;
@@ -320,12 +326,13 @@ function DrawerBody({ task }: { task: BoardTask }) {
         const saved = await saveAttachment({ taskId: task.id, path: ticket.data.path, fileName: file.name, size: file.size, contentType: file.type });
         if (!saved.ok) throw new Error(saved.error);
       } catch (e) {
+        failed.push(file);
         toast.error((e as Error).message);
       }
     }
     setUploading(null);
-    if (fileInput.current) fileInput.current.value = "";
     await load();
+    return failed;
   }
 
   const group = board.groups.find((g) => g.id === task.group_id);
@@ -645,7 +652,21 @@ function DrawerBody({ task }: { task: BoardTask }) {
               action={
                 perms.canEdit && (
                   <>
-                    <input ref={fileInput} type="file" multiple className="sr-only" tabIndex={-1} aria-label="Choose files to attach" id={`files-${task.id}`} onChange={(e) => upload(e.target.files)} />
+                    <input
+                      ref={fileInput}
+                      type="file"
+                      multiple
+                      className="sr-only"
+                      tabIndex={-1}
+                      aria-label="Choose files to attach"
+                      id={`files-${task.id}`}
+                      onChange={(e) => {
+                        // Shown first, so a photo can be marked up before it's added (Prompt 17).
+                        const picked = Array.from(e.target.files ?? []);
+                        e.target.value = "";
+                        setPendingFiles((fs) => [...fs, ...picked].slice(0, 20));
+                      }}
+                    />
                     <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()} disabled={!!uploading}>
                       {uploading ? <Loader2 className="animate-spin" aria-hidden /> : <Paperclip aria-hidden />}
                       {uploading ? "Uploading…" : "Add files"}
@@ -654,7 +675,19 @@ function DrawerBody({ task }: { task: BoardTask }) {
                 )
               }
             >
-              {detail.attachments.filter((a) => !a.comment_id).length === 0 && <p className="text-sm text-muted-foreground">No files yet.</p>}
+              {perms.canEdit && (
+                <PendingTray
+                  files={pendingFiles}
+                  onChange={setPendingFiles}
+                  sending={!!uploading}
+                  max={20}
+                  onSend={async () => {
+                    const left = await upload(pendingFiles);
+                    setPendingFiles(left);
+                  }}
+                />
+              )}
+              {detail.attachments.filter((a) => !a.comment_id).length === 0 && !pendingFiles.length && <p className="text-sm text-muted-foreground">No files yet.</p>}
               <ul className="grid gap-1">
                 {detail.attachments.filter((a) => !a.comment_id).map((a) => (
                   <li key={a.id} className="flex items-center gap-2 rounded-lg border px-3 py-1">
@@ -662,6 +695,17 @@ function DrawerBody({ task }: { task: BoardTask }) {
                     <a href={`/api/attachments/${a.id}`} target="_blank" rel="noopener" className="min-w-0 flex-1 truncate py-2 text-sm text-primary hover:underline">
                       {a.file_name}
                     </a>
+                    {isMarkedName(a.file_name) && <MarkedBadge className="shrink-0" />}
+                    {/* A new marked copy on this task; the original stays. */}
+                    {perms.canEdit && canMarkUp(a.mime_type, a.file_name) && (
+                      <MarkUpButton
+                        source={{ url: `/api/attachments/${a.id}`, name: a.file_name }}
+                        className="shrink-0"
+                        onMarked={async (m) => {
+                          if (!(await upload([m])).length) toast.success("Marked copy added — the original is kept.");
+                        }}
+                      />
+                    )}
                     <span className="hidden text-xs text-muted-foreground sm:inline">{a.size_bytes ? `${Math.max(1, Math.round(a.size_bytes / 1024))} KB` : ""}</span>
                     {/* A real link, opened straight from the tap: iPhones block windows opened after a wait. */}
                     <Button asChild variant="ghost" size="icon">
@@ -765,7 +809,11 @@ function DrawerBody({ task }: { task: BoardTask }) {
                       ) : (
                         <>
                           {c.body !== FILES_ONLY && <MentionText text={c.body} people={people} />}
-                          <CommentFileList files={files} href={(id) => `/api/attachments/${id}`} />
+                          <CommentFileList
+                            files={files}
+                            href={(id) => `/api/attachments/${id}`}
+                            onMarked={perms.canComment ?? perms.canEdit ? (m) => (setCommentFiles((fs) => [...fs, m].slice(0, 10)), toast.success("Marked copy added to your comment — send it to save.")) : undefined}
+                          />
                         </>
                       )}
                       {editing === c.id && progress && <p className="mt-1 text-xs text-muted-foreground">Uploading… {progress}</p>}
@@ -793,7 +841,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
                     void sendComment();
                   }}
                 >
-                  <PendingFiles files={commentFiles} onRemove={(i) => setCommentFiles((fs) => fs.filter((_, j) => j !== i))} />
+                  <PendingFiles files={commentFiles} onRemove={(i) => setCommentFiles((fs) => fs.filter((_, j) => j !== i))} onChange={setCommentFiles} />
                   <div className="flex items-end gap-2">
                     <input
                       ref={commentFileInput}

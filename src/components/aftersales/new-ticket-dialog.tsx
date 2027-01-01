@@ -1,5 +1,7 @@
 "use client";
 
+import { originalOfFile, PendingFileMarkup } from "@/components/markup/markup";
+import { withoutOriginal } from "@/lib/markup";
 import { Camera, ImagePlus, MapPin, Plus, UserRound, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -76,7 +78,11 @@ function NewTicketDialog({ lookups, presetCustomer, onClose }: { lookups: AsLook
   const sites = customer ? lookups.sites.filter((s) => s.customer_id === customer.id) : [];
   const siteItems: PickItem[] = sites.map((s) => ({ id: s.id, label: s.name, sub: s.address, icon: MapPin }));
   const peopleItems: PickItem[] = lookups.people.map((p) => ({ id: p.id, label: p.name, person: true }));
-  const addPhotos = (files: FileList | null) => setPhotos((ps) => [...ps, ...Array.from(files ?? [])].slice(0, 10));
+  const addPhotos = (files: FileList | null) => {
+    // Read the files now: the picker is cleared straight after, which empties the list.
+    const picked = Array.from(files ?? []);
+    setPhotos((ps) => [...ps, ...picked].slice(0, 10));
+  };
 
   const values = {
       subject,
@@ -173,9 +179,10 @@ function NewTicketDialog({ lookups, presetCustomer, onClose }: { lookups: AsLook
           {photos.length > 0 && (
             <ul className="flex flex-wrap gap-2">
               {photos.map((f, i) => (
-                <li key={`${f.name}-${i}`} className="inline-flex h-9 max-w-full items-center gap-1 rounded-full border bg-muted/50 pl-3 text-sm">
+                <li key={`${f.name}-${i}`} className="inline-flex min-h-9 max-w-full flex-wrap items-center gap-1 rounded-full border bg-muted/50 pl-3 text-sm" data-pending-file={f.name}>
                   <span className="truncate">{f.name}</span>
-                  <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setPhotos(photos.filter((_, j) => j !== i))} className="flex size-9 items-center justify-center">
+                  <PendingFileMarkup file={f} files={photos} onChange={setPhotos} max={10} />
+                  <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setPhotos(withoutOriginal(photos, f, originalOfFile))} className="hit-44 flex size-9 items-center justify-center">
                     <X className="size-4" aria-hidden />
                   </button>
                 </li>

@@ -3,7 +3,11 @@
 import { Loader2, X } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { useRouter } from "next/navigation";
 import { loadPhotos } from "@/app/(app)/daily-update/actions";
+import { MarkedBadge } from "@/components/markup/markup";
+import { addMarkedDailyPhoto } from "@/components/markup/upload-marked";
+import { MARKED_CAPTION } from "@/lib/markup";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatDate, fullName } from "@/lib/utils";
@@ -15,10 +19,14 @@ const PAGE = 60;
 export function PhotoGallery({
   projectId,
   initial,
+  canMarkUp = false,
 }: {
   projectId: string;
   initial: GalleryPhoto[];
+  /** Managers can add a marked copy to a photo's daily update (authors do it from the update itself). */
+  canMarkUp?: boolean;
 }) {
+  const router = useRouter();
   const [photos, setPhotos] = useState(initial);
   const [hasMore, setHasMore] = useState(initial.length >= PAGE);
   const [from, setFrom] = useState("");
@@ -119,7 +127,8 @@ export function PhotoGallery({
           </h2>
           <ul className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6">
             {d.photos.map(({ p, index }) => (
-              <li key={p.id}>
+              <li key={p.id} className="relative">
+                {p.caption === MARKED_CAPTION && <MarkedBadge className="pointer-events-none absolute bottom-1 left-1 z-[1]" />}
                 <button
                   type="button"
                   onClick={() => setOpen(index)}
@@ -162,6 +171,19 @@ export function PhotoGallery({
         }))}
         index={open}
         onClose={() => setOpen(null)}
+        markup={
+          canMarkUp
+            ? {
+                onMarked: async (f, i) => {
+                  const err = await addMarkedDailyPhoto(photos[i].daily_update_id, f);
+                  if (err) return void toast.error(err);
+                  toast.success("Marked copy added — the original is kept.");
+                  if (from || to) fetchPage(from, to, null);
+                  else router.refresh();
+                },
+              }
+            : undefined
+        }
       />
     </div>
   );

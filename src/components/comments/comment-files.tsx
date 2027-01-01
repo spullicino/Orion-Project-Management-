@@ -2,7 +2,9 @@
 
 import { Download, FileText, Loader2, Paperclip, X } from "lucide-react";
 import { useRef, useState } from "react";
+import { MarkedBadge, MarkUpButton, originalOfFile, PendingFileMarkup } from "@/components/markup/markup";
 import { Button } from "@/components/ui/button";
+import { canMarkUp, isMarkedName, withoutOriginal } from "@/lib/markup";
 import { MentionBox, keptMentions, type MentionPerson } from "@/components/ui/mention-box";
 
 export type CommentFile = { id: string; file_name: string; mime_type: string | null };
@@ -12,8 +14,21 @@ export const FILES_ONLY = "📎";
 
 export const COMMENT_FILE_TYPES = "image/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx,.dwg,.txt,.csv,.zip";
 
-/** Photos, videos and files under a comment. With `onRemove`, each has a ✕ to take it off. */
-export function CommentFileList({ files, href, onRemove }: { files: CommentFile[]; href: (id: string) => string; onRemove?: (file: CommentFile) => void }) {
+/**
+ * Photos, videos and files under a comment. With `onRemove`, each has a ✕ to take it off. With `onMarked`,
+ * photos get Mark up: the new marked copy goes to the caller (e.g. into the comment box) — the original stays.
+ */
+export function CommentFileList({
+  files,
+  href,
+  onRemove,
+  onMarked,
+}: {
+  files: CommentFile[];
+  href: (id: string) => string;
+  onRemove?: (file: CommentFile) => void;
+  onMarked?: (marked: File, original: CommentFile) => void;
+}) {
   if (!files.length) return null;
   const remove = (f: CommentFile) =>
     onRemove && (
@@ -44,6 +59,10 @@ export function CommentFileList({ files, href, onRemove }: { files: CommentFile[
               {/* eslint-disable-next-line @next/next/no-img-element -- private file through our own link */}
               <img src={href(f.id)} alt={f.file_name} loading="lazy" className="size-20 rounded-lg border object-cover" />
             </a>
+            {isMarkedName(f.file_name) && <MarkedBadge className="absolute bottom-1 left-1" />}
+            {onMarked && canMarkUp(f.mime_type, f.file_name) && (
+              <MarkUpButton overlay className="absolute -bottom-2 -right-2 size-11" source={{ url: href(f.id), name: f.file_name }} onMarked={(m) => onMarked(m, f)} />
+            )}
             {remove(f)}
           </li>
         ) : (
@@ -68,20 +87,24 @@ export function CommentFileList({ files, href, onRemove }: { files: CommentFile[
   );
 }
 
-/** Files chosen but not sent yet, each with a ✕. */
-export function PendingFiles({ files, onRemove }: { files: File[]; onRemove: (index: number) => void }) {
+/**
+ * Files chosen but not sent yet, each with a ✕. With `onChange`, photos can be marked up first (Prompt 17):
+ * the marked copy sits next to its original and both are sent; ✕ on an original removes its copy too.
+ */
+export function PendingFiles({ files, onRemove, onChange, max = 10 }: { files: File[]; onRemove: (index: number) => void; onChange?: (next: File[]) => void; max?: number }) {
   if (!files.length) return null;
   return (
     <ul className="flex flex-wrap gap-2">
       {files.map((f, i) => (
-        <li key={`${f.name}-${i}`} className="inline-flex max-w-56 items-center gap-1 rounded-lg border bg-card py-1 pl-2 text-sm">
+        <li key={`${f.name}-${i}`} className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-lg border bg-card py-1 pl-2 text-sm" data-pending-file={f.name}>
           <Paperclip className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="truncate">{f.name}</span>
+          <span className="max-w-44 truncate">{f.name}</span>
+          {onChange && <PendingFileMarkup file={f} files={files} onChange={onChange} max={max} />}
           <button
             type="button"
             aria-label={`Remove ${f.name}`}
-            className="flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-accent"
-            onClick={() => onRemove(i)}
+            className="hit-44 flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-accent"
+            onClick={() => (onChange ? onChange(withoutOriginal(files, f, originalOfFile)) : onRemove(i))}
           >
             <X className="size-4" aria-hidden />
           </button>
@@ -156,8 +179,8 @@ export function CommentEditForm({
           if (e.key === "Escape") onCancel();
         }}
       />
-      <CommentFileList files={files} href={href} onRemove={(f) => void onRemoveFile(f)} />
-      <PendingFiles files={added} onRemove={(i) => setAdded((fs) => fs.filter((_, j) => j !== i))} />
+      <CommentFileList files={files} href={href} onRemove={(f) => void onRemoveFile(f)} onMarked={(m) => setAdded((fs) => [...fs, m].slice(0, 10))} />
+      <PendingFiles files={added} onRemove={(i) => setAdded((fs) => fs.filter((_, j) => j !== i))} onChange={setAdded} />
       <div className="flex flex-wrap items-center gap-2">
         <input
           ref={picker}

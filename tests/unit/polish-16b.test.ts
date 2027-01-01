@@ -134,6 +134,6 @@ describe("16B · Profile: Find a setting isn't cut off", () => {
     expect(s).toContain("e.g. leave, quiet, email, test");
   });
   it("What's new", () => {
-    expect(WHATS_NEW[0].id).toBe("2027-01-23-calmer-attention");
+    expect(WHATS_NEW.some((e) => e.id === "2027-01-23-calmer-attention")).toBe(true);
   });
 });

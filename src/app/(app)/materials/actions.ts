@@ -46,8 +46,9 @@ async function posterOrNull() {
   return me && me.status === "active" ? me : null;
 }
 
-const photoPaths = (projectId: string, requestId: string, photoId: string) => {
-  const full = `${projectId}/materials/${requestId}/${photoId}.jpg`;
+/** A marked copy (Prompt 17) is "<id>-marked.jpg", so it's labelled Marked wherever it's shown. */
+const photoPaths = (projectId: string, requestId: string, photoId: string, marked = false) => {
+  const full = `${projectId}/materials/${requestId}/${photoId}${marked ? "-marked" : ""}.jpg`;
   return { full, thumb: thumbPath(full) };
 };
 
@@ -113,7 +114,7 @@ export async function createMaterialPhotoUploads(input: unknown): Promise<Result
   }
   const tickets: { id: string; fullUrl: string; thumbUrl: string }[] = [];
   for (const p of parsed.data.photos) {
-    const paths = photoPaths(req.project_id, req.id, p.id);
+    const paths = photoPaths(req.project_id, req.id, p.id, p.marked);
     const [full, thumb] = await Promise.all([
       supabase.storage.from("project-files").createSignedUploadUrl(paths.full, { upsert: true }),
       supabase.storage.from("project-files").createSignedUploadUrl(paths.thumb, { upsert: true }),
@@ -136,7 +137,7 @@ export async function registerMaterialPhotos(input: unknown): Promise<Result> {
     id: p.id,
     request_id: req.id,
     project_id: req.project_id,
-    storage_path: photoPaths(req.project_id, req.id, p.id).full,
+    storage_path: photoPaths(req.project_id, req.id, p.id, p.marked).full,
     width: p.width,
     height: p.height,
     size_bytes: p.size,

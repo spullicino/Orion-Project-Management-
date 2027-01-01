@@ -2,7 +2,7 @@
 
 import { AlertTriangle, Camera, Clock, FolderInput, Loader2, MoreHorizontal, Package, Paperclip, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { deleteDailyUpdate, moveDailyUpdateToProject, updateDailyUpdate } from "@/app/(app)/daily-update/actions";
@@ -23,6 +23,7 @@ import type { DailyUpdate, LinkedMaterial } from "@/types/diary";
 import { DiaryComments } from "./diary-comments";
 import { DiaryFiles } from "./diary-files";
 import { PhotoGrid } from "./lightbox";
+import { addMarkedDailyPhoto } from "@/components/markup/upload-marked";
 
 const timeOf = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Malta" }).format(new Date(iso));
 
@@ -51,6 +52,7 @@ export function DiaryCard({
   const [pending, start] = useTransition();
   const { confirm, dialog } = useConfirm();
   const editable = canModify(update, me);
+  const router = useRouter();
   const name = fullName(update.author);
 
   return (
@@ -140,7 +142,24 @@ export function DiaryCard({
           <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             <Camera className="size-3.5" aria-hidden /> Photos ({update.photos.length})
           </p>
-          <PhotoGrid photos={update.photos} meta={`${name} · ${formatDate(update.work_date)}`} max={8} />
+          <PhotoGrid
+            photos={update.photos}
+            meta={`${name} · ${formatDate(update.work_date)}`}
+            max={8}
+            // Author (first 24 hours) or a manager: a marked copy is added to this update; the original stays.
+            markup={
+              editable
+                ? {
+                    onMarked: async (f) => {
+                      const err = await addMarkedDailyPhoto(update.id, f);
+                      if (err) return void toast.error(err);
+                      toast.success("Marked copy added — the original is kept.");
+                      router.refresh();
+                    },
+                  }
+                : undefined
+            }
+          />
         </div>
       )}
 

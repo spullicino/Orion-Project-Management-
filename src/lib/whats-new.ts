@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-24-photo-markup",
+    date: "2027-01-24",
+    title: "🖍️ Mark up photos",
+    body: "Draw on a photo before you send it: arrows, circles, a pen and text labels, in bright colours, with undo, redo and zoom. Tap Mark up on any photo you add — Daily Update, material requests, tickets, visits, tasks, comments, chats and the customer portal. The original is kept and a copy labelled Marked is added next to it (Use original removes the copy). Photos already sent can be marked up too — the marked copy is added to the same update, ticket or chat. Works offline like any photo.",
+    help: "/help#daily-update",
+  },
+  {
     id: "2027-01-23-calmer-attention",
     date: "2027-01-23",
     title: "🧭 Calmer Needs attention, tidier Today",

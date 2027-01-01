@@ -10,6 +10,8 @@ export type ProcessedPhoto = {
   height: number;
   /** Object URL of the thumbnail, for previews in the form. */
   previewUrl: string;
+  /** A marked copy (Prompt 17): the id of the photo it was made from. */
+  markedOf?: string;
 };
 
 async function dimensions(blob: Blob) {

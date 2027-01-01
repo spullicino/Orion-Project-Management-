@@ -59,7 +59,16 @@ export const photoTicketSchema = z.object({
 export const photoRegisterSchema = z.object({
   update_id: uuid,
   photos: z
-    .array(z.object({ id: uuid, width: z.number().int().positive().max(20000), height: z.number().int().positive().max(20000), size: z.number().int().positive() }))
+    .array(
+      z.object({
+        id: uuid,
+        width: z.number().int().positive().max(20000),
+        height: z.number().int().positive().max(20000),
+        size: z.number().int().positive(),
+        /** A marked copy (Prompt 17): saved with the caption "Marked"; the original is its own photo. */
+        marked: z.boolean().optional(),
+      }),
+    )
     .min(1)
     .max(MAX_PHOTOS_PER_UPDATE),
 });

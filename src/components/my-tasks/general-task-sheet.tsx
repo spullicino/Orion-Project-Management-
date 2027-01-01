@@ -691,7 +691,11 @@ export function GeneralTaskSheet({
                         ) : (
                           <>
                             {c.body !== FILES_ONLY && <MentionText text={c.body} people={tagPeople} />}
-                            <CommentFileList files={c.files} href={(id) => `/api/general-files/${id}`} />
+                            <CommentFileList
+                              files={c.files}
+                              href={(id) => `/api/general-files/${id}`}
+                              onMarked={(m) => (setCommentFiles((fs) => [...fs, m].slice(0, 10)), toast.success("Marked copy added to your comment — send it to save."))}
+                            />
                           </>
                         )}
                         {editing !== c.id && (
@@ -722,7 +726,7 @@ export function GeneralTaskSheet({
                     void sendComment();
                   }}
                 >
-                  <PendingFiles files={commentFiles} onRemove={(i) => setCommentFiles((fs) => fs.filter((_, j) => j !== i))} />
+                  <PendingFiles files={commentFiles} onRemove={(i) => setCommentFiles((fs) => fs.filter((_, j) => j !== i))} onChange={setCommentFiles} />
                   <div className="flex items-end gap-2">
                     <input
                       ref={filePicker}

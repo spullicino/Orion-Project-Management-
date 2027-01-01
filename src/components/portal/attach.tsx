@@ -2,9 +2,11 @@
 
 import { Camera, Paperclip, X } from "lucide-react";
 import { useRef } from "react";
+import { originalOfFile, PendingFileMarkup } from "@/components/markup/markup";
+import { withoutOriginal } from "@/lib/markup";
 import { Button } from "@/components/ui/button";
 
-/** Take a photo or choose files (up to 10), shown as removable chips. */
+/** Take a photo or choose files (up to 10), shown as removable chips. Photos can be marked up (Prompt 17). */
 export function AttachFiles({ files, onChange, disabled }: { files: File[]; onChange: (f: File[]) => void; disabled?: boolean }) {
   const camera = useRef<HTMLInputElement>(null);
   const pick = useRef<HTMLInputElement>(null);
@@ -27,9 +29,10 @@ export function AttachFiles({ files, onChange, disabled }: { files: File[]; onCh
       {files.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {files.map((f, i) => (
-            <li key={`${f.name}-${i}`} className="inline-flex h-9 max-w-full items-center gap-1 rounded-full border bg-muted/50 pl-3 text-sm">
+            <li key={`${f.name}-${i}`} className="inline-flex min-h-9 max-w-full flex-wrap items-center gap-1 rounded-full border bg-muted/50 pl-3 text-sm" data-pending-file={f.name}>
               <span className="truncate">{f.name}</span>
-              <button type="button" aria-label={`Remove ${f.name}`} onClick={() => onChange(files.filter((_, j) => j !== i))} className="flex size-9 items-center justify-center">
+              <PendingFileMarkup file={f} files={files} onChange={onChange} max={10} />
+              <button type="button" aria-label={`Remove ${f.name}`} onClick={() => onChange(withoutOriginal(files, f, originalOfFile))} className="hit-44 flex size-9 items-center justify-center">
                 <X className="size-4" aria-hidden />
               </button>
             </li>

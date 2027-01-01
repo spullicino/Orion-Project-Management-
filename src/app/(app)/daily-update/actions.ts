@@ -1,5 +1,6 @@
 "use server";
 
+import { MARKED_CAPTION } from "@/lib/markup";
 import { addDays, todayISO } from "@/lib/board";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -135,6 +136,7 @@ export async function registerPhotos(input: unknown): Promise<Result> {
     height: p.height,
     size_bytes: p.size,
     uploaded_by: me.id,
+    ...(p.marked ? { caption: MARKED_CAPTION } : {}),
   }));
   const { error } = await supabase.from("daily_update_photos").upsert(rows, { onConflict: "storage_path", ignoreDuplicates: true });
   if (error) return fail(friendly(error.message));

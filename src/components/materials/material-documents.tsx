@@ -1,15 +1,17 @@
 "use client";
 
-import { Camera, CheckCheck, Download, FileText, Loader2, PackageCheck, Paperclip, Trash2, Upload } from "lucide-react";
+import { Camera, CheckCheck, Download, FileText, Loader2, PackageCheck, Paperclip, Trash2, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { createMaterialDocumentUpload, deleteMaterialDocument, receiveMaterialDelivery, receiveMaterialRequest, registerMaterialDocument } from "@/app/(app)/materials/actions";
+import { MarkedBadge, MarkUpButton, originalOfFile, PendingFileMarkup } from "@/components/markup/markup";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { canMarkUp, isMarkedName, withoutOriginal } from "@/lib/markup";
 import { uploadWithProgress } from "@/lib/offline/upload";
 import { DOCUMENT_KINDS, sourceLabel, type MaterialDelivery, type MaterialDocument, type MaterialDocumentKind, type MaterialRequestDetail } from "@/types/materials";
 
@@ -74,10 +76,44 @@ function FilePickers({ disabled, onFile }: { disabled?: boolean; onFile: (f: Fil
   );
 }
 
+/** Picked files with Mark up / Use original and ✕ (Prompt 17). */
+function PickedFiles({ files, onChange, disabled }: { files: File[]; onChange: (f: File[]) => void; disabled?: boolean }) {
+  return (
+    <ul className="grid gap-1">
+      {files.map((f, i) => (
+        <li key={`${f.name}-${i}`} className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-1 text-sm" data-pending-file={f.name}>
+          <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="min-w-0 flex-1 truncate">{f.name}</span>
+          <PendingFileMarkup file={f} files={files} onChange={onChange} max={4} />
+          <Button type="button" variant="ghost" size="icon" disabled={disabled} aria-label={`Remove ${f.name}`} onClick={() => onChange(withoutOriginal(files, f, originalOfFile))}>
+            <X aria-hidden />
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function AddDocumentDialog({ requestId, deliveries, onClose, onDone }: { requestId: string; deliveries: MaterialDelivery[]; onClose: () => void; onDone: () => void }) {
   const [kind, setKind] = useState<MaterialDocumentKind>("delivery_note");
   const [deliveryId, setDeliveryId] = useState(deliveries.length === 1 ? deliveries[0].id : "");
   const [pct, setPct] = useState<number | null>(null);
+  const [picked, setPicked] = useState<File[]>([]);
+  const send = async (files: File[]) => {
+    const left: File[] = [];
+    for (const f of files) {
+      setPct(0);
+      if (!(await uploadMaterialDocument(requestId, f, kind, setPct, deliveryId || null))) left.push(f);
+    }
+    setPct(null);
+    // Only what didn't go stays, so trying again never sends a file twice.
+    setPicked(left);
+    if (files.length > left.length) onDone();
+    if (!left.length) {
+      toast.success(`${kindLabel(kind)} added`);
+      onClose();
+    }
+  };
   return (
     <Dialog open onOpenChange={(o) => !o && pct === null && onClose()}>
       <DialogContent title="Add a document" description="Take a photo of the delivery note or invoice the supplier gave you, or choose a photo or PDF.">
@@ -105,19 +141,22 @@ function AddDocumentDialog({ requestId, deliveries, onClose, onDone }: { request
               </NativeSelect>
             </label>
           )}
-          <FilePickers
-            disabled={pct !== null}
-            onFile={async (f) => {
-              setPct(0);
-              const ok = await uploadMaterialDocument(requestId, f, kind, setPct, deliveryId || null);
-              setPct(null);
-              if (ok) {
-                toast.success(`${kindLabel(kind)} added`);
-                onDone();
-                onClose();
-              }
-            }}
-          />
+          {picked.length ? (
+            // A photo is shown first so it can be marked up (Prompt 17); the original is sent too.
+            <PickedFiles files={picked} onChange={setPicked} disabled={pct !== null} />
+          ) : (
+            <FilePickers disabled={pct !== null} onFile={(f) => (canMarkUp(f.type, f.name) ? setPicked([f]) : void send([f]))} />
+          )}
+          {picked.length > 0 && (
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" disabled={pct !== null} onClick={() => setPicked([])}>
+                Change
+              </Button>
+              <Button type="button" disabled={pct !== null} onClick={() => void send(picked)} data-pending-send>
+                <Upload aria-hidden /> Upload {picked.length > 1 ? `${picked.length} files` : ""}
+              </Button>
+            </div>
+          )}
           {pct !== null && (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" aria-hidden /> Uploading… {pct}%
@@ -179,6 +218,20 @@ export function DocumentsSection({
                   {d.uploaded_by_name} · {when(d.created_at)}
                 </span>
               </a>
+              {isMarkedName(d.file_name) && <MarkedBadge className="shrink-0" />}
+              {/* A new marked copy on this request (same kind and delivery); the original stays. */}
+              {canAdd && canMarkUp(d.mime_type, d.file_name) && (
+                <MarkUpButton
+                  className="shrink-0"
+                  source={{ url: `/api/material-documents/${d.id}`, name: d.file_name }}
+                  onMarked={async (m) => {
+                    if (await uploadMaterialDocument(requestId, m, d.kind, undefined, d.delivery_id ?? null)) {
+                      toast.success("Marked copy added — the original is kept.");
+                      onChanged();
+                    }
+                  }}
+                />
+              )}
               <Button asChild variant="ghost" size="icon">
                 <a href={`/api/material-documents/${d.id}?download=1`} target="_blank" rel="noopener" aria-label={`Download ${d.file_name}`}>
                   <Download />
@@ -218,7 +271,7 @@ export function ReceiveDialog({ r, delivery, onClose, onDone }: { r: MaterialReq
     Object.fromEntries(items.map((i) => [i.id, String(Number(i.delivered_qty) > 0 ? Number(i.delivered_qty) : Number(i.quantity))])),
   );
   const [note, setNote] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const all = items.every((i) => (Number(got[i.id]) || 0) >= Number(i.quantity));
   return (
@@ -242,9 +295,9 @@ export function ReceiveDialog({ r, delivery, onClose, onDone }: { r: MaterialReq
               setBusy(null);
               return void toast.error(res.error);
             }
-            if (file) {
+            if (files.length) {
               setBusy("Uploading the delivery note…");
-              await uploadMaterialDocument(r.id, file, "delivery_note", undefined, delivery?.id ?? null);
+              for (const f of files) await uploadMaterialDocument(r.id, f, "delivery_note", undefined, delivery?.id ?? null);
             }
             setBusy(null);
             toast.success(res.data?.status === "delivered" ? "Marked delivered — the manager has been told" : "Marked partly delivered — the manager has been told");
@@ -278,16 +331,15 @@ export function ReceiveDialog({ r, delivery, onClose, onDone }: { r: MaterialReq
           </label>
           <div className="grid gap-2">
             <span className="text-sm font-medium">Delivery note (recommended)</span>
-            {file ? (
-              <p className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
-                <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="min-w-0 flex-1 truncate">{file.name}</span>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setFile(null)}>
+            {files.length ? (
+              <>
+                <PickedFiles files={files} onChange={setFiles} disabled={!!busy} />
+                <Button type="button" variant="ghost" size="sm" className="justify-self-end" onClick={() => setFiles([])}>
                   Change
                 </Button>
-              </p>
+              </>
             ) : (
-              <FilePickers onFile={setFile} />
+              <FilePickers onFile={(f) => setFiles([f])} />
             )}
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">

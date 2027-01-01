@@ -2,6 +2,7 @@ import { LogOut } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
+import { MarkupProvider } from "@/components/markup/markup";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: { default: "Customer portal · Orion Group", template: "%s · Orion Group" }, robots: { index: false } };
@@ -29,7 +30,7 @@ export default async function PortalLayout({ children }: { children: React.React
         </div>
       </header>
       <main id="main" className="mx-auto w-full max-w-3xl flex-1 px-4 pb-16 pt-6">
-        {children}
+        <MarkupProvider>{children}</MarkupProvider>
       </main>
       <footer className="pb-safe px-4 py-6 text-center text-xs text-muted-foreground">Orion Group · Aftersales · support@oriongroup.com.mt</footer>
     </div>

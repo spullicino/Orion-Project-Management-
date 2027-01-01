@@ -1,5 +1,8 @@
 "use client";
 
+import { MarkedBadge } from "@/components/markup/markup";
+import { addMarkedMaterialPhoto } from "@/components/markup/upload-marked";
+import { isMarkedName } from "@/lib/markup";
 import { Ban, CheckCheck, Copy, FileDown, Loader2, Pencil, Plus, RotateCcw, Send, ShoppingCart, Split, Truck, XCircle, PackageCheck, NotebookPen } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -268,8 +271,9 @@ export function MaterialDetail({
                   <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Photos</h3>
                   <ul className="grid grid-cols-4 gap-1.5">
                     {r.photos.map((p, i) => (
-                      <li key={p.id}>
-                        <button type="button" onClick={() => setPhoto(i)} className="block aspect-square w-full overflow-hidden rounded-lg bg-muted" aria-label={`Open photo ${i + 1}`}>
+                      <li key={p.id} className="relative">
+                        {isMarkedName(p.storage_path) && <MarkedBadge className="pointer-events-none absolute bottom-1 left-1" />}
+                        <button type="button" onClick={() => setPhoto(i)} className="block aspect-square w-full overflow-hidden rounded-lg bg-muted" aria-label={`Open photo ${i + 1}${isMarkedName(p.storage_path) ? " (marked copy)" : ""}`}>
                           {/* eslint-disable-next-line @next/next/no-img-element -- signed URLs */}
                           <img src={p.thumb_url ?? p.url ?? ""} alt="" className="size-full object-cover" />
                         </button>
@@ -449,9 +453,23 @@ export function MaterialDetail({
               {dialog === "delivery" && <DeliveryDialog r={r} busy={busy} onClose={() => setDialog(null)} onSave={(v) => change(v, v.status === "delivered" ? "Marked delivered" : "Partial delivery recorded")} />}
               {dialog === "reject" && <RejectDialog busy={busy} onClose={() => setDialog(null)} onSave={(reason) => change({ status: "rejected", reject_reason: reason }, "Request rejected")} />}
               <Lightbox
-                photos={r.photos.map((p) => ({ id: p.id, full_url: p.url, thumb_url: p.thumb_url, meta: `Material request #${r.number}` }))}
+                photos={r.photos.map((p) => ({ id: p.id, name: `request-${r.number}-photo${isMarkedName(p.storage_path) ? " (Marked)" : ""}.jpg`, full_url: p.url, thumb_url: p.thumb_url, meta: `Material request #${r.number}` }))}
                 index={photo}
                 onClose={() => setPhoto(null)}
+                // A marked copy is added to this request; the original photo stays (Prompt 17).
+                markup={
+                  canEdit || canManage
+                    ? {
+                        onMarked: async (f) => {
+                          const err = await addMarkedMaterialPhoto(r.id, f);
+                          if (err) return void toast.error(err);
+                          toast.success("Marked copy added — the original is kept.");
+                          void load();
+                          onChanged();
+                        },
+                      }
+                    : undefined
+                }
               />
             </>
           )}

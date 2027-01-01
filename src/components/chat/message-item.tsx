@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Lightbox, type LightboxPhoto } from "@/components/diary/lightbox";
+import { MarkedBadge } from "@/components/markup/markup";
+import { isMarkedName } from "@/lib/markup";
 import { UserAvatar } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -53,13 +55,14 @@ function Attachments({ m, onOpenPhotos }: { m: ChatMessage; onOpenPhotos?: Messa
   const images = m.attachments.filter(isImageAttachment);
   const files = m.attachments.filter((a) => !isImageAttachment(a));
   if (!m.attachments.length) return null;
-  const photos = images.map((a) => ({ id: a.id, full_url: a.url, thumb_url: a.thumb_url, meta: `${personName(m.author ?? { first_name: null, last_name: null })} · ${chatTime(m.created_at)}` }));
+  const photos = images.map((a) => ({ id: a.id, name: a.file_name, full_url: a.url, thumb_url: a.thumb_url, meta: `${personName(m.author ?? { first_name: null, last_name: null })} · ${chatTime(m.created_at)}` }));
   return (
     <div className="mt-1.5 grid gap-1.5">
       {images.length > 0 && (
         <ul className={cn("grid max-w-md gap-1", images.length === 1 ? "grid-cols-1" : "grid-cols-2 sm:grid-cols-3")}>
           {images.map((a, i) => (
-            <li key={a.id}>
+            <li key={a.id} className="relative">
+              {isMarkedName(a.file_name) && <MarkedBadge className="pointer-events-none absolute bottom-1 left-1 z-[1]" />}
               <button
                 type="button"
                 onClick={(e) => {

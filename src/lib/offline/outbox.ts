@@ -7,7 +7,16 @@ import { openDB, type DBSchema, type IDBPDatabase } from "idb";
  * is lost on a bad connection or if the app is closed. Photos are stored as
  * already-compressed Blobs.
  */
-export type OutboxPhoto = { id: string; full: Blob; thumb: Blob; width: number; height: number; uploaded: boolean };
+export type OutboxPhoto = {
+  id: string;
+  full: Blob;
+  thumb: Blob;
+  width: number;
+  height: number;
+  uploaded: boolean;
+  /** A marked copy (Prompt 17), uploaded like any photo and labelled Marked. Older queued photos have none. */
+  marked?: boolean;
+};
 /** A file kept as it is (PDF, drawing…), up to 50 MB. */
 export type OutboxFile = { id: string; blob: Blob; name: string; type: string; uploaded: boolean };
 export type OutboxDailyMaterial = {

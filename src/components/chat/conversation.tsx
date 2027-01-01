@@ -33,7 +33,8 @@ import { buildList, mergeMessages, personName } from "@/lib/chat";
 import { uploadWithProgress } from "@/lib/offline/upload";
 import { createClient } from "@/lib/supabase/client";
 import type { ChannelSummary, ChatMessage, ChatPerson } from "@/types/chat";
-import { Composer, type Draft } from "./composer";
+import { Composer, type Draft, type DraftFile } from "./composer";
+import { processPhoto } from "@/lib/images/compress";
 import { MessageItem, type MessageActions } from "./message-item";
 import { useUnread } from "./unread-provider";
 
@@ -283,6 +284,12 @@ export function Conversation({ channel, initial, people, me }: { channel: Channe
   }, [channel.id]);
 
   // ---------------------------------------------------------------- sending
+  const sendMarked = async (f: File) => {
+    const p = await processPhoto(f);
+    const file: DraftFile = { id: p.id, kind: "image", name: f.name, mime: "image/jpeg", blob: p.full, thumb: p.thumb, width: p.width, height: p.height, previewUrl: p.previewUrl };
+    void send({ body: "", mentions: [], files: [file], task: null }, thread?.parent.id ?? null);
+  };
+
   const send = useCallback(
     async (draft: Draft, parentId: string | null, existingId?: string) => {
       const id = existingId ?? crypto.randomUUID();
@@ -570,8 +577,14 @@ export function Conversation({ channel, initial, people, me }: { channel: Channe
         )}
       </Sheet>
       {dialog}
-      <Lightbox photos={viewer?.photos ?? []} index={viewer ? viewer.index : null} onClose={() => setViewer(null)} />
-      <ChatMedia channelId={channel.id} open={mediaOpen} onClose={() => setMediaOpen(false)} onGoToMessage={(a) => void goToMessage(a.message_id, a.parent_id)} />
+      <Lightbox
+        photos={viewer?.photos ?? []}
+        index={viewer ? viewer.index : null}
+        onClose={() => setViewer(null)}
+        // Mark up a chat photo: the marked copy is posted to this chat (or the open thread); the original stays.
+        markup={channel.can_post ? { onMarked: (f) => void sendMarked(f) } : undefined}
+      />
+      <ChatMedia channelId={channel.id} open={mediaOpen} onClose={() => setMediaOpen(false)} onGoToMessage={(a) => void goToMessage(a.message_id, a.parent_id)} onMarked={channel.can_post ? (f) => void sendMarked(f) : undefined} />
     </div>
   );
 }

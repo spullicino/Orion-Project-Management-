@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { MarkupProvider } from "@/components/markup/markup";
 import { PortalLogin } from "@/components/portal/portal-login";
 import { PortalHome, PortalNewRequest, PortalTicketView } from "@/components/portal/portal-views";
 import type { PortalMe } from "@/lib/portal";
@@ -43,7 +44,9 @@ export default async function PortalPreview({ searchParams }: { searchParams: Pr
       <header className="sticky top-0 z-30 border-b bg-card/95">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center gap-3 px-4 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Orion · Customer portal</div>
       </header>
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-16 pt-6">{body}</main>
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-16 pt-6">
+        <MarkupProvider>{body}</MarkupProvider>
+      </main>
     </div>
   );
 }

@@ -10,6 +10,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { filterPeople, mentionQuery, personName } from "@/lib/chat";
 import { processPhoto } from "@/lib/images/compress";
 import { cn } from "@/lib/utils";
+import { MarkedBadge, MarkUpButton } from "@/components/markup/markup";
+import { markedName } from "@/lib/markup";
 import type { ChatPerson } from "@/types/chat";
 
 export type DraftFile = {
@@ -23,6 +25,8 @@ export type DraftFile = {
   width: number | null;
   height: number | null;
   previewUrl?: string;
+  /** A marked copy: the id of the photo it was made from (Prompt 17). */
+  markedOf?: string;
 };
 
 export type Draft = { body: string; mentions: string[]; files: DraftFile[]; task: { id: string; title: string } | null };
@@ -108,6 +112,20 @@ export function Composer({
     }
   }
 
+  /** Marked copy of a photo waiting to be sent: goes right after it (replacing an earlier copy). */
+  async function addMarked(original: DraftFile, marked: File) {
+    const p = await processPhoto(marked);
+    const copy: DraftFile = { id: p.id, kind: "image", name: markedName(original.name), mime: "image/jpeg", blob: p.full, thumb: p.thumb, width: p.width, height: p.height, previewUrl: p.previewUrl, markedOf: original.id };
+    setFiles((fs) => {
+      const without = fs.filter((x) => x.markedOf !== original.id);
+      if (without.length >= MAX_FILES) return toast.warning(`You can attach up to ${MAX_FILES} files per message.`), fs;
+      const at = without.findIndex((x) => x.id === original.id);
+      return [...without.slice(0, at + 1), copy, ...without.slice(at + 1)];
+    });
+  }
+  /** ✕ on a photo also drops its marked copy; on a marked copy, only the copy ("Use original"). */
+  const removeFile = (f: DraftFile) => setFiles((fs) => fs.filter((x) => x.id !== f.id && x.markedOf !== f.id));
+
   function send() {
     if (preparing) return void toast.info("Please wait — files are still being prepared.");
     const body = text.trim();
@@ -158,18 +176,38 @@ export function Composer({
           )}
           {files.map((f) =>
             f.kind === "image" ? (
-              <span key={f.id} className="relative size-16 overflow-hidden rounded-lg bg-muted">
+              <span key={f.id} className="relative size-24 overflow-hidden rounded-lg bg-muted" data-pending-file={f.name}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- local preview */}
-                <img src={f.previewUrl} alt="" className="size-full object-cover" />
-                <button type="button" onClick={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))} className="absolute right-0.5 top-0.5 flex size-6 items-center justify-center rounded-full bg-black/60 text-white" aria-label="Remove photo">
-                  <X className="size-3.5" />
+                <img src={f.previewUrl} alt={f.name} className="size-full object-cover" />
+                <button
+                  type="button"
+                  onClick={() => removeFile(f)}
+                  className="absolute right-0 top-0 flex size-11 items-center justify-center text-white"
+                  aria-label={f.markedOf ? `Use original — remove the marked copy ${f.name}` : `Remove photo ${f.name}`}
+                  title={f.markedOf ? "Use original: remove this marked copy" : "Remove photo"}
+                  {...(f.markedOf ? { "data-use-original": "" } : {})}
+                >
+                  <span className="flex size-6 items-center justify-center rounded-full bg-black/60">
+                    <X className="size-3.5" />
+                  </span>
                 </button>
+                {f.markedOf ? (
+                  <MarkedBadge className="absolute bottom-1 left-1" />
+                ) : (
+                  <MarkUpButton
+                    overlay
+                    className="absolute bottom-0 left-0 bg-transparent hover:bg-transparent [&>svg]:box-content [&>svg]:rounded-full [&>svg]:bg-black/60 [&>svg]:p-1"
+                    label={files.some((x) => x.markedOf === f.id) ? "Mark up again" : "Mark up"}
+                    source={{ file: new File([f.blob], f.name, { type: f.mime }) }}
+                    onMarked={(m) => addMarked(f, m)}
+                  />
+                )}
               </span>
             ) : (
               <span key={f.id} className="inline-flex max-w-56 items-center gap-1.5 rounded-lg border bg-background py-1 pl-2 pr-1 text-sm">
                 <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="truncate">{f.name}</span>
-                <button type="button" onClick={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))} className="flex size-7 shrink-0 items-center justify-center rounded hover:bg-accent" aria-label={`Remove ${f.name}`}>
+                <button type="button" onClick={() => removeFile(f)} className="hit-44 flex size-7 shrink-0 items-center justify-center rounded hover:bg-accent" aria-label={`Remove ${f.name}`}>
                   <X className="size-3.5" />
                 </button>
               </span>
