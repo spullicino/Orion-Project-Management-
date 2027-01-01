@@ -31,6 +31,7 @@ export function BookingDialog({
   people,
   defaultDate,
   defaultPeople,
+  defaultTime,
   onClose,
 }: {
   booking?: Booking;
@@ -39,6 +40,8 @@ export function BookingDialog({
   people: AsPerson[];
   defaultDate: string;
   defaultPeople?: string[];
+  /** Dropped on a time on the Schedule. */
+  defaultTime?: string | null;
   /** saved: true once booked or changed (not on Cancel). */
   onClose: (saved?: boolean) => void;
 }) {
@@ -46,7 +49,7 @@ export function BookingDialog({
   const was = booking ? bookingTimes(booking) : null;
   const [chosen, setChosen] = useState<BookTarget | null>(target ?? null);
   const [date, setDate] = useState(was?.day ?? defaultDate);
-  const [time, setTime] = useState(was?.start ?? "09:00");
+  const [time, setTime] = useState(was?.start ?? defaultTime ?? "09:00");
   const [minutes, setMinutes] = useState(was?.minutes ?? 60);
   const [who, setWho] = useState<string[]>(booking?.people ?? defaultPeople ?? (target?.assigned_to ? [target.assigned_to] : []));
   const [mode, setMode] = useState<"onsite" | "remote">(booking?.mode ?? "onsite");

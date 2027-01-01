@@ -19,6 +19,7 @@ import {
   boardRange,
   byPerson,
   clashing,
+  dayOrder as dayOrderOf,
   filterItems,
   gapLabel,
   needsSlot,
@@ -35,11 +36,14 @@ import {
   type TicketNeed,
 } from "@/lib/dispatch";
 import { addDays, type MaintKind } from "@/lib/maintenance";
+import { toast } from "sonner";
 import { bookingTimes, shiftDate, viewRange } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 import type { AsPerson, BookTarget, Booking, LeaveMark } from "@/types/aftersales";
 import { BookingDetails, bookingTitle } from "./booking-card";
 import { BookingDialog } from "./booking-dialog";
+import { DispatchGrid, KeyboardMoveBar, MoveAssignDialog, useBoardDrag, useMoves, type BookRequest, type GridColumn } from "./dispatch";
+import { pickUpBlock, type MoveContext } from "@/lib/dispatch-move";
 
 /** A maintenance plan falling due on a day (or with no date yet: day = ""). */
 export type MaintDue = { key: string; plan_id: string; ticket_id: string | null; day: string; title: string; kind: MaintKind; customer: string; site: string | null; assigned_to: string | null; project_id?: string | null };
@@ -77,7 +81,7 @@ export function ScheduleView({
   canWork,
   aftersales = true,
   notice = null,
-  bookings,
+  bookings: rawBookings,
   leave,
   due,
   undated,
@@ -89,10 +93,12 @@ export function ScheduleView({
   returnTo = null,
   project = "",
   type = "",
-  tasks = [],
+  tasks: rawTasks = [],
   tickets = [],
   projects = [],
   siteProjects = {},
+  bookable = [],
+  canAssignTasks = false,
 }: {
   /** null: by screen — Today & tomorrow on phones, the Week on computers. */
   view: BoardView | null;
@@ -125,12 +131,15 @@ export function ScheduleView({
   projects?: { id: string; name: string }[];
   /** Site → its project (visits to a project's site show under that project). */
   siteProjects?: Record<string, string>;
+  /** Who can go on visits (the Aftersales team). */
+  bookable?: string[];
+  /** Managers and administrators: give tasks to people (drag, Move / Assign). */
+  canAssignTasks?: boolean;
 }) {
   const router = useRouter();
   const [openId, setOpen] = useState<string | null>(focus);
-  const open = bookings.find((b) => b.id === openId) ?? null;
   const [sheet, setSheet] = useState<BoardItem | null>(null);
-  const [book, setBook] = useState<{ target?: BookTarget; date: string } | null>(
+  const [book, setBook] = useState<{ target?: BookTarget; date: string; time?: string | null; people?: string[] } | null>(
     // The day in the link (Maintenance: the plan's due date), never one already past.
     openBook && canWork ? { date: date > today ? date : today, target: bookPlan ? targets.find((t) => t.plan_id === bookPlan) : undefined } : null,
   );
@@ -175,6 +184,33 @@ export function ScheduleView({
   const name = (id: string | null) => people.find((p) => p.id === id)?.name ?? leave.find((l) => l.user_id === id)?.name ?? null;
   const nameOf = (id: string) => name(id) ?? "Someone";
 
+  // Drag to move / Move / Assign (Prompt 22): the same checked actions as the forms.
+  const ctx: MoveContext = useMemo(
+    () => ({ bookings: rawBookings, bookable: new Set(bookable), canBook: canWork, canAssignTasks: canAssignTasks && canWork }),
+    [rawBookings, bookable, canWork, canAssignTasks],
+  );
+  const onBook = (r: BookRequest) => {
+    const d = r.dragged;
+    const target = "ticket" in d ? targets.find((t) => t.key === d.ticket.key) : (() => {
+      const m = due.find((x) => x.key === d.item.planKey);
+      return m ? targetFor(m) : undefined;
+    })();
+    if (!target) return void toast.error("This can't be booked from here — open it to book a visit.");
+    setBook({ target, date: r.date, time: r.time, people: r.person ? [r.person] : target.assigned_to && bookable.includes(target.assigned_to) ? [target.assigned_to] : [] });
+  };
+  const moves = useMoves({ ctx, leave, names: nameOf, onBook });
+  // What's shown while a move saves (so nothing jumps back), then the server's own data.
+  const bookings = useMemo(() => rawBookings.map((b) => (moves.overrides.bookings[b.id] ? { ...b, ...moves.overrides.bookings[b.id] } : b)), [rawBookings, moves.overrides]);
+  const tasks = useMemo(
+    () => rawTasks.map((t) => {
+      const o = moves.overrides.tasks[`t:${t.id}`];
+      return o ? { ...t, due: o.day, people: o.people } : t;
+    }),
+    [rawTasks, moves.overrides],
+  );
+  const open = bookings.find((b) => b.id === openId) ?? null;
+  const [moving, setMoving] = useState<BoardItem | null>(null);
+
   // A plan counts as booked when it (or its job) has a visit booked in what's loaded.
   const booked = (d: MaintDue) => bookings.some((b) => b.status !== "cancelled" && (b.plan_id === d.plan_id || (d.ticket_id && b.ticket_id === d.ticket_id)));
   const all = useMemo(
@@ -210,8 +246,19 @@ export function ScheduleView({
   };
   const openItem = (i: BoardItem) => (i.bookingId ? setOpen(i.bookingId) : setSheet(i));
 
-  const card = (i: BoardItem, compact = false) => (
-    <ItemCard key={i.key} item={i} compact={compact} names={nameOf} focus={!!focus && i.bookingId === focus} spot={spot ? (slotKind(i) === spot ? "match" : "dim") : undefined} onOpen={() => openItem(i)} />
+  const card = (i: BoardItem, compact = false, o: { fill?: boolean; saving?: boolean; handle?: boolean } = {}) => (
+    <ItemCard
+      key={i.key}
+      item={i}
+      compact={compact}
+      names={nameOf}
+      focus={!!focus && i.bookingId === focus}
+      spot={spot ? (slotKind(i) === spot ? "match" : "dim") : undefined}
+      onOpen={() => openItem(i)}
+      fill={o.fill}
+      saving={o.saving}
+      movable={o.handle && !pickUpBlock({ item: i, from: null }, ctx)}
+    />
   );
 
   const agenda = (from: string, to: string) => (
@@ -241,45 +288,62 @@ export function ScheduleView({
     </ol>
   );
 
-  const weekGrid = (
-    // Computers: seven columns, Monday to Sunday — scrolls sideways if the screen is narrow.
-    <div className="overflow-x-auto" data-board-week>
-      <div className="grid min-w-[44rem] grid-cols-7 gap-1.5">
-        {Array.from({ length: 7 }, (_, i) => addDays(viewRange("week", date).from, i)).map((d) => {
-          const list = shown.filter((i) => i.day === d);
-          const ordered = agendaDays(list, d, d)[0];
-          return (
-            <section key={d} aria-label={fmt(d, { weekday: "long", day: "numeric", month: "long" })} className={cn("grid min-h-40 min-w-0 content-start gap-1.5 rounded-xl border bg-card p-1.5", d === today && "border-primary/60 bg-primary/5", d < today && "bg-muted/30")}>
-              <Link {...nav(href({ view: "day", date: d }))} className={cn("flex h-9 items-center gap-1 rounded-md px-1 text-sm font-semibold hover:bg-accent", d === today ? "text-primary" : d < today && "text-muted-foreground")}>
-                {fmt(d, { weekday: "short", day: "numeric" })}
-                {d === today && <span className="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground">Today</span>}
-                {list.length > 0 && <span className="ml-auto text-xs font-normal text-muted-foreground">{list.length}</span>}
-              </Link>
-              {"items" in ordered ? ordered.items.map((i) => card(i, true)) : <span className="px-1 text-xs text-muted-foreground">—</span>}
-            </section>
-          );
-        })}
-      </div>
-    </div>
-  );
-
+  // Computers: Week (a column per day) and Day (a column per technician) on a time grid — drag to move.
+  const weekDays = Array.from({ length: 7 }, (_, n) => addDays(viewRange("week", date).from, n));
+  const weekCols: GridColumn[] = weekDays.map((d) => {
+    const list = dayOrderOf(shown.filter((i) => i.day === d));
+    return {
+      key: d,
+      day: d,
+      person: null,
+      aria: fmt(d, { weekday: "long", day: "numeric", month: "long" }),
+      tone: d === today ? "today" : d < today ? "past" : undefined,
+      allDay: aftersales ? list.filter((i) => !i.start) : list,
+      timed: aftersales ? list.filter((i) => i.start) : [],
+      label: (
+        <Link {...nav(href({ view: "day", date: d }))} className={cn("flex h-9 items-center gap-1 rounded-md px-1 text-sm font-semibold hover:bg-accent", d === today ? "text-primary" : d < today && "text-muted-foreground")}>
+          {fmt(d, { weekday: "short", day: "numeric" })}
+          {d === today && <span className="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground">Today</span>}
+          {list.length > 0 && <span className="ml-auto text-xs font-normal text-muted-foreground">{list.length}</span>}
+        </Link>
+      ),
+    };
+  });
   const team = aftersales ? people.filter((p) => p.level).map((p) => p.id) : [];
-  const dayBoard = (
-    // Computers, everyone's day: a column per technician (busiest first), "Not given to anyone" first.
-    <div className="overflow-x-auto" data-board-people>
-      <div className="flex gap-2">
-        {sortColumns(byPerson(shown.filter((i) => i.day === date), team), nameOf).map((c) => (
-          <section key={c.person ?? "nobody"} aria-label={c.person ? nameOf(c.person) : "Not given to anyone"} className={cn("grid w-60 shrink-0 content-start gap-1.5 rounded-xl border bg-card p-1.5", !c.person && "border-amber-500/60 bg-amber-500/5")} data-board-person={c.person ?? ""}>
-            <h3 className="flex h-9 items-center gap-1 px-1 text-sm font-semibold">
-              <span className="truncate">{c.person ? nameOf(c.person) : "Not given to anyone"}</span>
-              <span className="ml-auto text-xs font-normal text-muted-foreground">{c.items.length || "Free"}</span>
-            </h3>
-            {c.items.map((i) => card(i, true))}
-          </section>
-        ))}
-      </div>
-    </div>
+  const dayCols: GridColumn[] = sortColumns(byPerson(shown.filter((i) => i.day === date), team), nameOf).map((c) => ({
+    key: c.person ?? "nobody",
+    day: date,
+    person: c.person,
+    aria: c.person ? nameOf(c.person) : "Not given to anyone",
+    tone: c.person ? undefined : "nobody",
+    allDay: c.items.filter((i) => !i.start),
+    timed: c.items.filter((i) => i.start),
+    label: (
+      <h3 className="flex h-9 items-center gap-1 px-1 text-sm font-semibold">
+        <span className="truncate">{c.person ? nameOf(c.person) : "Not given to anyone"}</span>
+        <span className="ml-auto text-xs font-normal text-muted-foreground">{c.items.length || "Free"}</span>
+      </h3>
+    ),
+  }));
+  const dayBoardShown = chosen === "day" && who === "all" && aftersales;
+  const gridCols = dayBoardShown ? dayCols : weekCols;
+  const gridKind: "person" | "day" = dayBoardShown ? "person" : "day";
+  const { drag, dragProps } = useBoardDrag({ ctx, names: nameOf, leave, columns: gridCols, columnKind: gridKind, onDrop: (plan, d) => void moves.run(plan, d), say: moves.say });
+  const grid = (cols: GridColumn[], kind: "person" | "day") => (
+    <DispatchGrid
+      columns={cols}
+      columnKind={kind}
+      timed={aftersales}
+      drag={drag}
+      dragProps={dragProps}
+      saving={moves.saving}
+      minColumn={kind === "person" ? "13rem" : "6.5rem"}
+      onMove={(i) => setMoving(i)}
+      card={(i, o) => card(i, true, o)}
+    />
   );
+  const weekGrid = <div data-board-week>{grid(weekCols, "day")}</div>;
+  const dayBoard = <div data-board-people>{grid(dayCols, "person")}</div>;
 
   const board = (() => {
     if (chosen === null)
@@ -486,9 +550,15 @@ export function ScheduleView({
                 secondaryAction={who === "me" && aftersales ? { label: "See everyone", onClick: () => go(href({ who: "all" })) } : undefined}
               />
             ))}
+          <KeyboardMoveBar drag={drag} />
           <div className={cn("transition-opacity", pending && "pointer-events-none opacity-50")} aria-busy={pending} data-board>
             {board}
           </div>
+          {canWork && (view === "week" || view === "day") && (
+            <p className="mt-2 hidden text-xs text-muted-foreground md:block" id="drag-help" data-drag-help>
+              Drag to move: visits to another person, day or time (15-minute steps, length kept){canAssignTasks ? ", tasks nobody has to a person or day" : ""}, and anything in Needs a slot onto the board. Keyboard: Space picks up, arrows move, Enter drops, Esc cancels; M opens Move / Assign.
+            </p>
+          )}
         </div>
 
         {showRail && (
@@ -544,6 +614,7 @@ export function ScheduleView({
                       const target = targets.find((x) => x.ticket_id === t.id && x.kind === "ticket");
                       return (
                         <TrayRow
+                          drag={target && (view === "week" || view === "day") ? dragProps({ ticket: { kind: "ticket", key: target.key, title: `${ticketRef(t.number)} · ${t.subject}`, assigned_to: t.assigned_to } }) : undefined}
                           key={t.id}
                           icon={Ticket}
                           title={`${ticketRef(t.number)} · ${t.subject}`}
@@ -605,21 +676,77 @@ export function ScheduleView({
           targets={book.target ? undefined : targets}
           people={people}
           defaultDate={book.date}
-          defaultPeople={book.target?.assigned_to ? [book.target.assigned_to] : person ? [person] : []}
+          defaultTime={book.time}
+          defaultPeople={book.people ?? (book.target?.assigned_to ? [book.target.assigned_to] : person ? [person] : [])}
           onClose={(saved) => {
             setBook(null);
             if (saved !== true && returnTo) router.push(returnTo);
           }}
         />
       )}
-      {open && <BookingDetails booking={open} people={people} canWork={canWork} onClose={() => setOpen(null)} />}
-      {sheet && <ItemSheet item={sheet} names={nameOf} today={today} canBook={canWork && sheet.kind === "maintenance" && !sheet.booked} onBook={() => { bookItem(sheet); setSheet(null); }} onClose={() => setSheet(null)} />}
+      {open && (
+        <BookingDetails
+          booking={open}
+          people={people}
+          canWork={canWork}
+          onClose={() => setOpen(null)}
+          onMove={canWork && open.status === "booked" ? () => { const it = all.find((i) => i.bookingId === open.id); setOpen(null); if (it) setMoving(it); } : undefined}
+        />
+      )}
+      {moving && (
+        <MoveAssignDialog
+          item={moving}
+          booking={moving.bookingId ? (rawBookings.find((b) => b.id === moving.bookingId) ?? null) : null}
+          people={people}
+          ctx={ctx}
+          leave={leave}
+          names={nameOf}
+          run={moves.run}
+          onClose={() => setMoving(null)}
+        />
+      )}
+      {moves.dialog}
+      {moves.live}
+      {sheet && (
+        <ItemSheet
+          item={sheet}
+          names={nameOf}
+          today={today}
+          canBook={canWork && sheet.kind === "maintenance" && !sheet.booked}
+          onBook={() => { bookItem(sheet); setSheet(null); }}
+          onMove={sheet.kind === "task" && !pickUpBlock({ item: sheet, from: null }, ctx) ? () => { setMoving(sheet); setSheet(null); } : undefined}
+          onClose={() => setSheet(null)}
+        />
+      )}
     </div>
   );
 }
 
 /** One thing on the board: time (or "All day"), what, where, who — and why it clashes. */
-function ItemCard({ item: i, compact, names, focus, spot, onOpen }: { item: BoardItem; compact: boolean; names: (id: string) => string; focus: boolean; /** Picked out from the rail. */ spot?: "match" | "dim"; onOpen: () => void }) {
+function ItemCard({
+  item: i,
+  compact,
+  names,
+  focus,
+  spot,
+  onOpen,
+  fill,
+  saving,
+  movable,
+}: {
+  item: BoardItem;
+  compact: boolean;
+  names: (id: string) => string;
+  focus: boolean;
+  /** Picked out from the rail. */ spot?: "match" | "dim";
+  onOpen: () => void;
+  /** On the time grid: as tall as the visit. */
+  fill?: boolean;
+  /** A move is being saved. */
+  saving?: boolean;
+  /** Can be dragged / moved by keyboard. */
+  movable?: boolean;
+}) {
   const k = KIND[i.kind];
   const Icon = k.icon;
   const clash = i.clashes.length > 0;
@@ -633,10 +760,15 @@ function ItemCard({ item: i, compact, names, focus, spot, onOpen }: { item: Boar
       title={[compact ? when : null, i.title, i.sub, i.kind === "leave" ? null : who].filter(Boolean).join("\n")}
       data-spot={spot}
       data-board-item={i.kind}
+      data-saving={saving ? "" : undefined}
+      aria-describedby={movable ? "drag-help" : undefined}
+      aria-busy={saving || undefined}
       data-clash={clash ? "" : undefined}
       className={cn(
         "flex w-full min-w-0 items-start gap-2 rounded-lg border bg-card text-left hover:bg-accent",
         compact ? "min-h-11 px-2 py-1.5" : "min-h-14 px-3 py-2.5",
+        fill && "h-full overflow-hidden",
+        saving && "animate-pulse border-primary",
         i.kind === "maintenance" && "border-dashed",
         i.kind === "leave" && "border-violet-500/30 bg-violet-500/10",
         i.done && "opacity-60",
@@ -650,9 +782,11 @@ function ItemCard({ item: i, compact, names, focus, spot, onOpen }: { item: Boar
       <span className="min-w-0 flex-1">
         {compact && (
           // Week and Day columns: the time on its own line, then up to three lines of title (words kept whole).
-          <span className="flex items-center gap-1 text-xs font-semibold tabular-nums text-muted-foreground">
-            <Icon className={cn("size-3.5 shrink-0", k.tone)} aria-label={k.label} />
-            {i.start ? `${i.start}–${i.end}` : i.kind === "leave" ? "Off" : "Due"}
+          <span className="flex items-start gap-1 text-xs font-semibold tabular-nums text-muted-foreground">
+            <Icon className={cn("mt-px size-3.5 shrink-0", k.tone)} aria-label={k.label} />
+            {/* Narrow columns (visits side by side): the end time wraps under the start. */}
+            <span className="min-w-0">{i.start ? <>{i.start}–<wbr />{i.end}</> : i.kind === "leave" ? "Off" : "Due"}</span>
+            {saving && <Loader2 className="ml-auto size-3.5 shrink-0 animate-spin" aria-label="Saving" />}
           </span>
         )}
         <span className="flex items-start gap-1.5">
@@ -703,7 +837,7 @@ function TraySection<T>({ title, items, children, more }: { title?: string; item
   );
 }
 
-function TrayRow({ icon: Icon, title, sub, onOpen, href, action }: { icon: typeof Wrench; title: string; sub: string; onOpen?: () => void; href?: string; action?: { label: string; onClick: () => void } }) {
+function TrayRow({ icon: Icon, title, sub, onOpen, href, action, drag }: { icon: typeof Wrench; title: string; sub: string; onOpen?: () => void; href?: string; action?: { label: string; onClick: () => void }; /** Drag onto the board to book. */ drag?: Record<string, unknown> }) {
   const body = (
     <>
       <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -715,7 +849,7 @@ function TrayRow({ icon: Icon, title, sub, onOpen, href, action }: { icon: typeo
   );
   const cls = "flex min-h-11 min-w-0 flex-1 items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-accent";
   return (
-    <div className="flex items-center gap-1 rounded-lg border">
+    <div className={cn("flex items-center gap-1 rounded-lg border", drag && "cursor-grab")} {...(drag ?? {})} title={drag ? "Drag onto the board to book a visit" : undefined}>
       {href ? (
         <Link href={href} className={cls}>
           {body}
@@ -735,7 +869,7 @@ function TrayRow({ icon: Icon, title, sub, onOpen, href, action }: { icon: typeo
 }
 
 /** A task, maintenance or day off, opened over the board (the board stays as it was). */
-function ItemSheet({ item: i, names, today, canBook, onBook, onClose }: { item: BoardItem; names: (id: string) => string; today: string; canBook: boolean; onBook: () => void; onClose: () => void }) {
+function ItemSheet({ item: i, names, today, canBook, onBook, onMove, onClose }: { item: BoardItem; names: (id: string) => string; today: string; canBook: boolean; onBook: () => void; /** Move / Assign (tasks nobody has). */ onMove?: () => void; onClose: () => void }) {
   const k = KIND[i.kind];
   const Icon = k.icon;
   return (
@@ -786,6 +920,11 @@ function ItemSheet({ item: i, names, today, canBook, onBook, onClose }: { item: 
             {canBook && (
               <Button onClick={onBook} className="h-11">
                 <CalendarPlus aria-hidden /> Book visit
+              </Button>
+            )}
+            {onMove && (
+              <Button variant="outline" onClick={onMove} className="h-11" data-move-assign>
+                <CalendarClock aria-hidden /> Move / Assign
               </Button>
             )}
             {i.href && (

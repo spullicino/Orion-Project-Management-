@@ -88,7 +88,9 @@ describe("Prompt 13 · the Schedule page", () => {
   it("phones open on Today & tomorrow, computers on the 7-column Week", () => {
     expect(page).toContain("const view: BoardView | null = isBoardView(asked) ? asked : null; // null: by screen");
     expect(v).toContain('<div className="md:hidden">{agenda(today, addDays(today, 1))}</div>');
-    expect(v).toContain('<div className="grid min-w-[44rem] grid-cols-7 gap-1.5">');
+    // Prompt 22: the Week is a 7-column time grid (a column per day).
+    expect(v).toContain("const weekDays = Array.from({ length: 7 }, (_, n) => addDays(viewRange(\"week\", date).from, n));");
+    expect(v).toContain('const weekGrid = <div data-board-week>{grid(weekCols, "day")}</div>;');
     expect(v).toContain("sortColumns(byPerson(shown.filter((i) => i.day === date), team), nameOf)");
   });
   it("Add visit is the primary button; things open over the board", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Briefcase, Car, CheckCircle2, Loader2, Mail, MapPin, Monitor, Pencil, Play, Wrench } from "lucide-react";
+import { Ban, Briefcase, Car, CheckCircle2, Loader2, Mail, MapPin, Monitor, Pencil, Play, Wrench, Move as MoveIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -72,7 +72,7 @@ export function BookingRow({ booking: b, people, onOpen, showDay, highlight }: {
 }
 
 /** A booking opened: details, Start visit, Change, Cancel. */
-export function BookingDetails({ booking: b, people, canWork, onClose }: { booking: Booking; people: AsPerson[]; canWork: boolean; onClose: () => void }) {
+export function BookingDetails({ booking: b, people, canWork, onClose, onMove }: { booking: Booking; people: AsPerson[]; canWork: boolean; onClose: () => void; /** Schedule: Move / Assign (person, date, time). */ onMove?: () => void }) {
   const router = useRouter();
   const { confirm, dialog } = useConfirm();
   const [busy, setBusy] = useState<string | null>(null);
@@ -168,6 +168,11 @@ export function BookingDetails({ booking: b, people, canWork, onClose }: { booki
             )}
             {canWork && b.status === "booked" && (
               <>
+                {onMove && (
+                  <Button variant="outline" onClick={onMove} disabled={!!busy} data-move-assign>
+                    <MoveIcon aria-hidden /> Move / Assign
+                  </Button>
+                )}
                 <Button variant="outline" onClick={() => setEditing(true)} disabled={!!busy}>
                   <Pencil aria-hidden /> Change / move
                 </Button>

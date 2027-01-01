@@ -279,8 +279,8 @@ describe("Prompt 21 — wiring", () => {
   });
   it("Save as template opens its editor wherever it's offered", () => { for (const f of ["src/components/board/task-drawer.tsx", "src/components/aftersales/ticket-view.tsx", "src/components/diary/diary-card.tsx"]) expect(src(f), f).toMatch(/\{asTemplate\.element\}/); });
   it("What's new and Help", () => {
-    expect(WHATS_NEW[0].id).toBe("2027-01-01-templates");
-    expect(WHATS_NEW[0].help).toBe("/help#templates");
+    const entry = WHATS_NEW.find((e) => e.id === "2027-01-01-templates")!;
+    expect(entry.help).toBe("/help#templates");
     const topic = HELP_TOPICS.find((t) => t.id === "templates")!;
     expect(topic.guides.map((g) => g.title)).toEqual(["Use a template", "Make and look after templates"]);
     expect(topic.guides[0].steps.join(" ")).toMatch(/next Monday/);

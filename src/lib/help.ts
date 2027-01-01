@@ -103,6 +103,19 @@ export const HELP_TOPICS: HelpTopic[] = [
         ],
         tip: "Leave is asked for and approved in **Time & Attendance** → **Leave**; it shows on the Schedule once it's approved.",
       },
+      {
+        title: "Drag to move, Move / Assign and Undo",
+        steps: [
+          "**Drag to move** (on a computer, with a mouse): in **Day** (a column per technician) drag a booked visit to another person or time; in **Week** drag it to another day or time. Times snap to 15 minutes and the visit keeps its length — change the length in **Change / move**.",
+          "While you drag, a box shows exactly where it will go and a note shows **who, the date, start–end and how long**, with any warning. Press **Esc** to put it back.",
+          "**Needs a slot**: drag an open ticket from the list, or maintenance due, onto a person, day or time — **Book a visit** opens with that filled in for you to check; nothing is booked until you press **Book visit**. Managers can also drag a task nobody has onto a person (to give it to them) or another day.",
+          "**Clashes**: if the person is already booked then, or off, it says so before you drop, and asks **Move anyway?** after — nothing is saved until you confirm. A visit that's been done or cancelled, leave, and anything you can't change can't be picked up (it says why when you point at it).",
+          "**Undo**: after a move, **Undo** shows for 10 seconds and puts the person, date and time back. If someone changed the visit in the meantime it says so instead of undoing.",
+          "**Move / Assign** (phones, tablets and keyboards): open the visit or task and tap **Move / Assign** — choose who, the date and the start time, see the same warnings, then **Move**.",
+          "**Keyboard**: tab to a card, press **Space** to pick it up, the **arrow keys** to choose the person or day (← →) and time (↑ ↓), **Enter** to drop or **Esc** to cancel. **M** opens **Move / Assign**.",
+          "Moving works the same as the forms: the same people can do it (technicians, managers and administrators with Aftersales for visits; managers for tasks), the technicians are told, links to the ticket or plan are kept, and a failed move goes back where it was and says why. The customer isn't emailed about a drag — use **Change / move** to email them the new time.",
+        ],
+      },
     ],
   },
   {

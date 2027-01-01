@@ -51,6 +51,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const leave = await loadScheduleLeave(supabase, from, to);
   let bookings: Booking[] = [];
   let people: AsPerson[] = [];
+  let bookable: string[] = [];
   let targets: BookTarget[] = [];
   let due: MaintDue[] = [];
   let undated: MaintDue[] = [];
@@ -62,6 +63,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   if (level) {
     const lookups = await loadLookups(supabase);
     people = lookups.people;
+    bookable = lookups.people.map((p) => p.id); // the Aftersales team: who can go on visits
     siteProjects = Object.fromEntries(lookups.sites.filter((x) => x.project_id).map((x) => [x.id, x.project_id!]));
     const [loaded, plans] = await Promise.all([loadBookings(supabase, from, to, lookups), loadMaintList(supabase)]);
     needsUpdate = !loaded;
@@ -141,6 +143,8 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       tickets={tickets}
       projects={projects}
       siteProjects={siteProjects}
+      bookable={bookable}
+      canAssignTasks={hasRole(profile.role, "manager")}
       date={date}
       today={today}
       who={who}

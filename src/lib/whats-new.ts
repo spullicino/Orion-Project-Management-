@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-01-drag-dispatch",
+    date: "2027-01-01",
+    title: "🖱️ Drag to move on the Schedule",
+    body: "On a computer, drag a visit in Day or Week to another technician, day or time — it snaps to 15 minutes and keeps its length. Drag anything in Needs a slot onto the board to book it (the booking form opens, filled in, for you to check). A note shows who, when and how long before you drop, clashes and leave ask first, and Undo puts it back. On a phone or with the keyboard, open the visit and use Move / Assign.",
+    help: "/help#schedule",
+    minRole: "technician",
+  },
+  {
     id: "2027-01-01-templates",
     date: "2027-01-01",
     title: "📋 Templates",

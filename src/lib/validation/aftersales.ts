@@ -254,6 +254,16 @@ export const bookingSchema = z
     mode: z.enum(["onsite", "remote"]).default("onsite"),
     note: z.string().trim().max(1000, "Note is too long").default(""),
     email: z.boolean().default(false),
+    /**
+     * Moved on the Schedule (drag, Move / Assign, Undo): the visit as the board saw it. Nothing changes if
+     * someone else changed it since, a removed visit is never made again, and a repeat of the same move
+     * (double drop, retry) does nothing.
+     */
+    expect: z
+      .object({ starts_at: z.string().datetime({ offset: true }), ends_at: z.string().datetime({ offset: true }), people: z.array(z.string().uuid()).max(10) })
+      .optional(),
+    /** Check for clashes (double-booked, on leave) BEFORE saving, and save nothing if there are any. */
+    ask: z.boolean().default(false),
   })
   .refine((b) => b.ticket_id || b.plan_id, { message: "Choose a ticket or maintenance plan", path: ["ticket_id"] });
 export type BookingInput = z.input<typeof bookingSchema>;
