@@ -2,14 +2,47 @@
 
 import { Highlighter, Loader2, Undo2 } from "lucide-react";
 import dynamic from "next/dynamic";
+import { Dialog as D } from "radix-ui";
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { toast } from "sonner";
 import { processPhoto, type ProcessedPhoto } from "@/lib/images/compress";
 import { canMarkUp, isMarkedName, withMarked, withoutMarked } from "@/lib/markup";
 import { cn } from "@/lib/utils";
 
-// The editor only loads when someone presses Mark up.
-const MarkupEditor = dynamic(() => import("./markup-editor").then((m) => m.MarkupEditor), { ssr: false });
+// The editor only loads when someone presses Mark up (fetched alongside the photo; see `open`).
+const loadEditor = () => import("./markup-editor");
+const MarkupEditor = dynamic(() => loadEditor().then((m) => m.MarkupEditor), { ssr: false, loading: () => <MarkupLoading /> });
+
+/**
+ * Full-screen "Loading markup…" shown the moment Mark up is pressed, over whatever was open (photo viewer,
+ * task, chat), so the screen underneath never flashes while the photo and the editor load.
+ */
+export function MarkupLoading({ name, onCancel }: { name?: string; onCancel?: () => void }) {
+  return (
+    <D.Root open onOpenChange={(o) => !o && onCancel?.()}>
+      <D.Portal>
+        <D.Overlay className="fixed inset-0 z-[80] bg-neutral-950" />
+        <D.Content
+          className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-4 bg-neutral-950 text-white outline-none"
+          aria-describedby={undefined}
+          onPointerDownOutside={(e) => e.preventDefault()}
+          data-markup-loading
+        >
+          <D.Title className="sr-only">Mark up photo</D.Title>
+          <p role="status" className="flex items-center gap-2 text-sm text-white/80">
+            <Loader2 className="size-6 animate-spin" aria-hidden /> Loading markup…
+          </p>
+          {name && <p className="max-w-[80vw] truncate text-xs text-white/50">{name}</p>}
+          {onCancel && (
+            <button type="button" onClick={onCancel} className="h-11 rounded-lg px-4 text-sm hover:bg-white/10" data-markup-loading-cancel>
+              Cancel
+            </button>
+          )}
+        </D.Content>
+      </D.Portal>
+    </D.Root>
+  );
+}
 
 /** What can be marked up: a picked file (before upload) or a saved photo (by address). */
 export type MarkupSource = { file: File; name?: string } | { url: string; name: string };
@@ -26,27 +59,39 @@ export const isMarkedFile = (f: File) => ORIGINAL.has(f) || isMarkedName(f.name)
 /** Mount once (app and client portal). Screens call `useMarkup()` to open the editor. */
 export function MarkupProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<{ src: string; name: string; original?: File } | null>(null);
+  const [loading, setLoading] = useState<{ name: string; cancel: () => void } | null>(null);
   const resolver = useRef<((f: File | null) => void) | null>(null);
 
   const open = useCallback<Open>(async (s) => {
-    let src: string;
-    let name: string;
-    let original: File | undefined;
-    if ("file" in s) {
-      src = URL.createObjectURL(s.file);
-      name = s.name ?? s.file.name;
-      original = s.file;
-    } else {
+    const name = "file" in s ? (s.name ?? s.file.name) : s.name;
+    const original = "file" in s ? s.file : undefined;
+    // Cover the screen straight away; Cancel here stops loading and returns to where you were.
+    const ctl = new AbortController();
+    setLoading({ name, cancel: () => ctl.abort() });
+    const cancelled = new Promise<"cancelled">((r) => ctl.signal.addEventListener("abort", () => r("cancelled")));
+    const load = async () => {
       // Saved photos are fetched into this page first, so the marked copy can be made from them.
-      try {
-        const r = await fetch(s.url, { credentials: "same-origin" });
-        if (!r.ok) throw new Error(String(r.status));
-        src = URL.createObjectURL(await r.blob());
-      } catch {
-        toast.error("Couldn't open that photo — check your connection and try again.");
-        return null;
-      }
-      name = s.name;
+      const [blob] = await Promise.all([
+        "file" in s
+          ? s.file
+          : fetch(s.url, { credentials: "same-origin", signal: ctl.signal }).then((r) => {
+              if (!r.ok) throw new Error(String(r.status));
+              return r.blob();
+            }),
+        loadEditor(),
+      ]);
+      return URL.createObjectURL(blob);
+    };
+    let src: string;
+    try {
+      const got = await Promise.race([load(), cancelled]);
+      if (got === "cancelled") return null;
+      src = got;
+    } catch {
+      if (!ctl.signal.aborted) toast.error("Couldn't open that photo — check your connection and try again.");
+      return null;
+    } finally {
+      setLoading(null);
     }
     resolver.current?.(null);
     return new Promise<File | null>((resolve) => {
@@ -66,6 +111,7 @@ export function MarkupProvider({ children }: { children: React.ReactNode }) {
   return (
     <Ctx.Provider value={open}>
       {children}
+      {loading && !state && <MarkupLoading name={loading.name} onCancel={loading.cancel} />}
       {state && <MarkupEditor src={state.src} name={state.name} onSave={(f) => finish(f)} onCancel={() => finish(null)} />}
     </Ctx.Provider>
   );

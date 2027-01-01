@@ -46,6 +46,8 @@ export function MarkupEditor({ src, name, onSave, onCancel }: { src: string; nam
   const [textAt, setTextAt] = useState<Pt | null>(null);
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
+  // "Discard your marks?" — asked when Cancel/Esc would throw marks away.
+  const [confirm, setConfirm] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, Pt>());
@@ -198,8 +200,10 @@ export function MarkupEditor({ src, name, onSave, onCancel }: { src: string; nam
       dispatch({ type: "replaceLast", shape: moveShape(last, d[e.key].x, d[e.key].y) });
     }
   };
+  const requestCancel = () => (h.present.length > 0 && !saving ? setConfirm(true) : onCancel());
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (confirm) return;
       const typing = (e.target as HTMLElement)?.closest?.("input, textarea");
       if (typing) return;
       const mod = e.ctrlKey || e.metaKey;
@@ -244,13 +248,20 @@ export function MarkupEditor({ src, name, onSave, onCancel }: { src: string; nam
 
   const ctl = "size-11 shrink-0"; // 44px controls
   return (
-    <D.Root open onOpenChange={(o) => !o && onCancel()}>
+    <D.Root open onOpenChange={(o) => !o && requestCancel()}>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-[80] bg-black/90" />
         <D.Content
           className="fixed inset-0 z-[80] flex flex-col bg-neutral-950 text-white outline-none"
           data-markup-editor
           onPointerDownOutside={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => {
+            // Esc on the question means "keep editing".
+            if (confirm) {
+              e.preventDefault();
+              setConfirm(false);
+            }
+          }}
           aria-describedby="markup-help"
         >
           <D.Title className="sr-only">Mark up photo</D.Title>
@@ -258,12 +269,12 @@ export function MarkupEditor({ src, name, onSave, onCancel }: { src: string; nam
             Draw on the photo with the pen, arrow, circle or text tools. Keyboard: P pen, A arrow, O circle, T text, M move; Enter adds the chosen mark in the middle and the arrow keys move it; Ctrl+Z undo, Ctrl+Shift+Z redo; plus and minus zoom. Save makes a new marked copy — the original photo is kept as it is.
           </p>
           {/* Top bar: Cancel · title · Undo Redo Clear · Save */}
-          <div className="flex items-center gap-1 border-b border-white/10 px-2 py-1.5" style={{ paddingTop: "max(0.375rem, env(safe-area-inset-top))" }}>
+          <div inert={confirm} className="flex items-center gap-1 border-b border-white/10 px-2 py-1.5" style={{ paddingTop: "max(0.375rem, env(safe-area-inset-top))" }}>
             <Button
               type="button"
               variant="ghost"
               className="h-11 min-w-11 text-white hover:bg-white/10 hover:text-white max-[359px]:px-0"
-              onClick={onCancel}
+              onClick={requestCancel}
               aria-label="Cancel — keep the original"
               data-markup-cancel
             >
@@ -294,6 +305,7 @@ export function MarkupEditor({ src, name, onSave, onCancel }: { src: string; nam
           {/* The photo */}
           <div
             ref={stage}
+            inert={confirm}
             tabIndex={0}
             role="application"
             aria-label={`Photo to mark up. Tool: ${mode === "move" ? "Move" : MARKUP_TOOLS.find((t) => t.value === mode)?.label}. ${h.present.length} mark${h.present.length === 1 ? "" : "s"}.`}
@@ -305,7 +317,9 @@ export function MarkupEditor({ src, name, onSave, onCancel }: { src: string; nam
             {failed ? (
               <p className="px-6 text-center text-sm">This photo couldn&apos;t be opened for markup. Cancel keeps it as it is.</p>
             ) : !img ? (
-              <Loader2 className="size-8 animate-spin text-white/70" aria-label="Opening photo" />
+              <p role="status" className="flex items-center gap-2 text-sm text-white/80" data-markup-loading-photo>
+                <Loader2 className="size-6 animate-spin" aria-hidden /> Loading markup…
+              </p>
             ) : (
               <canvas
                 ref={canvas}
@@ -354,7 +368,7 @@ export function MarkupEditor({ src, name, onSave, onCancel }: { src: string; nam
           </div>
 
           {/* Tools, colours, line width, zoom */}
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-white/10 px-2 py-1.5" style={{ paddingBottom: "max(0.375rem, env(safe-area-inset-bottom))" }}>
+          <div inert={confirm} className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-white/10 px-2 py-1.5" style={{ paddingBottom: "max(0.375rem, env(safe-area-inset-bottom))" }}>
             <div role="radiogroup" aria-label="Tool" className="flex gap-0.5">
               {[...MARKUP_TOOLS.map((t) => ({ value: t.value as Mode, label: t.label, key: t.key })), { value: "move" as Mode, label: "Move", key: "m" }].map((t) => {
                 const Icon = TOOL_ICON[t.value];
@@ -422,6 +436,33 @@ export function MarkupEditor({ src, name, onSave, onCancel }: { src: string; nam
               </button>
             </div>
           </div>
+          {confirm && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/70 p-4">
+              <div
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="markup-discard-title"
+                aria-describedby="markup-discard-body"
+                className="w-full max-w-sm rounded-xl bg-white p-5 text-neutral-900 shadow-xl"
+                data-markup-confirm
+              >
+                <h2 id="markup-discard-title" className="text-lg font-semibold">
+                  Discard your marks?
+                </h2>
+                <p id="markup-discard-body" className="mt-1 text-sm text-neutral-600">
+                  {h.present.length} mark{h.present.length === 1 ? "" : "s"} will be lost. The original photo stays as it is.
+                </p>
+                <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <Button type="button" variant="destructive" className="h-11" onClick={onCancel} data-markup-discard>
+                    Discard marks
+                  </Button>
+                  <Button type="button" className="h-11" autoFocus onClick={() => setConfirm(false)} data-markup-keep>
+                    Keep editing
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
         </D.Content>
       </D.Portal>
     </D.Root>

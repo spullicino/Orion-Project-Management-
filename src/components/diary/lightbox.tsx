@@ -43,6 +43,8 @@ export function Lightbox({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      // Arrow keys belong to the markup editor while it's open over the viewer.
+      if (document.querySelector("[data-markup-editor], [data-markup-loading]")) return;
       if (e.key === "ArrowRight") go(1);
       if (e.key === "ArrowLeft") go(-1);
     };
@@ -143,11 +145,14 @@ export function Lightbox({
                   className={pill}
                   data-markup-open
                   onClick={async () => {
+                    // The viewer stays open underneath: Cancel (or Discard) comes back to this photo;
+                    // Save closes it so the new marked copy can be seen in the list.
                     const at = i;
                     const photo = p;
-                    onClose();
                     const f = await openMarkup({ url: photo.full_url!, name: photo.name || `photo-${photo.id.slice(0, 8)}.jpg` });
-                    if (f) await markup.onMarked(f, at);
+                    if (!f) return;
+                    onClose();
+                    await markup.onMarked(f, at);
                   }}
                 >
                   <Highlighter className="size-4" aria-hidden /> Mark up

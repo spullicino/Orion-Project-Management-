@@ -332,3 +332,37 @@ describe("Prompt 17 — release notes and help", () => {
     expect(g?.steps.join(" ")).toMatch(/never changed/);
   });
 });
+
+describe("Prompt 17B — cancel and loading polish", () => {
+  const ed = readFileSync("src/components/markup/markup-editor.tsx", "utf8");
+  const mk = readFileSync("src/components/markup/markup.tsx", "utf8");
+  const lb = readFileSync("src/components/diary/lightbox.tsx", "utf8");
+  it("Cancel, Esc and closing all go through the discard question when there are marks", () => {
+    expect(ed).toMatch(/requestCancel = \(\) => \(h\.present\.length > 0 && !saving \? setConfirm\(true\) : onCancel\(\)\)/);
+    expect(ed).toMatch(/onOpenChange=\{\(o\) => !o && requestCancel\(\)\}/);
+    expect(ed).toMatch(/onClick=\{requestCancel\}/);
+    expect(ed).not.toMatch(/onClick=\{onCancel\}\s*\n\s*aria-label="Cancel/);
+  });
+  it("the question is an accessible alert dialog: Keep editing (focused) or Discard marks, 44px, Esc keeps editing", () => {
+    expect(ed).toMatch(/role="alertdialog"/);
+    expect(ed).toMatch(/Discard your marks\?/);
+    expect(ed).toMatch(/autoFocus onClick=\{\(\) => setConfirm\(false\)\} data-markup-keep/);
+    expect(ed).toMatch(/className="h-11" onClick=\{onCancel\} data-markup-discard/);
+    expect(ed).toMatch(/onEscapeKeyDown[\s\S]{0,120}if \(confirm\)[\s\S]{0,60}setConfirm\(false\)/);
+    expect(ed.match(/inert=\{confirm\}/g)).toHaveLength(3);
+    expect(ed).toMatch(/if \(confirm\) return;/); // shortcuts paused
+  });
+  it("Loading markup covers the screen the moment Mark up is pressed (photo and editor load together)", () => {
+    expect(mk).toMatch(/setLoading\(\{ name, cancel/);
+    expect(mk).toMatch(/Loading markup…/);
+    expect(mk).toMatch(/loading: \(\) => <MarkupLoading \/>/);
+    expect(mk).toMatch(/Promise\.all\(\[[\s\S]*loadEditor\(\),\s*\]\)/);
+    expect(mk).toMatch(/signal: ctl\.signal/);
+    expect(mk).toMatch(/data-markup-loading-cancel/);
+    expect(ed).toMatch(/Loading markup…/);
+  });
+  it("the photo viewer stays open under the editor: Cancel returns to it, Save closes it", () => {
+    expect(lb).toMatch(/const f = await openMarkup\([\s\S]{0,120}\);\s*if \(!f\) return;\s*onClose\(\);\s*await markup\.onMarked\(f, at\)/);
+    expect(lb).toMatch(/querySelector\("\[data-markup-editor\], \[data-markup-loading\]"\)\) return;/);
+  });
+});
