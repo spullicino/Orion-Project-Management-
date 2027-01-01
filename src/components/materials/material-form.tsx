@@ -24,6 +24,8 @@ import { MAX_MATERIAL_PHOTOS } from "@/lib/validation/materials";
 import { COMMON_UNITS, type Product } from "@/types/materials";
 import { mergeProducts } from "@/lib/product-search";
 import { ProductPicker } from "./product-picker";
+import { AppliedTemplateNote, UseTemplateButton, useTemplateLink } from "@/components/templates/template-picker";
+import { maltaToday, parseBody, resolveRelDate, summarize, type MaterialBody, type Summary, type TemplateRow } from "@/lib/templates/model";
 
 const PRODUCTS_CACHE = "orion:products";
 /** The product list is kept on the phone so the picker works without signal. */
@@ -141,6 +143,25 @@ export function MaterialForm({
   const projectName = projects?.find((p) => p.id === projectId)?.name ?? "";
   const suppliers = useSuppliers(open);
 
+  /**
+   * A Material request template fills the items, notes, urgency and a suggested needed-by date (shown as a
+   * real date to confirm). The project is never taken from it. Nothing is sent until Send is pressed.
+   */
+  const [applied, setApplied] = useState<{ name: string; summary: Summary } | null>(null);
+  const fresh = !editing && !start.copiedFrom;
+  function applyTemplate(t: TemplateRow) {
+    if (!fresh) return;
+    const p = parseBody("material_request", t.body);
+    if (!p.ok) return void toast.error(p.error);
+    const b = p.body as MaterialBody;
+    setItems(b.items.map((it) => withRowKey({ name: it.name, quantity: String(it.quantity), unit: it.unit, note: it.note, product_id: it.product_id, suggested_source: "", suggested_supplier: "" })));
+    setUrgent(b.urgent);
+    setNote(b.delivery_note);
+    setNeededBy(resolveRelDate(b.needed_in, maltaToday()) ?? "");
+    setApplied({ name: t.name, summary: summarize("material_request", t.body) });
+  }
+  useTemplateLink("material_request", applyTemplate);
+
   const setItem = (i: number, patch: Partial<MaterialFormItem>) => setItems((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
   async function addPhotos(files: FileList | null) {
@@ -209,6 +230,7 @@ export function MaterialForm({
       if (again && !editing) {
         // Next request for the same project: the items, photos and urgency start fresh.
         setItems([blank()]);
+        setApplied(null);
         setPhotos([]);
         setUrgent(false);
         setSentCount((n) => n + 1);
@@ -266,6 +288,13 @@ export function MaterialForm({
         </>
       }
     >
+          {fresh && (
+            <div className="flex flex-wrap items-center gap-2">
+              <UseTemplateButton kind="material_request" onApply={applyTemplate} />
+              <span className="text-sm text-muted-foreground">Items you order often.</span>
+            </div>
+          )}
+          {applied && <AppliedTemplateNote name={applied.name} summary={applied.summary} onClear={() => setApplied(null)} />}
           {!fixedProject && (
             <Field id="mf-project" label="Project" required error={err("project")} onTouched={() => v.touch("project")}>
               <SearchPicker

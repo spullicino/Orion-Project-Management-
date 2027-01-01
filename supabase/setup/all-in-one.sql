@@ -4,7 +4,7 @@
 --
 -- Use this ONLY for a brand-new, empty Supabase project. For an existing
 -- installation, run just the new files from supabase/migrations instead.
--- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql, 20270110000060_comment_nudges.sql, 20270111000061_comment_reactions.sql, 20270112000062_maint_date_to_confirm.sql, 20270113000063_remote_visits.sql, 20270114000064_notification_files.sql, 20270115000065_daily_update_files.sql, 20270116000066_aftersales_schedule.sql, 20270117000067_team_schedule_leave.sql, 20270118000068_ticket_visit_clock.sql, 20270119000069_combine_clients_customers.sql, 20270120000070_one_customer_list.sql, 20270121000071_search.sql, 20270122000072_task_status_colours.sql, 20270123000073_material_request_from_daily_update.sql
+-- Contains: 20261119000001_foundation.sql, 20261119000002_projects.sql, 20261119000003_daily_updates.sql, 20261119000004_chat.sql, 20261119000005_notifications.sql, 20261119000006_storage.sql, 20261120000007_table_grants.sql, 20261120000008_boards.sql, 20261121000009_share_links.sql, 20261121000010_daily_diary.sql, 20261122000011_chat.sql, 20261123000012_notifications_health.sql, 20261124000013_personal.sql, 20261125000014_chat_push.sql, 20261126000015_repeating_tasks.sql, 20261127000016_internal_tasks.sql, 20261128000017_project_visibility.sql, 20261129000018_copy_task.sql, 20261130000019_chat_media.sql, 20261201000020_material_requests.sql, 20261202000021_products.sql, 20261203000022_task_order.sql, 20261204000023_daily_reminder.sql, 20261205000024_user_activity.sql, 20261206000025_announcements.sql, 20261207000026_general_tasks.sql, 20261208000027_message_repeat_window.sql, 20261209000028_audit_trail.sql, 20261210000029_material_documents.sql, 20261211000030_variations.sql, 20261212000031_daily_summary_for_all.sql, 20261213000032_banner_messages.sql, 20261214000033_aftersales.sql, 20261215000034_ticket_prefix_ogt.sql, 20261216000035_aftersales_email.sql, 20261217000036_aftersales_sla.sql, 20261218000037_aftersales_portal.sql, 20261219000038_daily_update_comments.sql, 20261220000039_daily_other_jobs.sql, 20261221000040_time_attendance.sql, 20261222000041_attendance_hr_viewer.sql, 20261223000042_direct_messages.sql, 20261224000043_attendance_project_site.sql, 20261225000044_workforce_employees.sql, 20261226000045_workforce_leave.sql, 20261227000046_workforce_daily_hours.sql, 20261228000047_technicians_view_tasks.sql, 20261229000048_aftersales_visits.sql, 20261230000049_comment_attachments.sql, 20261231000050_video_uploads.sql, 20270101000051_material_deliveries.sql, 20270102000052_task_comment_mentions.sql, 20270103000053_comment_editing.sql, 20270104000054_auto_move_by_status.sql, 20270105000055_managers_only_tasks.sql, 20270106000056_maintenance.sql, 20270107000057_maintenance_reminders.sql, 20270108000058_leave_admin.sql, 20270109000059_ticket_resolved_email.sql, 20270110000060_comment_nudges.sql, 20270111000061_comment_reactions.sql, 20270112000062_maint_date_to_confirm.sql, 20270113000063_remote_visits.sql, 20270114000064_notification_files.sql, 20270115000065_daily_update_files.sql, 20270116000066_aftersales_schedule.sql, 20270117000067_team_schedule_leave.sql, 20270118000068_ticket_visit_clock.sql, 20270119000069_combine_clients_customers.sql, 20270120000070_one_customer_list.sql, 20270121000071_search.sql, 20270122000072_task_status_colours.sql, 20270123000073_material_request_from_daily_update.sql, 20270124000074_templates.sql
 -- =====================================================================
 
 -- >>>>>>>>>>>>>>>>>>>> 20261119000001_foundation.sql
@@ -14608,3 +14608,95 @@ $$;
 revoke all on function public.create_material_request_for_daily(uuid, uuid, uuid, date, boolean, text, jsonb) from public, anon;
 grant execute on function public.create_material_request_for_daily(uuid, uuid, uuid, date, boolean, text, jsonb) to authenticated;
 revoke all on function app.material_daily_link_check() from public, anon;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270124000074_templates.sql
+-- Prompt 21: reusable templates (project, task, ticket, daily update, material request).
+-- One new table. Nothing existing is changed. Rollback at the bottom.
+
+create table public.templates (
+  id          uuid primary key default gen_random_uuid(),   -- the app sends its own id, so a retry can't save twice
+  kind        text not null check (kind in ('project', 'task', 'ticket', 'daily_update', 'material_request')),
+  scope       text not null check (scope in ('personal', 'company')),
+  owner_id    uuid not null references public.profiles(id) on delete cascade,  -- who made it (only they see a personal one)
+  name        text not null check (char_length(btrim(name)) between 1 and 120),
+  note        text check (char_length(note) <= 500),
+  body        jsonb not null default '{}'::jsonb check (jsonb_typeof(body) = 'object' and pg_column_size(body) <= 200000),
+  archived_at timestamptz,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  updated_by  uuid references public.profiles(id) on delete set null,
+  -- Never store who/where/when in a template: those are always chosen when it's used.
+  constraint templates_no_record_keys check (not (body ?| array[
+    'customer_id', 'client_id', 'site_id', 'contact_id', 'asset_id', 'equipment_id', 'project_id',
+    'work_date', 'needed_by', 'author_id', 'photos', 'files', 'comments', 'signature'
+  ]))
+);
+
+create index templates_picker on public.templates (kind, scope) where archived_at is null;
+create index templates_owner on public.templates (owner_id);
+-- Same name twice in the same place is refused (double tap on "Save as template").
+create unique index templates_company_name on public.templates (kind, lower(btrim(name))) where scope = 'company' and archived_at is null;
+create unique index templates_personal_name on public.templates (owner_id, kind, lower(btrim(name))) where scope = 'personal' and archived_at is null;
+
+-- Who may make that kind of record at all (same rules the create screens use).
+create or replace function app.can_use_template_kind(p_kind text)
+returns boolean language sql stable security invoker set search_path = '' as $$
+  select app.is_active() and case p_kind
+    when 'project'          then app.is_manager_or_above()
+    when 'task'             then app.current_role() in ('technician', 'manager', 'admin')
+    when 'ticket'           then app.has_module('aftersales')
+    when 'daily_update'     then app.can_post_daily()
+    when 'material_request' then app.current_role() in ('technician', 'manager', 'admin')
+    else false end
+$$;
+
+-- Company templates are run by managers/admins (and Aftersales managers for ticket templates).
+create or replace function app.can_manage_company_template(p_kind text)
+returns boolean language sql stable security invoker set search_path = '' as $$
+  select app.is_active() and app.can_use_template_kind(p_kind)
+     and (app.is_manager_or_above() or (p_kind = 'ticket' and app.is_module_manager('aftersales')))
+$$;
+
+-- kind, scope and owner never change after saving; updated_at/by are kept up to date.
+create or replace function app.templates_guard()
+returns trigger language plpgsql security invoker set search_path = '' as $$
+begin
+  if new.kind is distinct from old.kind or new.scope is distinct from old.scope or new.owner_id is distinct from old.owner_id then
+    raise exception 'A template''s type, owner and personal/company setting can''t be changed — duplicate it instead' using errcode = '42501';
+  end if;
+  new.updated_at := now();
+  new.updated_by := auth.uid();
+  return new;
+end $$;
+create trigger templates_guard before update on public.templates for each row execute function app.templates_guard();
+
+alter table public.templates enable row level security;
+
+create policy templates_select on public.templates for select to authenticated using (
+  app.can_use_template_kind(kind) and (
+    (scope = 'personal' and owner_id = auth.uid())
+    or (scope = 'company' and (archived_at is null or app.can_manage_company_template(kind)))
+  ));
+
+create policy templates_insert on public.templates for insert to authenticated with check (
+  owner_id = auth.uid() and archived_at is null and (
+    (scope = 'personal' and app.can_use_template_kind(kind))
+    or (scope = 'company' and app.can_manage_company_template(kind))
+  ));
+
+create policy templates_update on public.templates for update to authenticated
+  using ((scope = 'personal' and owner_id = auth.uid() and app.can_use_template_kind(kind))
+      or (scope = 'company' and app.can_manage_company_template(kind)))
+  with check ((scope = 'personal' and owner_id = auth.uid() and app.can_use_template_kind(kind))
+      or (scope = 'company' and app.can_manage_company_template(kind)));
+
+-- No delete: templates are archived (hidden from pickers), records made from them are untouched.
+grant select, insert, update on public.templates to authenticated;
+revoke delete on public.templates from authenticated, anon;
+
+-- ROLLBACK (only if needed; removes the templates themselves, nothing else):
+--   drop table if exists public.templates;
+--   drop function if exists app.templates_guard();
+--   drop function if exists app.can_manage_company_template(text);
+--   drop function if exists app.can_use_template_kind(text);

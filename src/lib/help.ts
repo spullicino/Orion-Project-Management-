@@ -1612,6 +1612,35 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "templates",
+    title: "Templates",
+    icon: "LayoutTemplate",
+    summary: "Reusable starting points so you stop retyping the same projects, tasks, tickets, daily updates and material requests.",
+    where: "Use template in each Create form · Search → Templates · Profile → Open Templates",
+    guides: [
+      {
+        title: "Use a template",
+        steps: [
+          "In a Create form — **New task**, **New ticket**, **Daily update**, **Material request** or **New project** — tap **Use template**. On a project's board, the same button is next to **Add a task**.",
+          "Pick one (search by name). You see exactly what it **fills in**, and what you **still choose** — the client and site, the project, the date, photos and people are never copied.",
+          "Tap **Fill the form**. Nothing is created yet: check it, change anything, then press the normal **Create / Post / Send** button.",
+          "Dates in templates are relative — “+3 days” or “next Monday” — and show as real dates in the form, worked out in Malta time. “Next Monday” on a Monday means a week later.",
+          "If a template names someone you can't choose there (for example they aren't on that project), that field is left blank and the form tells you — choose someone yourself.",
+        ],
+        tip: "Daily update and Material request templates also work with no signal: the list saved on this device is used, and the update or request goes through the Sync Centre as usual.",
+      },
+      {
+        title: "Make and look after templates",
+        steps: [
+          "Open **Templates** (Search, or Profile → Open Templates) and tap **New template**, or use **Save as template** on a task, ticket, your daily update, a material request or a project's Settings. You check what's kept before it's saved.",
+          "**Just me** templates are private. **Everyone (company)** templates can be made and changed by managers and administrators (Aftersales managers for ticket templates); everyone who can create that kind of record can use them.",
+          "Use **Preview** to see what a template fills, **Duplicate** to copy it (for example a company template into your own), **Rename**, **Edit**, and **Archive** when it's no longer wanted — it stops being offered, and things already made from it aren't changed. **Bring back** undoes it.",
+          "Templates never hold customers, sites, contacts, projects, real dates, photos, files, comments, signatures or conversations.",
+        ],
+      },
+    ],
+  },
+  {
     id: "admin",
     title: "Administration",
     icon: "ShieldCheck",

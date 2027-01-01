@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-01-templates",
+    date: "2027-01-01",
+    title: "📋 Templates",
+    body: "Stop retyping the same things. Tap Use template in New task, New ticket, Daily update, Material request or New project (and next to Add a task on a board): it fills the form for you to check — nothing is created until you press the normal button. Dates are relative (“+3 days”, “next Monday”) and show as real dates. Make your own with Save as template on a task, ticket, update, request or project, or in Templates (Search or Profile). Managers can share company templates with everyone. Customers, sites, projects, dates, photos and files are never copied.",
+    help: "/help#templates",
+  },
+  {
     id: "2027-01-01-sync-centre",
     date: "2027-01-01",
     title: "☁️ Sync Centre",

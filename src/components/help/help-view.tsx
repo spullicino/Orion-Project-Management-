@@ -27,6 +27,7 @@ import {
   UserRound,
   Users,
   WifiOff,
+  LayoutTemplate,
   Inbox,
   X,
   type LucideIcon,
@@ -40,7 +41,7 @@ import type { AppRole } from "@/types/database";
 
 const ICONS: Record<string, LucideIcon> = {
   Bell, CalendarDays, Inbox, ClipboardPenLine, Clock, FolderKanban, GanttChartSquare, Headset, House, LayoutDashboard, ListChecks, MessagesSquare,
-  NotebookTabs, Package, PanelTop, Rocket, Share2, ShieldCheck, SquarePen, Table2, UserRound, Users, WifiOff,
+  NotebookTabs, Package, PanelTop, Rocket, Share2, ShieldCheck, SquarePen, Table2, UserRound, Users, WifiOff, LayoutTemplate,
 };
 
 /** Shows **bold** parts of a help sentence in bold. */

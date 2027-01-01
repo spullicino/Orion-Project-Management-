@@ -32,9 +32,20 @@ export async function createGeneralTask(input: unknown): Promise<Result<{ id: st
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("general_tasks")
-    .insert({ title: d.title, description: d.description || null, client_id: d.client_id || null, due_date: d.due_date || null, priority: d.priority, created_by: me.id })
+    .insert({
+      ...(d.id ? { id: d.id } : {}),
+      title: d.title,
+      description: d.description || null,
+      client_id: d.client_id || null,
+      due_date: d.due_date || null,
+      priority: d.priority,
+      created_by: me.id,
+      ...(d.checklist.length ? { checklist: d.checklist.map((text) => ({ text, done: false })) as unknown as Json } : {}),
+    })
     .select("id")
     .single();
+  // Already made (a double tap, or a retry after the answer was lost): the same task, not a second one.
+  if (error?.code === "23505" && d.id && /general_tasks_pkey/.test(error.message)) return { ok: true, data: { id: d.id } };
   if (error || !data) return fail(error?.message ?? "Couldn't create the task");
   const { error: aErr } = await supabase.from("general_task_assignees").insert([...new Set(d.assignee_ids)].map((user_id) => ({ task_id: data.id, user_id })));
   if (aErr) return fail(aErr.message);
@@ -249,6 +260,7 @@ export async function createProjectTaskQuick(input: unknown): Promise<Result<{ i
   const { data, error } = await supabase
     .from("tasks")
     .insert({
+      ...(d.id ? { id: d.id } : {}),
       project_id: d.project_id,
       group_id: d.group_id,
       title: d.title,
@@ -261,7 +273,9 @@ export async function createProjectTaskQuick(input: unknown): Promise<Result<{ i
     })
     .select("id")
     .single();
+  if (error?.code === "23505" && d.id && /tasks_pkey/.test(error.message)) return { ok: true, data: { id: d.id, project_id: d.project_id } };
   if (error || !data) return fail(error?.message ?? "Couldn't add the task");
+  if (d.checklist.length) await supabase.from("task_checklist_items").insert(d.checklist.map((title, position) => ({ task_id: data.id, title, position })));
   if (d.assignee_ids.length) {
     const { error: aErr } = await supabase
       .from("task_assignees")

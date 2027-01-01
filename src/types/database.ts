@@ -217,7 +217,23 @@ export type Database = {
           updated_at: string;
           completed_at: string | null;
         },
-        { title: string; description?: string | null; client_id?: string | null; due_date?: string | null; priority?: Priority; created_by?: string; checklist?: Json }
+        { id?: string; title: string; description?: string | null; client_id?: string | null; due_date?: string | null; priority?: Priority; created_by?: string; checklist?: Json }
+      >;
+      templates: Table<
+        {
+          id: string;
+          kind: "project" | "task" | "ticket" | "daily_update" | "material_request";
+          scope: "personal" | "company";
+          owner_id: string;
+          name: string;
+          note: string | null;
+          body: Json;
+          archived_at: string | null;
+          created_at: string;
+          updated_at: string;
+          updated_by: string | null;
+        },
+        { id?: string; kind: "project" | "task" | "ticket" | "daily_update" | "material_request"; scope: "personal" | "company"; owner_id: string; name: string; note?: string | null; body: Json; archived_at?: string | null }
       >;
       general_task_assignees: Table<{ task_id: string; user_id: string; added_at: string }, { task_id: string; user_id: string }>;
       comment_reactions: Table<

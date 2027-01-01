@@ -17,11 +17,10 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   const [, me] = await Promise.all([searchParams, requireActiveProfile()]);
   const isManager = can.createProjects(me.role);
   let projects: Awaited<ReturnType<typeof listProjects>>;
-  let templateList: typeof projects | null = null;
   try {
-    // Every project you can see, archived included, and (managers) the templates: the views are worked
-    // out on the page, so every tab — Templates too — has the number of the list it opens.
-    [projects, templateList] = await Promise.all([listProjects({ archived: true }), isManager ? listProjects({ templates: true }) : Promise.resolve(null)]);
+    // Every project you can see, archived included: the views are worked out on the page, so every tab
+    // has the number of the list it opens. The old template projects' tab is retired (Prompt 21: Templates has its own page). They're kept, untouched.
+    projects = await listProjects({ archived: true });
   } catch (e) {
     if (e instanceof DatabaseUpdateNeeded) {
       return (
@@ -58,7 +57,6 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 
       <ProjectsBrowser
         projects={projects}
-        templateList={templateList}
         empty={
           <EmptyState
             icon={FolderKanban}

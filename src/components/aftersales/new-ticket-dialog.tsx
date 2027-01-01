@@ -22,6 +22,8 @@ import type { AsLookups } from "@/types/aftersales";
 import type { TicketPriority } from "@/types/database";
 import { CustomerPicker } from "./customer-picker";
 import { uploadTicketFile } from "./ticket-view";
+import { AppliedTemplateNote, UseTemplateButton, useTemplateLink } from "@/components/templates/template-picker";
+import { keepPerson, parseBody, summarize, type Summary, type TemplateRow, type TicketBody } from "@/lib/templates/model";
 
 /** Staff open a ticket themselves (e.g. after a phone call). Emails to support@ will open them automatically (stage 2). */
 /** Ask the page's New ticket form to open (from an empty list, for example). */
@@ -71,6 +73,9 @@ function NewTicketDialog({ lookups, presetCustomer, onClose }: { lookups: AsLook
   const [photos, setPhotos] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  /** Chosen here, so a retry after a lost answer opens one ticket, not two (Prompt 21). */
+  const [ticketId] = useState(() => crypto.randomUUID());
+  const [applied, setApplied] = useState<{ name: string; summary: Summary } | null>(null);
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
 
@@ -84,7 +89,27 @@ function NewTicketDialog({ lookups, presetCustomer, onClose }: { lookups: AsLook
     setPhotos((ps) => [...ps, ...picked].slice(0, 10));
   };
 
+  const known = { people: new Map(lookups.people.map((p) => [p.id, p.name])), categories: new Map(lookups.categories.map((c) => [c.id, c.name])) };
+  /**
+   * A ticket template fills the subject, the usual report, priority (which sets the SLA), problem type and
+   * owner. The client, site and contact are never in a template — they're always chosen here.
+   * Someone or something this person can't pick is left blank (and the note says so, without naming them).
+   */
+  function applyTemplate(t: TemplateRow) {
+    const p = parseBody("ticket", t.body);
+    if (!p.ok) return void toast.error(p.error);
+    const b = p.body as TicketBody;
+    if (b.subject) setSubject(b.subject);
+    setReport(b.report);
+    setPriority(b.priority);
+    setCategoryId(b.category_id && known.categories.has(b.category_id) ? b.category_id : "");
+    setAssignee(keepPerson(b.assignee_id, known.people.keys()));
+    setApplied({ name: t.name, summary: summarize("ticket", t.body, known) });
+  }
+  useTemplateLink("ticket", applyTemplate);
+
   const values = {
+      id: ticketId,
       subject,
       priority,
       category_id: categoryId || null,
@@ -137,6 +162,11 @@ function NewTicketDialog({ lookups, presetCustomer, onClose }: { lookups: AsLook
         </>
       }
     >
+      <div className="flex flex-wrap items-center gap-2">
+        <UseTemplateButton kind="ticket" known={known} onApply={applyTemplate} />
+        <span className="text-sm text-muted-foreground">Common problems, filled in for you.</span>
+      </div>
+      {applied && <AppliedTemplateNote name={applied.name} summary={applied.summary} onClear={() => setApplied(null)} />}
       <Field id="nt-subject" label="Subject" required error={v.error("subject")} onTouched={() => v.touch("subject")}>
         <Input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={300} placeholder="e.g. Fire alarm panel beeping – Block B" autoFocus />
       </Field>

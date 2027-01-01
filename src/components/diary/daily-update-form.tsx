@@ -27,6 +27,8 @@ import { useConfirm } from "@/components/ui/confirm";
 import { mergeProducts } from "@/lib/product-search";
 import { COMMON_UNITS, type Product } from "@/types/materials";
 import { useOutbox } from "./outbox-provider";
+import { AppliedTemplateNote, UseTemplateButton, useTemplateLink } from "@/components/templates/template-picker";
+import { parseBody, summarize, type DailyBody, type Summary, type TemplateRow } from "@/lib/templates/model";
 
 type Project = { id: string; name: string; color: string };
 /** Open Aftersales tickets an other job can be linked to (people with Aftersales only). */
@@ -102,6 +104,8 @@ export function DailyUpdateForm({
 
   /** Until the saved project and its draft are restored, nothing is saved over them. */
   const [restored, setRestored] = useState(false);
+  /** The template that filled the form (Prompt 21) — shown until the update is posted. */
+  const [applied, setApplied] = useState<{ name: string; summary: Summary } | null>(null);
 
   /**
    * Photos and files of the other projects' drafts while this page is open (they can't go in the phone's
@@ -153,6 +157,24 @@ export function DailyUpdateForm({
     if (!restored) return;
     safeStorage(() => saveDraft(localStorage, projectId, { workDone, hours, issues, needs, jobName, jobLocation, ticketId }), undefined);
   }, [restored, projectId, workDone, hours, issues, needs, jobName, jobLocation, ticketId]);
+
+  /**
+   * A Daily Update template only fills the text and the materials rows. The project, date, hours,
+   * photos and files always come from this update, never from the template. Nothing is posted.
+   */
+  async function applyTemplate(t: TemplateRow) {
+    const p = parseBody("daily_update", t.body);
+    if (!p.ok) return void toast.error(p.error);
+    const b = p.body as DailyBody;
+    const hasText = !!(workDone.trim() || issues.trim() || needs.some((r) => !isBlankNeed(r)));
+    if (hasText && !(await confirm("Replace what you've typed?", { body: `“${t.name}” fills Work done, Issues & delays and Materials needed. Your project, date, hours and photos stay as they are.`, confirmLabel: "Replace", tone: "safe", cancelLabel: "Keep mine" }))) return;
+    setWorkDone(b.work_done);
+    setIssues(b.issues);
+    const rows = b.materials.slice(0, MAX_NEED_ROWS).map((m) => ({ ...newNeed(), name: m.name, product_id: m.product_id, quantity: String(m.quantity), unit: m.unit }));
+    setNeeds(rows.length ? rows : [newNeed()]);
+    setApplied({ name: t.name, summary: summarize("daily_update", t.body) });
+  }
+  useTemplateLink("daily_update", (t) => void applyTemplate(t));
 
   const setNeed = (i: number, patch: Partial<NeedRow>) => setNeeds((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const current = { workDone, hours, issues, needs, jobName, jobLocation, ticketId };
@@ -213,6 +235,7 @@ export function DailyUpdateForm({
   }
 
   function resetForm() {
+    setApplied(null);
     v.reset();
     photos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
     setPhotos([]);
@@ -353,6 +376,11 @@ export function DailyUpdateForm({
         </span>{" "}
         Required
       </p>
+      <div className="-mb-2 flex flex-wrap items-center gap-2">
+        <UseTemplateButton kind="daily_update" onApply={(t) => void applyTemplate(t)} />
+        <span className="text-sm text-muted-foreground">Starter text and materials you use often.</span>
+      </div>
+      {applied && <AppliedTemplateNote name={applied.name} summary={applied.summary} onClear={() => setApplied(null)} />}
       {error && (
         <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
           {error}

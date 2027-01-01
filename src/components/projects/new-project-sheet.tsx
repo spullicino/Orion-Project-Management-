@@ -17,6 +17,8 @@ import { fullName } from "@/lib/utils";
 import { createProjectSchema } from "@/lib/validation/projects";
 import { fieldErrors } from "@/lib/validation/field-errors";
 import { ColorPicker } from "./color-picker";
+import { AppliedTemplateNote, UseTemplateButton, useTemplateLink } from "@/components/templates/template-picker";
+import { parseBody, resolveRelDate, summarize, type ProjectBody, type RelDate, type Summary, type TemplateRow } from "@/lib/templates/model";
 
 type Person = { id: string; first_name: string; last_name: string; email: string; avatar_src: string | null; role: string };
 type Source = { id: string; name: string; is_template: boolean };
@@ -40,10 +42,34 @@ export function NewProjectSheet({ customers, people, sources, meId }: { customer
   const [description, setDescription] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Chosen here: a double tap or a retry makes one project (Prompt 21). */
+  const [projectId] = useState(() => crypto.randomUUID());
+  const [template, setTemplate] = useState<{ id: string; name: string; summary: Summary; length: RelDate | null } | null>(null);
 
   const customerItems: PickItem[] = customers.map((c) => ({ id: c.id, label: c.name, sub: c.kind === "person" ? "Private person" : null, icon: Building2 }));
   const peopleItems: PickItem[] = people.filter((p) => p.id !== meId).map((p) => ({ id: p.id, label: fullName(p), sub: p.role.charAt(0).toUpperCase() + p.role.slice(1), person: true, avatarSrc: p.avatar_src, keywords: p.email }));
-  const sourceItems: PickItem[] = sources.map((s) => ({ id: s.id, label: s.name, sub: s.is_template ? "Template" : "Copy of a project", icon: LayoutTemplate }));
+  const sourceItems: PickItem[] = sources.map((s) => ({ id: s.id, label: s.name, sub: "Copy of a project", icon: LayoutTemplate }));
+  const known = { people: new Map(people.map((p) => [p.id, fullName(p)])) };
+
+  /**
+   * A project template fills the description, colour and end date (from its length, counted from the start
+   * date here), and adds the people named on its tasks to "Who works on it?" — only people who can be
+   * chosen here; anyone else is left out, with a note. The customer, name and dates are never in a template.
+   * Its sections and tasks are added when Create project is pressed.
+   */
+  function applyTemplate(t: TemplateRow) {
+    const p = parseBody("project", t.body);
+    if (!p.ok) return void toast.error(p.error);
+    const b = p.body as ProjectBody;
+    if (b.description) setDescription(b.description);
+    if (b.color) setColor(b.color);
+    setEnd(resolveRelDate(b.length, start || todayISO()) ?? "");
+    const named = new Set(b.sections.flatMap((s) => s.tasks.map((x) => x.assignee_id)).filter((id): id is string => !!id && known.people.has(id) && id !== meId));
+    if (named.size) setMembers((m) => [...new Set([...m, ...named])]);
+    setSourceId(null);
+    setTemplate({ id: t.id, name: t.name, summary: summarize("project", t.body, known), length: b.length });
+  }
+  useTemplateLink("project", applyTemplate);
   const close = () => router.push("/projects");
 
   const values = {
@@ -58,6 +84,8 @@ export function NewProjectSheet({ customers, people, sources, meId }: { customer
       status: "active",
       source_id: sourceId,
       member_ids: members,
+      id: projectId,
+      template_id: template?.id ?? null,
   };
   // Worked out on every render: a message goes as soon as the field is right.
   const parsed = createProjectSchema.safeParse(values);
@@ -101,6 +129,11 @@ export function NewProjectSheet({ customers, people, sources, meId }: { customer
         </>
       }
     >
+      <div className="flex flex-wrap items-center gap-2">
+        <UseTemplateButton kind="project" known={known} onApply={applyTemplate} />
+        <span className="text-sm text-muted-foreground">Start with sections, tasks and checklists you use often.</span>
+      </div>
+      {template && <AppliedTemplateNote name={template.name} summary={template.summary} onClear={() => setTemplate(null)} />}
       <div className="grid gap-4 md:grid-cols-2 md:gap-x-6">
         <div className="grid content-start gap-4">
           <Field id="np-name" label="Project name" required error={err("name")} onTouched={() => v.touch("name")}>
@@ -129,7 +162,16 @@ export function NewProjectSheet({ customers, people, sources, meId }: { customer
           )}
           <div className="grid grid-cols-2 gap-3">
             <Field id="np-start" label="Start date" error={err("start_date")}>
-              <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+              <Input
+                type="date"
+                value={start}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  // The template's end date follows the start date (unless it was changed by hand).
+                  if (template?.length && next && end === resolveRelDate(template.length, start || todayISO())) setEnd(resolveRelDate(template.length, next) ?? "");
+                  setStart(next);
+                }}
+              />
             </Field>
             <Field id="np-end" label="End date" error={err("end_date")} onTouched={() => v.touch("end_date")}>
               <Input type="date" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} />
@@ -141,10 +183,10 @@ export function NewProjectSheet({ customers, people, sources, meId }: { customer
         </Field>
       </div>
 
-      <MoreOptions summary={[sourceId ? sourceItems.find((s) => s.id === sourceId)?.label : null, code || null].filter(Boolean).join(" · ") || "template, code, colour, description"}>
-        {sources.length > 0 && (
-          <Field id="np-source" label="Start from" hint="Copies the groups, tasks, statuses and checklists. Dates move to the new start date.">
-            <SearchPicker items={sourceItems} value={sourceId} onChange={setSourceId} placeholder="A blank project" title="Start from a template or project" searchPlaceholder="Find a template or project" icon={LayoutTemplate} />
+      <MoreOptions summary={[sourceId ? `copy of ${sourceItems.find((s) => s.id === sourceId)?.label}` : null, code || null].filter(Boolean).join(" · ") || "copy a project, code, colour, description"}>
+        {sources.length > 0 && !template && (
+          <Field id="np-source" label="Copy an existing project" hint="Copies its groups, tasks, statuses and checklists. Dates move to the new start date. (For a reusable starting point, use a template.)">
+            <SearchPicker items={sourceItems} value={sourceId} onChange={setSourceId} placeholder="A blank project" title="Copy which project?" searchPlaceholder="Find a project" icon={LayoutTemplate} />
           </Field>
         )}
         <div className="grid gap-4 md:grid-cols-2">

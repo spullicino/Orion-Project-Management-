@@ -9,22 +9,25 @@ import { ProfileForm } from "@/components/profile/profile-form";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ROLE_LABEL, ROLES } from "@/lib/auth/roles";
+import { hasRole, ROLE_LABEL, ROLES } from "@/lib/auth/roles";
 import { requireActiveProfile } from "@/lib/auth/session";
 import { getModuleLevel } from "@/lib/modules";
 import { loadPrefs } from "@/app/(app)/notifications/actions";
 import { resolveAvatarUrls } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Profile" };
 
 export default async function ProfilePage() {
   const profile = await requireActiveProfile();
   const supabase = await createClient();
-  const [[avatarUrl], prefs, attendance] = await Promise.all([
+  const [[avatarUrl], prefs, attendance, aftersales] = await Promise.all([
     resolveAvatarUrls(supabase, [profile.avatar_url]),
     loadPrefs(),
     getModuleLevel(profile, "attendance"),
+    getModuleLevel(profile, "aftersales"),
   ]);
   // My employment details (Time & Attendance; database update 0044). Read only here.
   const [employment, idCard] = attendance
@@ -92,6 +95,20 @@ export default async function ProfilePage() {
           </Card>
 
           <SyncProfileCard />
+
+          {(hasRole(profile.role, "technician") || !!aftersales) && (
+            <section aria-labelledby="tpl-card-h" className="grid gap-3 rounded-xl border bg-card p-5" data-templates-profile>
+              <div>
+                <h2 id="tpl-card-h" className="font-semibold">
+                  Templates
+                </h2>
+                <p className="text-sm text-muted-foreground">Your own and the company&apos;s starting points for tasks, tickets, daily updates and material requests{hasRole(profile.role, "manager") ? " — and projects" : ""}.</p>
+              </div>
+              <Button asChild variant="outline">
+                <Link href="/templates">Open Templates</Link>
+              </Button>
+            </section>
+          )}
 
           <InstallCard />
 

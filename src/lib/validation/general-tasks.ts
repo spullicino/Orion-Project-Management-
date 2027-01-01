@@ -6,6 +6,9 @@ const priority = z.enum(["low", "medium", "high", "critical"]);
 const checklist = z.array(z.object({ text: z.string().trim().min(1).max(300), done: z.boolean() })).max(100);
 
 export const generalTaskCreateSchema = z.object({
+  /** Chosen by the form: a retry never makes a second task (Prompt 21). */
+  id: uuid.optional(),
+  checklist: z.array(z.string().trim().min(1).max(300)).max(50).default([]),
   title: z.string().trim().min(1, "Write what needs doing").max(300),
   description: z.string().trim().max(8000).nullable().optional(),
   client_id: uuid.nullable().optional(),
@@ -33,6 +36,8 @@ export const generalCommentEditSchema = z.object({ id: uuid, body: z.string().tr
 
 /** My Tasks → New task, with a project chosen: creates a normal project task. */
 export const quickProjectTaskSchema = z.object({
+  id: uuid.optional(),
+  checklist: z.array(z.string().trim().min(1).max(300)).max(50).default([]),
   project_id: uuid,
   group_id: uuid,
   title: z.string().trim().min(1, "Write what needs doing").max(300),

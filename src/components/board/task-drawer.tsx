@@ -48,6 +48,8 @@ import { DuplicateTaskDialog } from "./duplicate-task-dialog";
 import { VariationDialog, VariationSection } from "./variations";
 import { InsertTaskDialog } from "./insert-task-dialog";
 import { DateCell, InternalSwitch, OwnerPicker, PriorityPicker, ProgressCell, RepeatPicker, StatusPicker } from "./cells";
+import { LayoutTemplate } from "lucide-react";
+import { useSaveAsTemplate } from "@/components/templates/save-as-template";
 
 function timeAgo(iso: string) {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -394,6 +396,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
     requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("[role=dialog] [data-detail-header] [data-owner-picker]")?.click()));
   };
   const siblingIndex = groupTasks.findIndex((t) => t.id === task.id);
+  const asTemplate = useSaveAsTemplate();
   const overflow: OverflowItem[] = [
     { key: "above", label: "Insert task above", icon: ArrowUpToLine, onSelect: () => setInsert("above"), hidden: !realPerms.canEdit },
     { key: "below", label: "Insert task below", icon: ArrowDownToLine, onSelect: () => setInsert("below"), hidden: !realPerms.canEdit },
@@ -408,6 +411,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
     { key: "variation", label: "Client change → Variation", icon: FileDiff, onSelect: () => setVariationOpen(true), hidden: !realPerms.canManage },
     { key: "duplicate", label: "Duplicate", icon: CopyPlus, onSelect: () => setDuplicateOpen(true), hidden: !realPerms.canEdit },
     { key: "copy", label: "Copy to other projects", icon: Copy, onSelect: () => setCopyOpen(true), hidden: !realPerms.canEdit },
+    { key: "template", label: "Save as template", icon: LayoutTemplate, onSelect: () => void asTemplate.open("task", task.id), hidden: !realPerms.canEdit },
     {
       key: "delete",
       label: "Delete task…",
@@ -936,6 +940,7 @@ function DrawerBody({ task }: { task: BoardTask }) {
         <CopyTaskDialog task={task} groupName={board.groups.find((g) => g.id === task.group_id)?.name ?? ""} open={copyOpen} onClose={() => setCopyOpen(false)} />
       )}
       {dialog}
+      {asTemplate.element}
     </div>
     </BoardPermsOverride>
   );

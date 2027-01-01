@@ -8,13 +8,10 @@ export const metadata: Metadata = { title: "New project" };
 
 export default async function NewProjectPage() {
   const me = await requireRole("manager");
-  const [clients, people, templates, projects] = await Promise.all([
-    listCustomerOptions(),
-    listActivePeople(),
-    listProjects({ templates: true }),
-    listProjects({ archived: true }),
-  ]);
-  const sources = [...templates, ...projects].map((p) => ({ id: p.id, name: p.name, is_template: p.is_template }));
+  const [clients, people, projects] = await Promise.all([listCustomerOptions(), listActivePeople(), listProjects({ archived: true })]);
+  // Templates are the new kind (Prompt 21, "Use template" in the form). The old template projects are no
+  // longer offered here (they're kept, untouched); copying a real project is still possible.
+  const sources = projects.filter((p) => !p.is_template).map((p) => ({ id: p.id, name: p.name, is_template: false }));
   return (
     <>
       <PageHeader title="New project" />

@@ -241,7 +241,7 @@ describe("Prompt 20 — wiring", () => {
     expect(src("public/sw.js")).toMatch(/data\.urls\.slice\(0, 8\)/);
   });
   it("What's new and Help", () => {
-    expect(WHATS_NEW[0].id).toBe("2027-01-01-sync-centre");
+    expect(WHATS_NEW.some((e) => e.id === "2027-01-01-sync-centre")).toBe(true);
     const offline = HELP_TOPICS.find((t) => t.id === "offline")!;
     expect(offline.guides.map((g) => g.title)).toContain("Use the Sync Centre");
   });

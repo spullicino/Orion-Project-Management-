@@ -41,6 +41,8 @@ import type { TicketStatus } from "@/types/database";
 import { SCHEDULE_VISIT_EVENT } from "./bookings-section";
 import { CustomerPicker } from "./customer-picker";
 import { SlaPill, WarrantyBadge } from "./pills";
+import { LayoutTemplate } from "lucide-react";
+import { useSaveAsTemplate } from "@/components/templates/save-as-template";
 
 const when = (iso: string) =>
   new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Malta" }).format(new Date(iso));
@@ -343,8 +345,11 @@ export function TicketView({
       data-ticket-assign
     />
   );
+  const asTemplate = useSaveAsTemplate();
   const overflow: OverflowItem[] = [
     { key: "subject", label: "Change the subject", icon: Pencil, onSelect: () => setEditSubject(true) },
+    // The client, site, contact and the conversation are never copied (Prompt 21).
+    { key: "template", label: "Save as template", icon: LayoutTemplate, onSelect: () => void asTemplate.open("ticket", ticket.id) },
     { key: "customer", label: "Open the client", icon: Building2, href: customer ? `/clients/${customer.id}` : undefined, hidden: !customer },
     { key: "project", label: "Open the original project", icon: FolderKanban, href: siteProject ? `/projects/${siteProject.id}/board` : undefined, hidden: !siteProject },
     {
@@ -373,6 +378,7 @@ export function TicketView({
   return (
     <div className="grid gap-4">
       {dialog}
+      {asTemplate.element}
       <Link href="/aftersales" className="inline-flex h-11 items-center gap-1 justify-self-start text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> Tickets
       </Link>

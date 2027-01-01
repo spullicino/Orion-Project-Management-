@@ -24,6 +24,8 @@ import { DiaryComments } from "./diary-comments";
 import { DiaryFiles } from "./diary-files";
 import { PhotoGrid } from "./lightbox";
 import { addMarkedDailyPhoto } from "@/components/markup/upload-marked";
+import { LayoutTemplate } from "lucide-react";
+import { useSaveAsTemplate } from "@/components/templates/save-as-template";
 
 const timeOf = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Malta" }).format(new Date(iso));
 
@@ -48,6 +50,8 @@ export function DiaryCard({
 }) {
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
+  /** Keeps only the text — never the project, date, photos or files (Prompt 21). */
+  const asTemplate = useSaveAsTemplate();
   const [addingFiles, setAddingFiles] = useState(false);
   const [pending, start] = useTransition();
   const { confirm, dialog } = useConfirm();
@@ -105,6 +109,11 @@ export function DiaryCard({
               <DropdownMenuItem onSelect={() => setAddingFiles(true)}>
                 <Paperclip /> Add files
               </DropdownMenuItem>
+              {update.author_id === me.id && (
+                <DropdownMenuItem onSelect={() => void asTemplate.open("daily_update", update.id)}>
+                  <LayoutTemplate /> Save as template
+                </DropdownMenuItem>
+              )}
               {update.project_id === null && me.isManager && (
                 <DropdownMenuItem onSelect={() => setMoving(true)}>
                   <FolderInput /> Move to a project
@@ -209,6 +218,7 @@ export function DiaryCard({
         )}
       </Dialog>
       {dialog}
+      {asTemplate.element}
     </article>
   );
 }

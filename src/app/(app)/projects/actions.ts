@@ -1,6 +1,8 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { maltaToday, parseBody, resolveRelDate, type ProjectBody } from "@/lib/templates/model";
 import { z } from "zod";
 import { hasRole } from "@/lib/auth/roles";
 import { requireActiveProfile, requireRole } from "@/lib/auth/session";
@@ -79,6 +81,58 @@ async function resolveClientId(
   return v.client_id ?? null;
 }
 
+/** The same id for the same thing every time (project + position): building from a template can be retried safely. */
+function stableId(seed: string) {
+  const h = createHash("sha256").update(seed).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/**
+ * Sections and tasks from a project template (Prompt 21). Dates are counted from the project's start.
+ * People are only put on tasks if they're on the project; otherwise the task is left unassigned. Every row
+ * has an id worked out from the project, so a retry after a lost answer never adds anything twice.
+ */
+async function buildFromTemplate(supabase: Awaited<ReturnType<typeof createClient>>, projectId: string, templateId: string, start: string, members: Set<string>, meId: string) {
+  const { data: tpl } = await supabase.from("templates").select("kind, body, archived_at").eq("id", templateId).maybeSingle();
+  if (!tpl || tpl.kind !== "project" || tpl.archived_at) throw new Error("That template isn't available any more — the project was made without it.");
+  const p = parseBody("project", tpl.body);
+  if (!p.ok) throw new Error(p.error);
+  const body = p.body as ProjectBody;
+  const { data: firstLabel } = await supabase.from("status_labels").select("id").eq("project_id", projectId).order("position").limit(1).maybeSingle();
+  const groups = body.sections.map((s, i) => ({ id: stableId(`${projectId}:g:${i}`), project_id: projectId, name: s.name, color: s.color ?? "#6366f1", position: i + 1 }));
+  if (groups.length) {
+    const { error } = await supabase.from("groups").upsert(groups, { onConflict: "id", ignoreDuplicates: true });
+    if (error) throw new Error(friendly(error.message));
+  }
+  const tasks = body.sections.flatMap((s, i) =>
+    s.tasks.map((t, k) => ({
+      id: stableId(`${projectId}:t:${i}:${k}`),
+      project_id: projectId,
+      group_id: groups[i].id,
+      title: t.title,
+      description: t.description || null,
+      priority: t.priority,
+      start_date: resolveRelDate(t.start, start),
+      due_date: resolveRelDate(t.due, start),
+      position: k + 1,
+      status_id: firstLabel?.id ?? null,
+      created_by: meId,
+    })),
+  );
+  if (tasks.length) {
+    const { error } = await supabase.from("tasks").upsert(tasks, { onConflict: "id", ignoreDuplicates: true });
+    if (error) throw new Error(friendly(error.message));
+  }
+  const lines = body.sections.flatMap((s, i) => s.tasks.map((t, k) => ({ t, taskId: stableId(`${projectId}:t:${i}:${k}`) })));
+  const steps = lines.flatMap(({ t, taskId }) => t.checklist.map((title, position) => ({ id: stableId(`${taskId}:c:${position}`), task_id: taskId, title, position })));
+  if (steps.length) await supabase.from("task_checklist_items").upsert(steps, { onConflict: "id", ignoreDuplicates: true });
+  const who = lines.filter(({ t }) => t.assignee_id && members.has(t.assignee_id)).map(({ t, taskId }) => ({ task_id: taskId, user_id: t.assignee_id!, assigned_by: meId }));
+  if (who.length) {
+    await supabase.from("task_assignees").upsert(who, { onConflict: "task_id,user_id", ignoreDuplicates: true });
+    queuePush();
+  }
+}
+
 export async function createProject(input: unknown): Promise<Result<{ id: string }>> {
   const me = await requireRole("manager");
   const parsed = createProjectSchema.safeParse(input);
@@ -87,6 +141,18 @@ export async function createProject(input: unknown): Promise<Result<{ id: string
   const supabase = await createClient();
 
   try {
+    // Already made by an earlier try (double tap, or the answer was lost): finish that one, never make a second.
+    if (v.id) {
+      const { data: same } = await supabase.from("projects").select("id, created_by").eq("id", v.id).maybeSingle();
+      if (same) {
+        if (same.created_by !== me.id) return fail("Couldn't create the project. Try again.");
+        const members = [...new Set(v.member_ids)].filter((id) => id !== me.id);
+        if (members.length) await supabase.from("project_members").upsert(members.map((user_id) => ({ project_id: v.id!, user_id, added_by: me.id })), { ignoreDuplicates: true });
+        if (v.template_id) await buildFromTemplate(supabase, v.id, v.template_id, v.start_date ?? maltaToday(), new Set([me.id, ...members]), me.id);
+        revalidatePath("/projects");
+        return { ok: true, data: { id: v.id } };
+      }
+    }
     const clientId = await resolveClientId(supabase, v, me.id);
     let projectId: string;
 
@@ -108,6 +174,7 @@ export async function createProject(input: unknown): Promise<Result<{ id: string
       const { data, error } = await supabase
         .from("projects")
         .insert({
+          ...(v.id ? { id: v.id } : {}),
           name: v.name,
           code: v.code,
           description: v.description,
@@ -121,11 +188,13 @@ export async function createProject(input: unknown): Promise<Result<{ id: string
         .single();
       if (error) return fail(friendly(error.message));
       projectId = data.id;
-      await supabase.from("groups").insert([
-        { project_id: projectId, name: "Planning", color: "#6366f1", position: 1 },
-        { project_id: projectId, name: "In progress", color: "#f59e0b", position: 2 },
-        { project_id: projectId, name: "Done", color: "#22c55e", position: 3 },
-      ]);
+      // From a template: its own sections instead of the default three.
+      if (!v.template_id)
+        await supabase.from("groups").insert([
+          { project_id: projectId, name: "Planning", color: "#6366f1", position: 1 },
+          { project_id: projectId, name: "In progress", color: "#f59e0b", position: 2 },
+          { project_id: projectId, name: "Done", color: "#22c55e", position: 3 },
+        ]);
     }
 
     const members = [...new Set(v.member_ids)].filter((id) => id !== me.id);
@@ -134,6 +203,7 @@ export async function createProject(input: unknown): Promise<Result<{ id: string
         .from("project_members")
         .upsert(members.map((user_id) => ({ project_id: projectId, user_id, added_by: me.id })), { ignoreDuplicates: true });
     }
+    if (v.template_id && !v.source_id) await buildFromTemplate(supabase, projectId, v.template_id, v.start_date ?? maltaToday(), new Set([me.id, ...members]), me.id);
     revalidatePath("/projects");
     return { ok: true, data: { id: projectId } };
   } catch (e) {
@@ -376,12 +446,16 @@ export async function createTask(input: unknown): Promise<Result<{ id: string }>
       .limit(1)
       .maybeSingle(),
   ]);
+  const { checklist, ...row } = parsed.data;
   const { data, error } = await supabase
     .from("tasks")
-    .insert({ ...parsed.data, created_by: me.id, position: (last?.position ?? 0) + 1, status_id: firstLabel?.id ?? null })
+    .insert({ ...row, created_by: me.id, position: (last?.position ?? 0) + 1, status_id: firstLabel?.id ?? null })
     .select("id")
     .single();
+  // Already added (a double tap, or a retry after a lost answer): the same task, not a second one.
+  if (error?.code === "23505" && row.id && /tasks_pkey/.test(error.message)) return { ok: true, data: { id: row.id } };
   if (error) return fail(friendly(error.message));
+  if (checklist?.length) await supabase.from("task_checklist_items").insert(checklist.map((title, position) => ({ task_id: data.id, title, position })));
   refreshProject(parsed.data.project_id);
   return { ok: true, data: { id: data.id } };
 }

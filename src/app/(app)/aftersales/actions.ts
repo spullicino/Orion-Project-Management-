@@ -83,6 +83,11 @@ export async function createTicket(input: unknown): Promise<Result<{ number: num
     .insert({ ...t, source: "staff", created_by: me.id })
     .select("id, number")
     .single();
+  // The same ticket again (a double tap, or a retry after the answer was lost): it's already open.
+  if (error?.code === "23505" && t.id && /as_tickets_pkey/.test(error.message)) {
+    const { data: same } = await supabase.from("as_tickets").select("id, number, created_by").eq("id", t.id).maybeSingle();
+    if (same && same.created_by === me.id) return { ok: true, data: { number: same.number, id: same.id } };
+  }
   if (error || !data) return fail(friendly(error?.message ?? "Couldn't save"));
   if (report) {
     let from: string | null = null;

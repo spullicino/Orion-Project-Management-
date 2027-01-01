@@ -28,6 +28,8 @@ import { DUE_STYLES, dueState, EMPTY_FILTERS, filterTasks, filtersActive, shortD
 import { cn } from "@/lib/utils";
 import type { BoardTask, CustomColumn, Group } from "@/types/board";
 import { useBoard } from "./board-context";
+import { UseTemplateButton } from "@/components/templates/template-picker";
+import { maltaToday, parseBody, resolveRelDate, shortDay, type TaskBody, type TemplateRow } from "@/lib/templates/model";
 import { AvatarStack, DateCell, DependencyCell, OwnerPicker, PriorityPicker, ProgressCell, StatusPicker, RepeatMark, InternalMark } from "./cells";
 import { FilterBar } from "./filter-bar";
 import { BUILTIN_META, boardColumns } from "./columns";
@@ -319,16 +321,37 @@ function AddTaskRow({ group }: { group: Group }) {
   const { board } = useBoard();
   const [title, setTitle] = useState("");
   const [pending, start] = useTransition();
+  /** From a task template (Prompt 21): shown under the box, added only when Add is pressed. */
+  const [extra, setExtra] = useState<{ name: string; description: string; priority: TaskBody["priority"]; due: string | null; checklist: string[] } | null>(null);
+  const [taskId, setTaskId] = useState(() => crypto.randomUUID());
   const submit = () => {
     const t = title.trim();
     if (!t) return;
     start(async () => {
-      const res = await createTask({ project_id: board.project.id, group_id: group.id, title: t });
+      const res = await createTask({
+        id: taskId,
+        project_id: board.project.id,
+        group_id: group.id,
+        title: t,
+        ...(extra ? { description: extra.description || null, priority: extra.priority, due_date: extra.due, checklist: extra.checklist } : {}),
+      });
       if (!res.ok) toast.error(res.error);
-      else setTitle("");
+      else {
+        setTitle("");
+        setExtra(null);
+        setTaskId(crypto.randomUUID());
+      }
     });
   };
+  const applyTemplate = (tpl: TemplateRow) => {
+    const p = parseBody("task", tpl.body);
+    if (!p.ok) return void toast.error(p.error);
+    const b = p.body as TaskBody;
+    setTitle(b.title);
+    setExtra({ name: tpl.name, description: b.description, priority: b.priority, due: resolveRelDate(b.due, maltaToday()), checklist: b.checklist });
+  };
   return (
+    <>
     <form
       onSubmit={(e) => {
         e.preventDefault();
@@ -351,7 +374,19 @@ function AddTaskRow({ group }: { group: Group }) {
           Add
         </Button>
       )}
+      <UseTemplateButton kind="task" onApply={applyTemplate} className="shrink-0 border-transparent px-2 text-muted-foreground shadow-none" />
     </form>
+    {extra && (
+      <p className="mx-2 mb-2 flex flex-wrap items-center gap-x-2 rounded-lg bg-primary/5 px-3 py-2 text-sm" role="status" data-board-template={extra.name}>
+        <span>
+          From “{extra.name}”: {[`${extra.priority} priority`, extra.due ? `due ${shortDay(extra.due)}` : null, extra.checklist.length ? `${extra.checklist.length} steps` : null, extra.description ? "details" : null].filter(Boolean).join(" · ")}. Added when you press Add — people are assigned on the task.
+        </span>
+        <Button type="button" variant="ghost" size="sm" className="h-11" onClick={() => setExtra(null)}>
+          Clear
+        </Button>
+      </p>
+    )}
+    </>
   );
 }
 

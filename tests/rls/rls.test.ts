@@ -4620,3 +4620,96 @@ describe("Search everywhere (0071)", () => {
     });
   });
 });
+
+describe("Templates (0074)", () => {
+  const T = {
+    techTask: "74000000-0000-4000-8000-000000000001",
+    coTask: "74000000-0000-4000-8000-000000000002",
+    coProject: "74000000-0000-4000-8000-000000000003",
+    coDaily: "74000000-0000-4000-8000-000000000004",
+    oldCo: "74000000-0000-4000-8000-000000000005",
+  };
+  const ins = (id: string, kind: string, scope: string, owner: string, name: string, extra = "") =>
+    `insert into public.templates (id, kind, scope, owner_id, name, body${extra ? ", archived_at" : ""}) values ('${id}', '${kind}', '${scope}', '${owner}', '${name}', '{}'${extra ? `, ${extra}` : ""});`;
+  const setup = [
+    ins(T.techTask, "task", "personal", USERS.tech1, "My snags"),
+    ins(T.coTask, "task", "company", USERS.manager, "Commissioning check"),
+    ins(T.coProject, "project", "company", USERS.manager, "Office fit-out"),
+    ins(T.coDaily, "daily_update", "company", USERS.manager, "Standard day"),
+    ins(T.oldCo, "task", "company", USERS.manager, "Old list", "now()"),
+  ].join("\n");
+  const names = async (db: { query: <X>(s: string) => Promise<X[]> }) =>
+    (await db.query<{ name: string }>("select name from public.templates order by name")).map((r) => r.name);
+
+  it("personal templates are private; company ones are seen by whoever can make that record", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      // No project templates (technicians can't create projects); no archived company ones.
+      expect(await names(db)).toEqual(["Commissioning check", "My snags", "Standard day"]);
+    });
+    await withSetup(setup, USERS.tech2, async (db) => {
+      expect(await names(db)).toEqual(["Commissioning check", "Standard day"]);
+    });
+    await withSetup(setup, USERS.manager, async (db) => {
+      // Managers see archived company templates (to restore them) but never someone's personal one.
+      expect(await names(db)).toEqual(["Commissioning check", "Office fit-out", "Old list", "Standard day"]);
+    });
+    await withSetup(setup, USERS.basic, async (db) => {
+      expect(await names(db)).toEqual([]);
+    });
+    await withSetup(setup, USERS.pending, async (db) => {
+      expect(await names(db)).toEqual([]);
+    });
+  });
+
+  it("only managers/admins make or change company templates; staff make their own", async () => {
+    await withSetup(setup, USERS.tech1, async (db) => {
+      expect(await db.fails(ins("74000000-0000-4000-8000-0000000000a1", "task", "company", USERS.tech1, "Mine for all"))).toMatch(/row-level security/);
+      expect(await db.fails(ins("74000000-0000-4000-8000-0000000000a2", "project", "personal", USERS.tech1, "Proj"))).toMatch(/row-level security/);
+      expect(await db.fails(ins("74000000-0000-4000-8000-0000000000a3", "task", "personal", USERS.tech2, "As someone else"))).toMatch(/row-level security/);
+      await db.query(ins("74000000-0000-4000-8000-0000000000a4", "material_request", "personal", USERS.tech1, "Cable kit"));
+      await db.query(`update public.templates set name = 'Hacked' where id in ('${T.coTask}', '${T.coDaily}')`);
+      expect(await names(db)).not.toContain("Hacked");
+    });
+    await withSetup(setup, USERS.manager, async (db) => {
+      await db.query(`update public.templates set name = 'Snags (edited)' where id = '${T.techTask}'`); // not theirs: no rows
+      await db.query(`update public.templates set archived_at = now() where id = '${T.coTask}'`);
+      await db.query(`update public.templates set archived_at = null where id = '${T.oldCo}'`);
+      expect(await db.query("select name, archived_at is null as live from public.templates where scope = 'company' and kind = 'task' order by name")).toEqual([
+        { name: "Commissioning check", live: false },
+        { name: "Old list", live: true },
+      ]);
+    });
+    await withSetup(setup, USERS.basic, async (db) => {
+      expect(await db.fails(ins("74000000-0000-4000-8000-0000000000a5", "task", "personal", USERS.basic, "Basic"))).toMatch(/row-level security/);
+    });
+  });
+
+  it("no deleting, no moving between personal/company, and no customer/site/project/date/photos stored", async () => {
+    await withSetup(setup, USERS.admin, async (db) => {
+      expect(await db.fails(`delete from public.templates where id = '${T.coTask}'`)).toMatch(/permission denied/);
+      expect(await db.fails(`update public.templates set scope = 'personal' where id = '${T.coTask}'`)).toMatch(/duplicate it instead/);
+      expect(await db.fails(`update public.templates set kind = 'ticket' where id = '${T.coTask}'`)).toMatch(/duplicate it instead/);
+      for (const key of ["customer_id", "site_id", "contact_id", "asset_id", "project_id", "work_date", "needed_by", "photos", "signature"])
+        expect(await db.fails(`insert into public.templates (kind, scope, owner_id, name, body) values ('ticket', 'company', '${USERS.admin}', 'Leak ${key}', '{"${key}": "x"}')`)).toMatch(/templates_no_record_keys/);
+      // Same name twice in the same place (a double tap) is refused.
+      expect(await db.fails(ins("74000000-0000-4000-8000-0000000000a6", "task", "company", USERS.admin, " commissioning CHECK "))).toMatch(/templates_company_name/);
+    });
+  });
+
+  it("ticket templates need Aftersales access; Aftersales managers run the company ones", async () => {
+    const grant = (u: string, level: string) => `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', 'aftersales', '${level}', '${USERS.admin}');`;
+    const s = `${setup}\n${grant(USERS.tech1, "agent")}${grant(USERS.tech2, "manager")}\n${ins("74000000-0000-4000-8000-0000000000b1", "ticket", "company", USERS.admin, "No heating")}`;
+    await withSetup(s, USERS.tech1, async (db) => {
+      expect(await names(db)).toContain("No heating");
+      expect(await db.fails(ins("74000000-0000-4000-8000-0000000000b2", "ticket", "company", USERS.tech1, "Agent co"))).toMatch(/row-level security/);
+      await db.query(ins("74000000-0000-4000-8000-0000000000b3", "ticket", "personal", USERS.tech1, "My leak"));
+    });
+    await withSetup(s, USERS.tech2, async (db) => {
+      await db.query(ins("74000000-0000-4000-8000-0000000000b4", "ticket", "company", USERS.tech2, "Aftersales manager co"));
+      expect(await db.fails(ins("74000000-0000-4000-8000-0000000000b5", "task", "company", USERS.tech2, "Not for tasks"))).toMatch(/row-level security/);
+    });
+    await withSetup(s, USERS.manager, async (db) => {
+      expect(await names(db)).not.toContain("No heating"); // no Aftersales access
+    });
+  });
+});

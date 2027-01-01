@@ -5,6 +5,7 @@ import { useSyncOptional } from "@/components/diary/outbox-provider";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { clearOfflineData } from "./sw-register";
+import { forgetTemplates } from "@/lib/templates/client";
 
 /**
  * Signs out and removes this person's saved (offline) pages from the device first. Anything not yet
@@ -32,6 +33,8 @@ export function SignOutButton({ className, variant = "outline", withIcon = true 
         )
           return;
         await clearOfflineData();
+        // Their templates (personal ones are private) don't stay on a shared device.
+        forgetTemplates();
         form.submit();
       }}
     >

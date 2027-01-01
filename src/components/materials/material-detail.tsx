@@ -26,6 +26,7 @@ import { MATERIAL_STATUS, sourceLabel, type MaterialDelivery, type MaterialReque
 import { DeliveriesSection, DeliveryPill, SplitDialog } from "./material-deliveries";
 import { DocumentsSection, ReceiveDialog } from "./material-documents";
 import type { MaterialFormStart } from "./material-form";
+import { SaveAsTemplateButton } from "@/components/templates/save-as-template";
 
 const qty = (n: number) => Number(n).toLocaleString("en-GB", { maximumFractionDigits: 2 });
 const EVENT_LABEL: Record<string, string> = {
@@ -370,9 +371,13 @@ export function MaterialDetail({
                   </Button>
                 )}
                 {canEdit && (
-                  <Button variant="outline" onClick={() => onReorder({ mode: "new", copiedFrom: r.id, items: formItems, delivery_note: r.delivery_note }, r.project_id)}>
-                    <Copy aria-hidden /> Reorder
-                  </Button>
+                  <>
+                    <Button variant="outline" onClick={() => onReorder({ mode: "new", copiedFrom: r.id, items: formItems, delivery_note: r.delivery_note }, r.project_id)}>
+                      <Copy aria-hidden /> Reorder
+                    </Button>
+                    {/* Keeps the item rows, urgency and notes — never the project, dates or photos (Prompt 21). */}
+                    <SaveAsTemplateButton kind="material_request" recordId={r.id} className="" />
+                  </>
                 )}
                 <Button variant="outline" onClick={() => void buildMaterialPdf(r).catch(() => toast.error("Couldn't make the PDF."))}>
                   <FileDown aria-hidden /> {split ? "PDF (all items)" : "PDF for supplier"}

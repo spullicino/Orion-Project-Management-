@@ -67,6 +67,8 @@ export const siteSoldSchema = z
   .refine((v) => v.customer || v.name, { message: "Write the new owner's name", path: ["name"] });
 
 export const newTicketSchema = z.object({
+  /** Chosen by the form, so a retry never opens a second ticket (Prompt 21). */
+  id: uuid.optional(),
   subject: z.string().trim().min(1, "Write a short subject").max(300),
   priority: priorityEnum,
   category_id: uuid.nullable(),

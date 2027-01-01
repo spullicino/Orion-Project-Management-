@@ -51,6 +51,10 @@ export const createProjectSchema = projectSchema.and(
   z.object({
     source_id: uuid.nullable().optional().or(z.literal("").transform(() => null)),
     member_ids: z.array(uuid).max(200).default([]),
+    /** Chosen by the form: a double tap or a retry makes one project, not two (Prompt 21). */
+    id: uuid.optional(),
+    /** A project template (Prompt 21): its sections and tasks are added, dates counted from the start date. */
+    template_id: uuid.nullable().optional(),
   }),
 );
 
@@ -61,9 +65,16 @@ export const groupSchema = z.object({
 });
 
 export const newTaskSchema = z.object({
+  /** Chosen on the board: a double tap or a retry adds the task once (Prompt 21). */
+  id: uuid.optional(),
   project_id: uuid,
   group_id: uuid,
   title: z.string().trim().min(1, "Type a task name").max(300),
+  // From a task template (Prompt 21) — the person saw these before pressing Add.
+  description: z.string().trim().max(8000).nullable().optional(),
+  priority: z.enum(["low", "medium", "high", "critical"]).optional(),
+  due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  checklist: z.array(z.string().trim().min(1).max(300)).max(50).optional(),
 });
 
 /** Partial update of a task. Only these fields can be changed from the app. */

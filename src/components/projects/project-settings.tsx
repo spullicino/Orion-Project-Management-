@@ -1,7 +1,7 @@
 "use client";
 
 import { SearchPicker } from "@/components/forms/search-picker";
-import { Copy, Plus, Trash2, UserMinus, UserPlus } from "lucide-react";
+import { Plus, Trash2, UserMinus, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -12,11 +12,11 @@ import {
   deleteLabel,
   deleteProject,
   removeMember,
-  saveAsTemplate,
   saveLabel,
   setHiddenColumns,
   type Result,
 } from "@/app/(app)/projects/actions";
+import { SaveAsTemplateButton } from "@/components/templates/save-as-template";
 import { UserAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -275,22 +275,14 @@ export function TemplateAndDangerCard({ board, isAdmin }: { board: Board; isAdmi
   const router = useRouter();
   const { pending, run } = useRun();
   const { confirm, dialog } = useConfirm();
-  const [name, setName] = useState(`${board.project.name} (template)`);
   return (
     <Card>
       <CardHeader>
         <CardTitle>Templates</CardTitle>
-        <CardDescription>Save this project&apos;s groups, tasks, statuses and checklists as a starting point for future projects. People, comments and files are not copied.</CardDescription>
+        <CardDescription>Save this project&apos;s sections, tasks, checklists and how long things take as a template for future projects. You check it before it&apos;s saved. The customer, dates, comments, files and progress are never copied.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-6">
-        {!board.project.is_template && (
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Input value={name} onChange={(e) => setName(e.target.value)} aria-label="Template name" maxLength={160} />
-            <Button variant="outline" disabled={pending || !name.trim()} onClick={() => run(() => saveAsTemplate(board.project.id, name), () => router.push("/projects?view=templates"))}>
-              <Copy aria-hidden /> Save as template
-            </Button>
-          </div>
-        )}
+        {!board.project.is_template && <SaveAsTemplateButton kind="project" recordId={board.project.id} className="h-11 justify-self-start" />}
         {isAdmin && (
           <div className="rounded-xl border border-destructive/40 p-4">
             <h3 className="font-semibold text-destructive">Delete {board.project.is_template ? "template" : "project"}</h3>

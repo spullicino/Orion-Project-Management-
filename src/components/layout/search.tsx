@@ -18,6 +18,8 @@ import { createActions, MY_TASKS_ITEM, PROFILE_ITEM, sidebarGroups } from "./nav
 
 /** Not in the menu (it's reached from the cloud, Profile or the offline bar), so Search lists it too (Prompt 20B). */
 const SYNC_DESTINATION = { href: "/sync", label: "Sync Centre", description: "What's saved on this device and waiting to send — offline sync" };
+/** Also reached from Profile and each form's "Use template" (Prompt 21). */
+const TEMPLATES_DESTINATION = { href: "/templates", label: "Templates", description: "Reusable projects, tasks, tickets, daily updates and material requests" };
 
 const OPEN_EVENT = "orion:search";
 /** Opens the search from anywhere (the 🔍 buttons). */
@@ -196,7 +198,7 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
     return paletteSections({
       query: q,
       actions,
-      destinations: [...navItems.map((i) => ({ href: i.href, label: i.label, description: i.description })), SYNC_DESTINATION],
+      destinations: [...navItems.map((i) => ({ href: i.href, label: i.label, description: i.description })), SYNC_DESTINATION, ...(hasRole(role, "technician") || aftersales ? [TEMPLATES_DESTINATION] : [])],
       assigned,
       assignedState,
       assignedTotal,
@@ -204,7 +206,7 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
       // Only results for exactly what is typed now — never the last search's while the next one runs.
       results: [...(tooShort || doneFor !== text ? [] : hits), ...local],
     });
-  }, [help, q, role, actions, navItems, assigned, assignedState, assignedTotal, recent, tooShort, hits, doneFor, text]);
+  }, [help, q, role, aftersales, actions, navItems, assigned, assignedState, assignedTotal, recent, tooShort, hits, doneFor, text]);
   const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
   const current = Math.min(active, Math.max(flat.length - 1, 0));
 
