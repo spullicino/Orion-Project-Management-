@@ -16,26 +16,34 @@ export const loginSchema = z.object({
   password: z.string().min(1, "Enter your password").max(72),
 });
 
+/** Check "Passwords do not match" as soon as both are typed, even while other fields still have errors. */
+function bothPasswordsTyped(payload: { value: unknown }) {
+  const v = payload.value as { password?: unknown; confirmPassword?: unknown } | null;
+  return typeof v?.password === "string" && typeof v?.confirmPassword === "string" && v.confirmPassword.length > 0;
+}
+
 export const signupSchema = z
   .object({
     firstName: name("first name"),
     lastName: z.string().trim().max(80).optional().default(""), // surname is optional
     email: emailSchema,
     password: passwordSchema,
-    confirmPassword: z.string(),
+    confirmPassword: z.string().min(1, "Repeat your password"),
   })
   .refine((v) => v.password === v.confirmPassword, {
     path: ["confirmPassword"],
     message: "Passwords do not match",
+    when: bothPasswordsTyped,
   });
 
 export const forgotPasswordSchema = z.object({ email: emailSchema });
 
 export const setPasswordSchema = z
-  .object({ password: passwordSchema, confirmPassword: z.string() })
+  .object({ password: passwordSchema, confirmPassword: z.string().min(1, "Repeat your new password") })
   .refine((v) => v.password === v.confirmPassword, {
     path: ["confirmPassword"],
     message: "Passwords do not match",
+    when: bothPasswordsTyped,
   });
 
 /** Only allow redirects to paths inside this app (prevents open-redirects). */

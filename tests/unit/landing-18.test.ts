@@ -18,7 +18,7 @@ describe("Prompt 18 — front page and sign-in", () => {
     expect(src("src/lib/supabase/proxy.ts")).toMatch(/!isPublicPath\(pathname\) && pathname !== "\/"/);
     expect(landing).toMatch(/<LoginForm next="\/home" \/>/);
     expect(landing).toMatch(/<GoogleButton next="\/home" \/>/);
-    expect(src("src/app/(auth)/login/page.tsx")).toMatch(/<LoginForm next=\{next\} \/>/); // deep links unchanged
+    expect(src("src/app/(auth)/login/page.tsx")).toMatch(/<LoginForm next=\{next\} defaultEmail=\{email\} \/>/); // deep links unchanged
   });
   it("hero: the approved headline, subline, Sign in and Explore features", () => {
     expect(landing).toMatch(/Every project, crew and client\. <span className="block text-primary">One clear day\.<\/span>/);
@@ -71,7 +71,7 @@ describe("Prompt 18 — front page and sign-in", () => {
     expect(src("public/sw.js")).toMatch(/finalPath === "\/login" \|\| finalPath === "\/pending" \|\| finalPath === "\/"/);
   });
   it("What's new and Help", () => {
-    expect(WHATS_NEW[0].id).toBe("2027-01-25-front-page");
+    expect(WHATS_NEW.some((e) => e.id === "2027-01-25-front-page")).toBe(true);
     expect(src("src/lib/help.ts")).toMatch(/The front page shows what Orion Projects does/);
   });
 });

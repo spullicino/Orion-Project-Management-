@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-26-signup-fixes",
+    date: "2027-01-26",
+    title: "✉️ Smoother sign-up",
+    body: "Creating an account is clearer: what you typed stays in the form if something goes wrong, old error messages disappear as you fix them, and “Repeat password” tells you when it's empty. If there's already an account for your email you get Sign in and Reset password buttons. After signing up you see the next steps — confirm your email, then wait for an administrator to approve you — with a button to send the email again.",
+    help: "/help#getting-started",
+    minRole: "admin",
+  },
+  {
     id: "2027-01-25-front-page",
     date: "2027-01-25",
     title: "🏠 A new front page",

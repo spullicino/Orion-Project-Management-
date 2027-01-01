@@ -52,6 +52,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Open the email we send you and tap the confirmation link.",
           "Wait for an administrator to approve you — you'll see an “Almost there!” page until then.",
         ],
+        tip: "No email after a few minutes? Check your spam folder, then tap **Send the confirmation email again** (once a minute). Told there's already an account for your email? Tap **Sign in**, or **Reset password** if you've forgotten it. If something goes wrong, what you typed stays in the form.",
       },
       {
         title: "Install the app on your phone",

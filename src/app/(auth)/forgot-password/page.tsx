@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthCard } from "@/components/auth/auth-card";
 import { ForgotPasswordForm } from "@/components/auth/forms";
+import { emailSchema } from "@/lib/validation/auth";
 
 export const metadata: Metadata = { title: "Reset password" };
 
-export default function ForgotPasswordPage() {
+export default async function ForgotPasswordPage({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
+  const email = emailSchema.safeParse((await searchParams).email ?? "").data;
   return (
     <AuthCard
       title="Reset your password"
@@ -16,7 +18,7 @@ export default function ForgotPasswordPage() {
         </Link>
       }
     >
-      <ForgotPasswordForm />
+      <ForgotPasswordForm email={email} />
     </AuthCard>
   );
 }

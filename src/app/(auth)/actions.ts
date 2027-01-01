@@ -22,9 +22,17 @@ export type FormState = {
   fieldErrors?: Record<string, string>;
   message?: string;
   needsConfirmation?: string; // email that still needs confirming
+  /** Sign-up: an account already exists for this email (shows Sign in / Reset password). */
+  existingAccount?: string;
 };
 
 const TOO_MANY = "Too many attempts. Please wait a few minutes and try again.";
+const EMAIL_FAILED =
+  "We couldn't send the confirmation email just now, so your account isn't ready yet. Your details are still here — please try again in a few minutes. If it keeps happening, tell your administrator that sign-up emails aren't being sent.";
+
+/** Supabase couldn't hand the email to the mail server (SMTP settings, sender or template). */
+const isEmailSendFailure = (e: { code?: string; message?: string }) =>
+  e.code === "email_address_not_authorized" || /sending (confirmation |recovery |magic link )?email|smtp/i.test(e.message ?? "");
 
 export async function signInWithPassword(_: FormState, formData: FormData): Promise<FormState> {
   const parsed = loginSchema.safeParse(Object.fromEntries(formData));
@@ -80,7 +88,7 @@ export async function signUp(_: FormState, formData: FormData): Promise<FormStat
 
   const supabase = await createClient();
   const site = await getSiteUrl();
-  const { error } = await supabase.auth.signUp({
+  const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
@@ -95,18 +103,18 @@ export async function signUp(_: FormState, formData: FormData): Promise<FormStat
     if (error.code === "signup_disabled") {
       return { error: "New sign-ups are switched off. Ask an administrator for an invitation." };
     }
-    if (error.code === "email_address_not_authorized" || /sending (confirmation )?email/i.test(error.message)) {
-      return {
-        error:
-          "We couldn't send the confirmation email. Email sending isn't fully set up yet — please tell your administrator. " +
-          `(Details: ${error.message})`,
-      };
-    }
+    if (error.code === "user_already_exists" || error.code === "email_exists") return { existingAccount: email };
+    if (isEmailSendFailure(error)) return { error: EMAIL_FAILED };
     if (/database error/i.test(error.message)) {
       return { error: `We couldn't create your account because of a database problem. (Details: ${error.message})` };
     }
     return { error: `We couldn't create your account. Please try again. (Details: ${error.message || error.code || "unknown"})` };
   }
+  // With "Confirm email" on, Supabase answers an already-confirmed address with a user that has no
+  // identities (and sends nothing) — say so, with the next step, instead of "check your email".
+  if (data.user && (data.user.identities?.length ?? 0) === 0) return { existingAccount: email };
+  // "Confirm email" switched off: already signed in — the approval screen takes it from here.
+  if (data.session) redirect("/pending");
   redirect(`/check-email?email=${encodeURIComponent(email)}`);
 }
 
@@ -116,12 +124,22 @@ export async function resendConfirmation(_: FormState, formData: FormData): Prom
   if (!(await rateLimit("signup", `resend:${await clientIp()}`))) return { error: TOO_MANY };
   const supabase = await createClient();
   const site = await getSiteUrl();
-  await supabase.auth.resend({
+  const { error } = await supabase.auth.resend({
     type: "signup",
     email: parsed.data,
     options: { emailRedirectTo: `${site}/auth/confirm?next=/home` },
   });
-  return { message: "If that account still needs confirming, a new link is on its way." };
+  if (error) {
+    console.error("resend confirmation failed", error.code, error.status, error.message);
+    if (error.code === "over_email_send_rate_limit" || error.status === 429) {
+      return { error: "Please wait a minute before asking for another email, then try again." };
+    }
+    if (isEmailSendFailure(error)) {
+      return { error: "We couldn't send the email just now. Please try again in a few minutes — if it keeps happening, tell your administrator." };
+    }
+  }
+  // Same answer whether or not the account exists (doesn't reveal who has an account).
+  return { message: "If that account still needs confirming, a new link is on its way. It can take a minute — check your spam folder too." };
 }
 
 export async function requestPasswordReset(_: FormState, formData: FormData): Promise<FormState> {

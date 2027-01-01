@@ -42,3 +42,16 @@ test("login offers 'keep me signed in' (on by default) and remembers the email o
   await page.reload();
   await expect(page.getByLabel("Email")).toHaveValue("tina@orion.test");
 });
+
+test("sign-up keeps what was typed after a problem and asks for the repeated password", async ({ page }) => {
+  await page.goto("/signup");
+  await page.getByLabel("First name").fill("Scott");
+  await page.getByLabel("Email").fill("scott@example.com");
+  await page.getByLabel("Password", { exact: true }).fill("abc12345");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByText("Repeat your password")).toBeVisible();
+  await expect(page.getByLabel("First name")).toHaveValue("Scott");
+  await expect(page.getByLabel("Email")).toHaveValue("scott@example.com");
+  await page.getByLabel("Repeat password").fill("abc12345");
+  await expect(page.getByText("Repeat your password")).toHaveCount(0);
+});
