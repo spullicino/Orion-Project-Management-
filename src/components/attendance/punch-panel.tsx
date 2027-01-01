@@ -295,7 +295,7 @@ function QueuedNote({ waiting, stuck, small = false }: { waiting: number; stuck:
       {stuck ? <AlertTriangle className="size-4 shrink-0" aria-hidden /> : <CloudOff className="size-4 shrink-0" aria-hidden />}
       <span className="flex-1">
         {stuck > 0 && `${stuck} ${stuck === 1 ? "punch needs" : "punches need"} your attention — it wasn't recorded. `}
-        {waiting > 0 && `${waiting} ${waiting === 1 ? "punch is" : "punches are"} saved on this phone and ${waiting === 1 ? "sends" : "send"} by itself.`}
+        {waiting > 0 && `${waiting} ${waiting === 1 ? "punch is" : "punches are"} saved on this device and ${waiting === 1 ? "sends" : "send"} by itself.`}
       </span>
       <span className="shrink-0 font-semibold underline">Sync Centre</span>
     </Link>

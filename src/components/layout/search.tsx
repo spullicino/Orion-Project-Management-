@@ -16,6 +16,9 @@ import type { MyTask } from "@/types/board";
 import type { GeneralTask } from "@/types/general-tasks";
 import { createActions, MY_TASKS_ITEM, PROFILE_ITEM, sidebarGroups } from "./nav-items";
 
+/** Not in the menu (it's reached from the cloud, Profile or the offline bar), so Search lists it too (Prompt 20B). */
+const SYNC_DESTINATION = { href: "/sync", label: "Sync Centre", description: "What's saved on this device and waiting to send — offline sync" };
+
 const OPEN_EVENT = "orion:search";
 /** Opens the search from anywhere (the 🔍 buttons). */
 export const openSearch = () => window.dispatchEvent(new Event(OPEN_EVENT));
@@ -193,7 +196,7 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
     return paletteSections({
       query: q,
       actions,
-      destinations: navItems.map((i) => ({ href: i.href, label: i.label, description: i.description })),
+      destinations: [...navItems.map((i) => ({ href: i.href, label: i.label, description: i.description })), SYNC_DESTINATION],
       assigned,
       assignedState,
       assignedTotal,

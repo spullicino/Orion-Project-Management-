@@ -88,7 +88,7 @@ export function OutboxProvider({ userId, children }: { userId: string; children:
       try {
         const res = await syncQuick(userRef.current, { force, onSending: setSendingQuick });
         if (res.punchesSent) toast.success(res.punchesSent === 1 ? "Punch sent" : `${res.punchesSent} punches sent`);
-        if (res.problems) toast.error(res.problems === 1 ? "Something saved on this phone needs your attention — see Sync Centre." : `${res.problems} things saved on this phone need your attention — see Sync Centre.`);
+        if (res.problems) toast.error(res.problems === 1 ? "Something saved on this device needs your attention — see Sync Centre." : `${res.problems} things saved on this device need your attention — see Sync Centre.`);
         if (res.sent) router.refresh();
       } finally {
         setBusy((n) => n - 1);

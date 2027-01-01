@@ -72,7 +72,7 @@ export function OfflineBanner() {
     <Link href="/sync" data-offline-banner className="flex min-h-11 items-center justify-center gap-2 px-3 py-1.5 text-center text-xs font-medium">
       <CloudOff className="size-4 shrink-0" aria-hidden />
       <span>
-        You&apos;re offline — showing saved pages. Punches, visit changes, daily updates and material requests stay on this phone and send by themselves
+        You&apos;re offline — showing saved pages. Punches, visit changes, daily updates and material requests stay on this device and send by themselves
         {waiting ? ` (${waiting} waiting)` : ""}. <span className="underline">Sync Centre</span>
       </span>
     </Link>

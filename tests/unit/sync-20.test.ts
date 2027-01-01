@@ -178,7 +178,7 @@ describe("Prompt 20 — rules", () => {
     const by = Object.fromEntries(rows.map((r) => [r.key, r]));
     expect(rows[0].state).toBe("attention"); // most urgent first
     expect(by.d).toMatchObject({ state: "waiting", recordSaved: true, photos: { done: 1, total: 2 }, href: "/projects/p/diary?date=2027-01-02#update-u" });
-    expect(by.d.discardWarning).toMatch(/already saved\. 1 photo still on this phone will be lost/);
+    expect(by.d.discardWarning).toMatch(/already saved\. 1 photo still on this device will be lost/);
     expect(by.m).toMatchObject({ state: "failed", error: expect.stringMatching(/couldn't save it/) });
     expect(by.p).toMatchObject({ state: "attention", href: "/attendance" });
     expect(by.p.discardWarning).toMatch(/will NOT be recorded/);
@@ -227,7 +227,7 @@ describe("Prompt 20 — wiring", () => {
     expect(src("src/components/pwa/app-helpers.tsx")).toMatch(/<Link href="\/sync" data-offline-banner/);
     expect(src("src/app/(app)/layout.tsx")).toMatch(/<OutboxPanel compact \/>/);
     expect(src("src/app/(app)/profile/page.tsx")).toMatch(/<SyncProfileCard \/>/);
-    expect(src("src/components/pwa/sign-out-button.tsx")).toMatch(/They stay on this phone and send the next time you sign in here/);
+    expect(src("src/components/pwa/sign-out-button.tsx")).toMatch(/They stay on this device and send the next time you sign in here/);
     expect(src("src/app/(app)/sync/page.tsx")).toMatch(/await requireActiveProfile\(\);/);
   });
   it("punches are removed only when refused, after typing 'remove'", () => {
@@ -241,8 +241,26 @@ describe("Prompt 20 — wiring", () => {
     expect(src("public/sw.js")).toMatch(/data\.urls\.slice\(0, 8\)/);
   });
   it("What's new and Help", () => {
-    expect(WHATS_NEW[0].id).toBe("2027-01-27-sync-centre");
+    expect(WHATS_NEW[0].id).toBe("2027-01-01-sync-centre");
     const offline = HELP_TOPICS.find((t) => t.id === "offline")!;
     expect(offline.guides.map((g) => g.title)).toContain("Use the Sync Centre");
+  });
+});
+
+describe("Prompt 20B — small fixes", () => {
+  it("Search lists Sync Centre under Go to", async () => {
+    const { paletteSections } = await import("@/lib/palette");
+    expect(src("src/components/layout/search.tsx")).toMatch(/SYNC_DESTINATION = \{ href: "\/sync", label: "Sync Centre"/);
+    const dest = [{ href: "/home", label: "Today" }, { href: "/sync", label: "Sync Centre", description: "What's saved on this device and waiting to send — offline sync" }];
+    const go = paletteSections({ query: "sync centre", actions: [], destinations: dest, assigned: [], recent: [], results: [] }).find((s) => s.key === "nav")!;
+    expect(go.items.map((i) => ("href" in i ? i.href : null))).toEqual(["/sync"]);
+  });
+  it("What's new date is the release date", () => {
+    expect(WHATS_NEW.find((e) => e.id === "2027-01-01-sync-centre")!.date).toBe("2027-01-01");
+  });
+  it("device-neutral wording on every Sync Centre surface", () => {
+    for (const f of ["src/components/sync/sync-centre.tsx", "src/app/(app)/sync/page.tsx", "src/components/work/sync-attention.tsx", "src/lib/offline/sync-model.ts", "src/components/pwa/sign-out-button.tsx"])
+      expect(src(f)).not.toMatch(/this phone/);
+    expect(src("src/components/sync/sync-centre.tsx")).toMatch(/Nothing sent from this device/);
   });
 });

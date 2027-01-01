@@ -9,7 +9,7 @@ import { STATE_LABEL } from "@/lib/offline/sync-model";
 import { ageText } from "@/lib/work";
 
 /**
- * Sync failures: daily updates, material requests, punches and visit changes saved on this phone that
+ * Sync failures: daily updates, material requests, punches and visit changes saved on this device that
  * haven't reached the server (only this device knows about them, so they're read here, not on the
  * server). The Sync Centre has the full list and the actions.
  */
@@ -22,7 +22,7 @@ export function SyncAttention() {
   return (
     <section aria-labelledby="sync-h" className="mb-6" data-sync-count={entries.length}>
       <h2 id="sync-h" className="mb-2 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-        <CloudOff className="size-4" aria-hidden /> Not sent from this phone <span className="rounded-full bg-destructive/15 px-2 text-xs text-destructive">{entries.length}</span>
+        <CloudOff className="size-4" aria-hidden /> Not sent from this device <span className="rounded-full bg-destructive/15 px-2 text-xs text-destructive">{entries.length}</span>
         <Link href="/sync" className="ml-auto inline-flex min-h-11 items-center normal-case tracking-normal text-primary">
           Sync Centre
         </Link>

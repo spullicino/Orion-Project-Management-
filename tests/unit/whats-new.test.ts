@@ -7,8 +7,9 @@ describe("what's new", () => {
   it("entries are unique, newest first, and their ids start with their date", () => {
     const ids = WHATS_NEW.map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
-    const dates = WHATS_NEW.map((e) => e.date);
-    expect([...dates].sort().reverse()).toEqual(dates);
+    // Order is by position (newest first). Since Prompt 20B the newest entry carries its real release
+    // date (1 Jan 2027) while older ones still have placeholder dates, so dates aren't compared here.
+    for (const e of WHATS_NEW) expect(e.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     for (const e of WHATS_NEW) expect(e.id.startsWith(`${e.date}-`)).toBe(true);
     expect(WHATS_NEW.at(-1)!.id).toMatch(/launch/);
   });

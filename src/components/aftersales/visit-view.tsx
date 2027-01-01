@@ -193,7 +193,7 @@ export function VisitView({
           <span className="flex-1">
             {stuck
               ? `${stuck} ${stuck === 1 ? "change" : "changes"} to this visit couldn't be saved and ${stuck === 1 ? "needs" : "need"} your attention.`
-              : `${queued} ${queued === 1 ? "change is" : "changes are"} saved on this phone and ${queued === 1 ? "sends" : "send"} by itself.`}
+              : `${queued} ${queued === 1 ? "change is" : "changes are"} saved on this device and ${queued === 1 ? "sends" : "send"} by itself.`}
           </span>
           <span className="shrink-0 font-semibold underline">Sync Centre</span>
         </Link>

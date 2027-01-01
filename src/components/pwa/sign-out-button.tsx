@@ -25,7 +25,7 @@ export function SignOutButton({ className, variant = "outline", withIcon = true 
         if (
           waiting &&
           !(await confirm(`${waiting} ${waiting === 1 ? "thing hasn't" : "things haven't"} been sent yet`, {
-            body: "They stay on this phone and send the next time you sign in here. To send them now, cancel and open Sync Centre.",
+            body: "They stay on this device and send the next time you sign in here. To send them now, cancel and open Sync Centre.",
             confirmLabel: "Sign out anyway",
             cancelLabel: "Stay signed in",
           }))

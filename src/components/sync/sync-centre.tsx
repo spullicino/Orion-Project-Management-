@@ -56,7 +56,7 @@ export function StateBadge({ state }: { state: SyncState }) {
   );
 }
 
-/** One thing saved on this phone, with what to do about it. */
+/** One thing saved on this device, with what to do about it. */
 export function SyncRow({ entry: e, now, online }: { entry: SyncEntry; now: number; online: boolean }) {
   const { retry, discard } = useOutbox();
   const { confirm, dialog } = useConfirm();
@@ -100,7 +100,7 @@ export function SyncRow({ entry: e, now, online }: { entry: SyncEntry; now: numb
       )}
       {e.state === "attention" && (
         <p className="text-sm text-muted-foreground">
-          Nothing is changed automatically. Open it to check what&apos;s saved, then try again or remove it from this phone.
+          Nothing is changed automatically. Open it to check what&apos;s saved, then try again or remove it from this device.
         </p>
       )}
       {e.state === "blocked" && <p className="text-sm text-muted-foreground">It sends after the change above is sorted, so the visit stays in the right order.</p>}
@@ -119,7 +119,7 @@ export function SyncRow({ entry: e, now, online }: { entry: SyncEntry; now: numb
             variant="ghost"
             className="text-destructive"
             onClick={async () => {
-              const ok = await confirm(e.kind === "punch" ? `Remove this ${e.title.toLowerCase()} from this phone?` : "Remove this unsent item from this phone?", {
+              const ok = await confirm(e.kind === "punch" ? `Remove this ${e.title.toLowerCase()} from this device?` : "Remove this unsent item from this device?", {
                 body: e.discardWarning,
                 confirmLabel: e.kind === "punch" ? "Remove punch" : "Remove",
                 cancelLabel: "Keep it",
@@ -137,7 +137,7 @@ export function SyncRow({ entry: e, now, online }: { entry: SyncEntry; now: numb
   );
 }
 
-/** The whole Sync Centre (page /sync). Everything here is on this phone only, for the signed-in person. */
+/** The whole Sync Centre (page /sync). Everything here is on this device only, for the signed-in person. */
 export function SyncCentre() {
   const { entries, summary, recent, lastSynced, syncing, online, syncNow, retryAll } = useOutbox();
   const now = useNow();
@@ -155,8 +155,8 @@ export function SyncCentre() {
             <p className="font-semibold" data-sync-headline>
               {!online
                 ? summary.total
-                  ? `You're offline — ${summary.total} saved on this phone`
-                  : "You're offline — anything you save stays on this phone"
+                  ? `You're offline — ${summary.total} saved on this device`
+                  : "You're offline — anything you save stays on this device"
                 : summary.total === 0
                   ? "Everything is sent"
                   : syncing
@@ -166,7 +166,7 @@ export function SyncCentre() {
                       : `${summary.waiting} waiting to send`}
             </p>
             <p className="text-sm text-muted-foreground" data-last-synced>
-              {lastSynced ? `Last synced ${whenText(lastSynced, now)}` : "Not synced on this phone yet"}
+              {lastSynced ? `Last synced ${whenText(lastSynced, now)}` : "Not synced on this device yet"}
             </p>
           </div>
         </div>
@@ -235,7 +235,7 @@ export function SyncCentre() {
             })}
           </ul>
         ) : (
-          <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">Nothing sent from this phone in the last 24 hours.</p>
+          <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">Nothing sent from this device in the last 24 hours.</p>
         )}
       </section>
     </div>
@@ -259,7 +259,7 @@ export function OutboxPanel({ compact = false }: { compact?: boolean }) {
       >
         {summary.problems ? <AlertTriangle className="size-5 shrink-0 text-destructive" aria-hidden /> : online ? <UploadCloud className="size-5 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden /> : <CloudOff className="size-5 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden />}
         <span className="flex-1">
-          {summary.waiting > 0 && `${summary.waiting} saved on this phone ${online ? "and sending" : "— sends when you're back online"}. `}
+          {summary.waiting > 0 && `${summary.waiting} saved on this device ${online ? "and sending" : "— sends when you're back online"}. `}
           {summary.problems > 0 && `${summary.problems} ${summary.problems === 1 ? "needs" : "need"} your attention.`}
         </span>
         <span className="shrink-0 font-semibold text-primary">Sync Centre</span>
@@ -271,7 +271,7 @@ export function OutboxPanel({ compact = false }: { compact?: boolean }) {
   return (
     <section aria-label="Waiting to send" className="mb-5 grid gap-2">
       <div className="flex items-center gap-2">
-        <h2 className="flex-1 font-semibold">{online ? "Sending from this phone" : "Saved on this phone — you're offline"}</h2>
+        <h2 className="flex-1 font-semibold">{online ? "Sending from this device" : "Saved on this device — you're offline"}</h2>
         <Button asChild size="sm" variant="outline">
           <Link href="/sync">Sync Centre</Link>
         </Button>
@@ -292,7 +292,7 @@ export function SyncIndicator({ className }: { className?: string }) {
   const { summary, online, syncing } = ctx;
   if (!summary.total && online) return null;
   const label = !online
-    ? `Offline${summary.total ? ` — ${summary.total} saved on this phone` : ""}. Open Sync Centre`
+    ? `Offline${summary.total ? ` — ${summary.total} saved on this device` : ""}. Open Sync Centre`
     : summary.problems
       ? `${summary.problems} not sent — needs attention. Open Sync Centre`
       : `${summary.total} waiting to send. Open Sync Centre`;
@@ -309,7 +309,7 @@ export function SyncIndicator({ className }: { className?: string }) {
   );
 }
 
-/** Profile: how this phone is doing, and the way into the Sync Centre. */
+/** Profile: how this device is doing, and the way into the Sync Centre. */
 export function SyncProfileCard() {
   const ctx = useSyncOptional();
   const now = useNow();
@@ -321,7 +321,7 @@ export function SyncProfileCard() {
         <h2 id="sync-card-h" className="font-semibold">Sync Centre</h2>
         <p className="text-sm text-muted-foreground">
           {!online ? "You're offline. " : ""}
-          {summary.total ? `${summary.total} saved on this phone${summary.problems ? `, ${summary.problems} need${summary.problems === 1 ? "s" : ""} you` : ""}.` : "Nothing waiting on this phone."}{" "}
+          {summary.total ? `${summary.total} saved on this device${summary.problems ? `, ${summary.problems} need${summary.problems === 1 ? "s" : ""} you` : ""}.` : "Nothing waiting on this device."}{" "}
           {lastSynced ? `Last synced ${whenText(lastSynced, now)}.` : ""}
         </p>
       </div>

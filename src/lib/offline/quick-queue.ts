@@ -4,7 +4,7 @@ import type { PunchInput } from "@/lib/validation/attendance";
 import { keepRecent, type RecentSync } from "./sync-model";
 
 /**
- * Small changes saved on this phone (Prompt 20): punches and visit changes (timer, work done,
+ * Small changes saved on this device (Prompt 20): punches and visit changes (timer, work done,
  * materials). They're tiny, so they live in localStorage — readable straight away on open, and they
  * survive closing the app. Each has an id the server recognises, so sending twice never duplicates.
  * Daily updates and material requests (with photos) are in IndexedDB — see outbox.ts.
@@ -142,7 +142,7 @@ export const syncLog = {
     store(() => localStorage.setItem(recentKey(user), JSON.stringify(keepRecent([{ ...r, at: now }, ...read<RecentSync>(recentKey(user))], now))), undefined);
     this.markSynced(user);
   },
-  /** The last time this phone reached the server and had nothing it couldn't send. */
+  /** The last time this device reached the server and had nothing it couldn't send. */
   lastSynced: (user: string): number | null => store(() => Number(localStorage.getItem(lastKey(user))) || null, null),
   markSynced(user: string) {
     store(() => localStorage.setItem(lastKey(user), String(Date.now())), undefined);

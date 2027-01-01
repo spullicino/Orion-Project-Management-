@@ -1,5 +1,5 @@
 /**
- * The Sync Centre's view of everything saved on this phone and not yet on the server (Prompt 20).
+ * The Sync Centre's view of everything saved on this device and not yet on the server (Prompt 20).
  * Pure functions only (no browser APIs), so the rules can be unit-tested.
  */
 
@@ -178,7 +178,7 @@ export function toEntries(input: {
       files,
       percent: pct(d.client_ref),
       discardWarning: d.update_id
-        ? `The update itself is already saved. ${lost || "Nothing else"} still on this phone will be lost.`
+        ? `The update itself is already saved. ${lost || "Nothing else"} still on this device will be lost.`
         : "This daily update hasn't reached the server. Everything in it — text, photos and files — will be lost.",
     };
   });
@@ -196,7 +196,7 @@ export function toEntries(input: {
     recordSaved: !!m.created,
     photos: count(m.photos),
     percent: pct(m.client_ref),
-    discardWarning: m.created ? "The request itself is already saved. Its photos still on this phone will be lost." : "This material request hasn't reached the server and will be lost.",
+    discardWarning: m.created ? "The request itself is already saved. Its photos still on this device will be lost." : "This material request hasn't reached the server and will be lost.",
   }));
   const punches = input.punches.map<SyncEntry>((p) => ({
     key: p.client_ref,

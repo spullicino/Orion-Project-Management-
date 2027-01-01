@@ -17,8 +17,8 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
-    id: "2027-01-27-sync-centre",
-    date: "2027-01-27",
+    id: "2027-01-01-sync-centre",
+    date: "2027-01-01",
     title: "☁️ Sync Centre",
     body: "Everything you save without signal — punches, visit changes, daily updates and material requests — is now in one place. Tap the cloud at the top (it shows how many are waiting), the offline bar or Profile → Sync Centre to see each item, send now, retry or sort out anything that needs you. Big photos upload separately so they never hold up a punch, nothing is ever sent twice, and a punch is never thrown away without you confirming.",
     help: "/help#offline",
