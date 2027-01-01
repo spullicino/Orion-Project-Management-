@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { NotificationSettings } from "@/components/notifications/notification-settings";
 import { AvatarUpload } from "@/components/profile/avatar-upload";
 import { InstallCard } from "@/components/pwa/install-card";
+import { SyncProfileCard } from "@/components/sync/sync-centre";
 import { ProfileForm } from "@/components/profile/profile-form";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
@@ -89,6 +90,8 @@ export default async function ProfilePage() {
               <Badge className="text-sm">{ROLE_LABEL[profile.role]}</Badge>
             </CardContent>
           </Card>
+
+          <SyncProfileCard />
 
           <InstallCard />
 

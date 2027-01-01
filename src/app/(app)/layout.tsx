@@ -16,10 +16,8 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { AppMain } from "@/components/layout/app-main";
 import { SIDEBAR_COOKIE } from "@/components/layout/nav-items";
 import { cookies } from "next/headers";
-import {
-  OutboxPanel,
-  OutboxProvider,
-} from "@/components/diary/outbox-provider";
+import { OutboxProvider } from "@/components/diary/outbox-provider";
+import { OutboxPanel } from "@/components/sync/sync-centre";
 import { requireActiveProfile } from "@/lib/auth/session";
 import { resolveAvatarUrls } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";

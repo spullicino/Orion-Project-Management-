@@ -33,6 +33,8 @@ async function worker() {
   return (await getModuleLevel(me, "aftersales")) ? me : null;
 }
 const NOT_ALLOWED = "Only technicians, managers and administrators with Aftersales work on visits.";
+/** Sign-in expired: the phone keeps the change and sends it after signing in again (Sync Centre). */
+const signedOut = async () => !(await getCurrentProfile());
 
 async function refreshTicket(ticketId: string) {
   const supabase = await createClient();
@@ -58,6 +60,7 @@ export async function createVisit(input: { id: string; ticket_id: string; mode?:
 }
 
 export async function visitAction(raw: unknown): Promise<Result> {
+  if (await signedOut()) return fail("SIGNED_OUT");
   const me = await worker();
   if (!me) return fail(NOT_ALLOWED);
   const parsed = visitActionSchema.safeParse(raw);
@@ -70,6 +73,7 @@ export async function visitAction(raw: unknown): Promise<Result> {
 }
 
 export async function saveWorkDone(visitId: string, text: string): Promise<Result> {
+  if (await signedOut()) return fail("SIGNED_OUT");
   const me = await worker();
   if (!me) return fail(NOT_ALLOWED);
   if (!uuid.safeParse(visitId).success || typeof text !== "string" || text.length > 8000) return fail("Too long");
@@ -81,6 +85,7 @@ export async function saveWorkDone(visitId: string, text: string): Promise<Resul
 }
 
 export async function saveMaterial(raw: unknown): Promise<Result> {
+  if (await signedOut()) return fail("SIGNED_OUT");
   const me = await worker();
   if (!me) return fail(NOT_ALLOWED);
   const parsed = visitMaterialSchema.safeParse(raw);
@@ -92,6 +97,7 @@ export async function saveMaterial(raw: unknown): Promise<Result> {
 }
 
 export async function removeMaterial(id: string): Promise<Result> {
+  if (await signedOut()) return fail("SIGNED_OUT");
   const me = await worker();
   if (!me) return fail(NOT_ALLOWED);
   if (!uuid.safeParse(id).success) return fail("Invalid material");

@@ -1,7 +1,9 @@
 "use client";
 
 import { CloudOff, Download, Share, SquarePlus, X } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useSyncOptional } from "@/components/diary/outbox-provider";
 import { Button } from "@/components/ui/button";
 
 type BeforeInstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
@@ -21,24 +23,38 @@ function store<T>(fn: () => T, fallback: T): T {
   }
 }
 
-/** Saves key pages for offline use right after signing in (once per session). */
+/** Pages saved for offline use: Today, your schedule (today and tomorrow), tasks, punch clock and the Sync Centre. */
+export const WARM_PAGES = ["/home", "/schedule", "/my-tasks", "/attendance", "/daily-update", "/sync", "/projects", "/chats"];
+
+/**
+ * Saves key pages for offline use after signing in, and again when the connection comes back
+ * (at most every 30 minutes), so today's and tomorrow's assigned work open with no signal.
+ */
 export function OfflineWarmup() {
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
-    if (store(() => sessionStorage.getItem("orion:warmed"), null)) return;
-    const t = setTimeout(async () => {
+    const warm = async () => {
+      const last = Number(store(() => sessionStorage.getItem("orion:warmed"), null)) || 0;
+      if (!navigator.onLine || Date.now() - last < 30 * 60_000) return;
       const reg = await navigator.serviceWorker.ready;
-      reg.active?.postMessage({ type: "WARM", urls: ["/home", "/daily-update", "/my-tasks", "/projects", "/chats"] });
-      store(() => sessionStorage.setItem("orion:warmed", "1"), undefined);
-    }, 4000);
-    return () => clearTimeout(t);
+      reg.active?.postMessage({ type: "WARM", urls: WARM_PAGES });
+      store(() => sessionStorage.setItem("orion:warmed", String(Date.now())), undefined);
+    };
+    const t = setTimeout(() => void warm(), 4000);
+    const onOnline = () => void warm();
+    window.addEventListener("online", onOnline);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("online", onOnline);
+    };
   }, []);
   return null;
 }
 
-/** Thin bar while the device has no connection. */
+/** Bar while the device has no connection: what happens to what you save, and the way to the Sync Centre. */
 export function OfflineBanner() {
   const [offline, setOffline] = useState(false);
+  const sync = useSyncOptional();
   useEffect(() => {
     const update = () => setOffline(!navigator.onLine);
     update();
@@ -50,9 +66,16 @@ export function OfflineBanner() {
     };
   }, []);
   if (!offline) return null;
+  const waiting = sync?.summary.total ?? 0;
   return (
-    <div role="status" className="sticky top-14 z-30 flex items-center justify-center gap-2 bg-foreground px-3 py-1.5 text-center text-xs font-medium text-background md:top-0">
-      <CloudOff className="size-4 shrink-0" aria-hidden /> You&apos;re offline — showing saved pages. Daily updates will be sent when you&apos;re back online.
+    <div role="status" className="sticky top-14 z-30 bg-foreground text-background md:top-0">
+    <Link href="/sync" data-offline-banner className="flex min-h-11 items-center justify-center gap-2 px-3 py-1.5 text-center text-xs font-medium">
+      <CloudOff className="size-4 shrink-0" aria-hidden />
+      <span>
+        You&apos;re offline — showing saved pages. Punches, visit changes, daily updates and material requests stay on this phone and send by themselves
+        {waiting ? ` (${waiting} waiting)` : ""}. <span className="underline">Sync Centre</span>
+      </span>
+    </Link>
     </div>
   );
 }

@@ -1587,15 +1587,27 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: "offline",
     title: "Working without signal",
     icon: "WifiOff",
-    summary: "What works on site when there's no connection.",
+    summary: "What works on site when there's no connection, and the Sync Centre.",
+    where: "Sync Centre (the cloud at the top, Profile, or the dark offline bar)",
     guides: [
       {
         title: "What works offline",
         steps: [
-          "Pages you've opened before still open, showing what they had last time. A dark bar tells you you're offline.",
-          "**Daily updates** (with photos) can be written offline — they send by themselves when the signal returns.",
+          "Pages you've opened before still open, showing what they had last time — including **Today**, your **Schedule** (today and tomorrow), **My Work** and **Time & Attendance**. A dark bar tells you you're offline.",
+          "These can be done with no signal and send by themselves when it returns: **punches**, **visit** timer, work done and materials, **Daily updates** (with photos and files) and **material requests** (with photos).",
           "Changing tasks and sending chat messages need a connection. You'll see a clear message if it fails — just try again.",
         ],
+      },
+      {
+        title: "Use the Sync Centre",
+        steps: [
+          "Tap the **cloud** at the top (it shows how many are waiting), the dark **offline bar**, or **Profile → Open Sync Centre**.",
+          "Each item shows what it is, the project or ticket, when you saved it, how many tries, and when it tries again. Photos show their own progress (**Photos 2 of 5 sent**) — a big photo never holds up a punch.",
+          "**Waiting** — it sends by itself. **Syncing** — sending now. **Failed — retry** — the server said no; read why, then tap **Retry**. **Needs attention** — the server already has something different (for example you're already punched in); nothing is changed for you.",
+          "Tap **Sync now** to send straight away, **Retry all** after fixing a problem, or **Open** to see the record.",
+          "**Remove** takes an unsent item off this phone after you confirm. A punch can only be removed once it needs attention, and you type **remove** first — ask your manager to add it if it was real.",
+        ],
+        tip: "Sending again is always safe — nothing is ever saved twice. Items stay on the phone if you close the app or sign out, and send the next time you're signed in here.",
       },
     ],
   },

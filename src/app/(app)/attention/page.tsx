@@ -39,7 +39,7 @@ export default async function NeedsAttentionPage({ searchParams }: { searchParam
           ))}
         </ul>
       </details>
-      <SyncAttention userId={profile.id} />
+      <SyncAttention />
       <FilterChips
         label="Kind of problem"
         current={kind ?? ""}

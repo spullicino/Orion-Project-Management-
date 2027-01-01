@@ -1,18 +1,36 @@
 "use client";
 
 import { LogOut } from "lucide-react";
+import { useSyncOptional } from "@/components/diary/outbox-provider";
 import { Button, type ButtonProps } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm";
 import { clearOfflineData } from "./sw-register";
 
-/** Signs out and removes this person's saved (offline) pages from the device first. */
+/**
+ * Signs out and removes this person's saved (offline) pages from the device first. Anything not yet
+ * sent stays on the phone (it's only ever sent for this person) — but say so before signing out.
+ */
 export function SignOutButton({ className, variant = "outline", withIcon = true }: { className?: string; variant?: ButtonProps["variant"]; withIcon?: boolean }) {
+  const sync = useSyncOptional();
+  const { confirm, dialog } = useConfirm();
   return (
+    <>
     <form
       action="/auth/signout"
       method="post"
       onSubmit={async (e) => {
         e.preventDefault();
         const form = e.currentTarget;
+        const waiting = sync?.summary.total ?? 0;
+        if (
+          waiting &&
+          !(await confirm(`${waiting} ${waiting === 1 ? "thing hasn't" : "things haven't"} been sent yet`, {
+            body: "They stay on this phone and send the next time you sign in here. To send them now, cancel and open Sync Centre.",
+            confirmLabel: "Sign out anyway",
+            cancelLabel: "Stay signed in",
+          }))
+        )
+          return;
         await clearOfflineData();
         form.submit();
       }}
@@ -22,5 +40,7 @@ export function SignOutButton({ className, variant = "outline", withIcon = true 
         Sign out
       </Button>
     </form>
+    {dialog}
+    </>
   );
 }

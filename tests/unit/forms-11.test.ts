@@ -87,6 +87,13 @@ vi.mock("@/app/(app)/materials/actions", () => ({
   createMaterialPhotoUploads: async () => ({ ok: true, data: [] }),
   registerMaterialPhotos: async () => ({ ok: true }),
 }));
+// Since Prompt 20 the outbox sends through /api/sync (remote.ts) — route each call to the same server functions.
+vi.mock("@/lib/offline/remote", async () => {
+  const daily = await import("@/app/(app)/daily-update/actions");
+  const materials = await import("@/app/(app)/materials/actions");
+  const fns = { ...daily, ...materials } as unknown as Record<string, (a: unknown) => Promise<unknown>>;
+  return { remote: (op: string, arg: unknown) => fns[op](arg) };
+});
 vi.mock("@/lib/offline/outbox", () => {
   const store = {
     put: async (i: { client_ref: string }) => void calls.stored.set(i.client_ref, structuredClone(i)),
@@ -144,7 +151,9 @@ describe("Prompt 11 · sending an update with Materials needed", () => {
     expect(calls.daily).toHaveLength(1);
     const saved = calls.stored.get("ref-1") as { update_id: string };
     expect(saved.update_id).toBe("upd-1");
-    const second = await syncOutbox("u1");
+    // Automatic tries wait a little after a connection problem (Prompt 20); Sync now / Retry don't.
+    expect((await syncOutbox("u1")).sent).toEqual([]);
+    const second = await syncOutbox("u1", undefined, { force: true });
     expect(second.sent).toEqual(["ref-1"]);
     expect(calls.daily).toHaveLength(1); // the update once
     expect(calls.material.map((m) => m.id)).toEqual(["mr-a", "mr-b"]); // each request once

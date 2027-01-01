@@ -57,7 +57,7 @@ describe("Prompt 19 — sign-up", () => {
     expect(src("src/components/ui/submit-button.tsx")).toMatch(/\{\.\.\.props\} disabled=\{pending \|\| props\.disabled\}/);
   });
   it("What's new and Help", () => {
-    expect(WHATS_NEW[0].id).toBe("2027-01-26-signup-fixes");
+    expect(WHATS_NEW.some((e) => e.id === "2027-01-26-signup-fixes")).toBe(true);
     expect(src("src/lib/help.ts")).toMatch(/Send the confirmation email again/);
   });
 });

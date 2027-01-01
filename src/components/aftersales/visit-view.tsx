@@ -7,9 +7,12 @@ import { getLocation } from "@/lib/geo";
 import { ArrowLeft, Camera, Car, CheckCircle2, CloudOff, FileText, Loader2, Mail, Monitor, Pause, Play, Plus, RotateCcw, Square, TimerReset, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSyncOptional } from "@/components/diary/outbox-provider";
+import { onQueuesChange, visitQueue, type QueuedVisitChange, type VisitAction, type VisitChangeBody } from "@/lib/offline/quick-queue";
 import { toast } from "sonner";
-import { removeMaterial, reopenVisit, resendVisitReport, saveMaterial, saveWorkDone, signVisit, visitAction } from "@/app/(app)/aftersales/visit-actions";
+import { reopenVisit, resendVisitReport, signVisit } from "@/app/(app)/aftersales/visit-actions";
+import { remote } from "@/lib/offline/remote";
 import { RemoteDetails, RemoteFinishDialog, RemoteTimeDialog, removeAddedTime } from "@/components/aftersales/remote-visit";
 import { SignaturePad } from "@/components/aftersales/signature-pad";
 import { uploadTicketFile } from "@/components/aftersales/ticket-view";
@@ -23,49 +26,31 @@ import type { VisitDetail, VisitLog } from "@/lib/data/visits";
 import { cn } from "@/lib/utils";
 import { LOG_KIND, REMOTE_METHOD } from "@/lib/visits";
 
-type Action = "travel" | "start" | "pause" | "resume" | "finish";
+type Action = VisitAction;
 type Material = VisitDetail["materials"][number];
-type Queued =
-  | { type: "action"; action: Action; at: string; lat: number | null; lng: number | null; ref: string }
-  | { type: "work"; text: string }
-  | { type: "material"; m: Material }
-  | { type: "remove"; id: string };
+type Queued = VisitChangeBody;
 
 const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Europe/Malta" }).format(new Date(iso));
 const time = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Malta" }).format(new Date(iso));
 const KIND = LOG_KIND;
-const qKey = (id: string) => `orion:visit-queue:${id}`;
-const readQ = (id: string): Queued[] => {
-  try {
-    return JSON.parse(localStorage.getItem(qKey(id)) ?? "[]") as Queued[];
-  } catch {
-    return [];
-  }
-};
-const writeQ = (id: string, q: Queued[]) => {
-  try {
-    if (q.length) localStorage.setItem(qKey(id), JSON.stringify(q));
-    else localStorage.removeItem(qKey(id));
-  } catch {
-    /* private mode */
-  }
-};
 const position = async (): Promise<{ lat: number; lng: number } | null> => {
   const res = await getLocation({ timeoutMs: 10000, maxAgeMs: 60000 });
   return res.ok ? { lat: res.fix.lat, lng: res.fix.lng } : null;
 };
 
-/** Sends one queued change. false = no signal (keep it for later). */
+/** Sends one change now. false = no signal (keep it for later); a string = the server refused it. */
 async function send(visitId: string, item: Queued): Promise<boolean | string> {
   try {
+    // Sent with its own timeout (not queued behind page navigation): no answer in time → kept on the phone.
     const res =
       item.type === "action"
-        ? await visitAction({ visit_id: visitId, action: item.action, at: item.at, lat: item.lat, lng: item.lng, client_ref: item.ref })
+        ? await remote("visitAction", { visit_id: visitId, action: item.action, at: item.at, lat: item.lat, lng: item.lng, client_ref: item.ref }, 15_000)
         : item.type === "work"
-          ? await saveWorkDone(visitId, item.text)
+          ? await remote("saveWorkDone", { visitId, text: item.text }, 15_000)
           : item.type === "material"
-            ? await saveMaterial({ ...item.m, visit_id: visitId })
-            : await removeMaterial(item.id);
+            ? await remote("saveMaterial", { ...item.m, visit_id: visitId }, 15_000)
+            : await remote("removeMaterial", item.id, 15_000);
+    if (!res.ok && res.error === "SIGNED_OUT") return false;
     return res.ok ? true : res.error;
   } catch {
     return false;
@@ -107,7 +92,16 @@ export function VisitView({
   const [work, setWork] = useState(visit.work_done ?? "");
   const [materials, setMaterials] = useState<Material[]>(visit.materials);
   const [draft, setDraft] = useState({ description: "", quantity: "1", unit: "" });
-  const [queued, setQueued] = useState(0);
+  // Changes saved on this phone for this visit (sent in order by the Sync Centre; Prompt 20).
+  const sync = useSyncOptional();
+  const [waitingChanges, setWaitingChanges] = useState<QueuedVisitChange[]>([]);
+  useEffect(() => {
+    const read = () => setWaitingChanges(visitQueue.forVisit(meId, visit.id));
+    read();
+    return onQueuesChange(read);
+  }, [meId, visit.id]);
+  const queued = waitingChanges.length;
+  const stuck = waitingChanges.filter((c) => c.status === "conflict" || c.status === "failed").length;
   const [pending, setPending] = useState<{ role: "photo_before" | "photo_after" | "photo"; files: File[] } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [now, setNow] = useState(nowMs);
@@ -122,42 +116,19 @@ export function VisitView({
     return () => clearInterval(t);
   }, []);
 
-  // Changes made with no signal are sent (in order) when it's back.
-  const flush = useCallback(async () => {
-    const q = readQ(visit.id);
-    setQueued(q.length);
-    if (!q.length || !navigator.onLine) return;
-    const left = [...q];
-    while (left.length) {
-      const r = await send(visit.id, left[0]);
-      if (r === false) break;
-      if (typeof r === "string") toast.error(`A change saved on your phone couldn't be sent: ${r}`);
-      left.shift();
-      writeQ(visit.id, left);
-    }
-    setQueued(left.length);
-    if (left.length < q.length) router.refresh();
-  }, [visit.id, router]);
-  useEffect(() => {
-    const id = setTimeout(() => void flush(), 0);
-    window.addEventListener("online", flush);
-    return () => {
-      clearTimeout(id);
-      window.removeEventListener("online", flush);
-    };
-  }, [flush]);
-
   /** Send now; with no signal keep it on the phone. */
   const submit = async (item: Queued) => {
-    const r = navigator.onLine ? await send(visit.id, item) : false;
+    // Earlier changes to this visit still waiting: this one joins the line, so the order is kept.
+    const behind = visitQueue.forVisit(meId, visit.id).length > 0;
+    const r = navigator.onLine && !behind ? await send(visit.id, item) : false;
     if (r === true) return true;
     if (typeof r === "string") {
       toast.error(r);
       return false;
     }
-    writeQ(visit.id, [...readQ(visit.id), item]);
-    setQueued(readQ(visit.id).length);
-    toast.warning("No signal — saved on this phone, it sends by itself when you're back online.");
+    visitQueue.add(meId, visit.id, item, { label: `${ticket.ref} · Visit ${visit.number}${ticket.customer ? ` · ${ticket.customer}` : ""}`, href: `/aftersales/tickets/${ticket.number}/visits/${visit.id}` });
+    if (behind && navigator.onLine) sync?.kick();
+    else toast.warning("No signal — saved on this phone, it sends by itself when you're back online.");
     return true;
   };
 
@@ -217,9 +188,15 @@ export function VisitView({
       </header>
 
       {queued > 0 && (
-        <p className="flex items-center gap-2 rounded-lg bg-warning/15 px-3 py-2 text-sm">
-          <CloudOff className="size-4 shrink-0" aria-hidden /> {queued} {queued === 1 ? "change is" : "changes are"} waiting for signal on this phone.
-        </p>
+        <Link href="/sync" data-visit-queued={stuck ? "attention" : "waiting"} className={cn("flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm", stuck ? "bg-destructive/10 text-red-800 dark:text-red-300" : "bg-warning/15")}>
+          <CloudOff className="size-4 shrink-0" aria-hidden />
+          <span className="flex-1">
+            {stuck
+              ? `${stuck} ${stuck === 1 ? "change" : "changes"} to this visit couldn't be saved and ${stuck === 1 ? "needs" : "need"} your attention.`
+              : `${queued} ${queued === 1 ? "change is" : "changes are"} saved on this phone and ${queued === 1 ? "sends" : "send"} by itself.`}
+          </span>
+          <span className="shrink-0 font-semibold underline">Sync Centre</span>
+        </Link>
       )}
       {locked && (
         <Card className="border-success/40 bg-success/5" data-signoff>

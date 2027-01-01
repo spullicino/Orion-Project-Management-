@@ -4,7 +4,8 @@
 import { DiaryDays } from "@/components/diary/diary-card";
 import { DiaryComments } from "@/components/diary/diary-comments";
 import { DailyUpdateForm } from "@/components/diary/daily-update-form";
-import { OutboxPanel, OutboxProvider } from "@/components/diary/outbox-provider";
+import { OutboxProvider } from "@/components/diary/outbox-provider";
+import { OutboxPanel } from "@/components/sync/sync-centre";
 import { PhotoGallery } from "@/components/diary/photo-gallery";
 import { Card, CardContent } from "@/components/ui/card";
 import { buildDailyReport } from "@/lib/diary/report";

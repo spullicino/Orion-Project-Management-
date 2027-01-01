@@ -16,6 +16,7 @@ import type { Profile } from "@/types/database";
 import { activeHref, badgeText, createActions, railLabel, SIDEBAR_COOKIE, sidebarGroups, type NavItem } from "./nav-items";
 import { CreateMenu } from "./create-menu";
 import { CountBadge } from "./bottom-tabs";
+import { SyncIndicator } from "@/components/sync/sync-centre";
 import { RefreshButton } from "@/components/pwa/refresh";
 import { SearchButton } from "./search";
 
@@ -218,6 +219,8 @@ export function Sidebar({
           <Link href="/home" aria-label="Orion Projects home" className="flex rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <Logo showText={!collapsed} />
           </Link>
+          {/* Sync Centre: only while something is waiting or there's no connection. */}
+          <SyncIndicator className={cn("hover:bg-accent", !collapsed && "ml-auto")} />
           <button
             type="button"
             onClick={toggle}

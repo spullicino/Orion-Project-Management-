@@ -51,6 +51,8 @@ export type OutboxItem = {
   /** "failed" = the server refused it (needs the user); otherwise it retries automatically. */
   status: "pending" | "failed";
   last_error?: string;
+  /** No automatic try before this time (ms) — the wait grows after each connection problem. */
+  next_retry_at?: number;
 };
 
 /** A material request waiting to be sent (client_ref is also the request's id, so retries never duplicate). */
@@ -71,6 +73,8 @@ export type MaterialOutboxItem = {
   attempts: number;
   status: "pending" | "failed";
   last_error?: string;
+  /** No automatic try before this time (ms) — the wait grows after each connection problem. */
+  next_retry_at?: number;
 };
 
 interface OutboxDB extends DBSchema {

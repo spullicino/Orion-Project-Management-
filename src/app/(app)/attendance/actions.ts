@@ -55,6 +55,8 @@ const refresh = () => {
 
 /** Punch in or out. The time is the server's (or when it was tapped, if sent later). */
 export async function punch(raw: unknown): Promise<Result<Punch>> {
+  // Sign-in expired: the phone keeps the punch and sends it after signing in again (Sync Centre).
+  if (!(await getCurrentProfile())) return fail("SIGNED_OUT");
   const me = await member();
   if (!me) return fail("You don't have Time & Attendance.");
   const parsed = punchSchema.safeParse(raw);

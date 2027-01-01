@@ -55,3 +55,11 @@ test("sign-up keeps what was typed after a problem and asks for the repeated pas
   await page.getByLabel("Repeat password").fill("abc12345");
   await expect(page.getByText("Repeat your password")).toHaveCount(0);
 });
+
+test("Sync Centre and its API are for signed-in people only", async ({ page, request }) => {
+  await page.goto("/sync");
+  await expect(page).toHaveURL(/\/login\?next=%2Fsync/);
+  // Another site can't send on someone's behalf.
+  const res = await request.post("/api/sync", { data: { op: "punch", arg: {} }, headers: { origin: "https://example.com" }, maxRedirects: 0 });
+  expect([302, 303, 307, 403]).toContain(res.status());
+});

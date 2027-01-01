@@ -145,7 +145,7 @@ self.addEventListener("message", (event) => {
     event.waitUntil(
       (async () => {
         const cache = await caches.open(PAGES);
-        for (const u of data.urls.slice(0, 6)) {
+        for (const u of data.urls.slice(0, 8)) {
           try {
             const res = await fetch(u, { credentials: "include", headers: { accept: "text/html" } });
             if (res.ok && !res.redirected && (res.headers.get("content-type") || "").includes("text/html")) await cache.put(pageKey(res.url), res);

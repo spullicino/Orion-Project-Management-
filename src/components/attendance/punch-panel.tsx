@@ -1,24 +1,28 @@
 "use client";
 
-import { CloudOff, Loader2, LogIn, LogOut, MapPin, ShieldCheck } from "lucide-react";
+import { AlertTriangle, CloudOff, Loader2, LogIn, LogOut, MapPin, ShieldCheck } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getLocation, locationHelp } from "@/lib/geo";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useSyncOptional } from "@/components/diary/outbox-provider";
+import { onQueuesChange, punchQueue, type QueuedPunch } from "@/lib/offline/quick-queue";
 import { toast } from "sonner";
-import { acknowledgeAttendanceNotice, punch } from "@/app/(app)/attendance/actions";
+import { acknowledgeAttendanceNotice } from "@/app/(app)/attendance/actions";
+import { remote } from "@/lib/offline/remote";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
 import { hm, maltaTime, placeLabel, projectPlaceLabel, type Punch } from "@/lib/attendance";
 import { cn } from "@/lib/utils";
-import type { PunchInput } from "@/lib/validation/attendance";
 
 type Project = { id: string; name: string };
-type Queued = PunchInput & { client_time: string };
+type Queued = QueuedPunch;
 type Pos = { lat: number; lng: number; accuracy: number } | null;
 
-const outboxKey = (user: string) => `orion:ta-outbox:${user}`;
 const LAST_PROJECT = "orion:ta-last-project";
+/** "I understand" tapped with no signal: not on the account yet. */
+const noticeKey = (user: string) => `orion:ta-notice-ack:${user}`;
 
 function store<T>(fn: () => T, fallback: T): T {
   try {
@@ -27,9 +31,6 @@ function store<T>(fn: () => T, fallback: T): T {
     return fallback;
   }
 }
-const readQueue = (user: string): Queued[] => store(() => JSON.parse(localStorage.getItem(outboxKey(user)) ?? "[]") as Queued[], []);
-const writeQueue = (user: string, q: Queued[]) =>
-  store(() => (q.length ? localStorage.setItem(outboxKey(user), JSON.stringify(q)) : localStorage.removeItem(outboxKey(user))), undefined);
 
 
 /** Big Punch in / Punch out button. Takes the location only when tapped. */
@@ -55,10 +56,36 @@ export function PunchPanel({
   const [state, setState] = useState<{ kind: "in" | "out"; at: string } | null>(last ? { kind: last.kind, at: last.at } : null);
   const [now, setNow] = useState(nowMs);
   const [busy, setBusy] = useState<null | "locating" | "saving">(null);
-  const [queued, setQueued] = useState(0);
+  // Punches saved on this phone (the Sync Centre sends them; Prompt 20). Read straight from the queue
+  // so it also works where there's no app shell (previews).
+  const sync = useSyncOptional();
+  const [mine, setMine] = useState<Queued[]>([]);
+  useEffect(() => {
+    const read = () => setMine(punchQueue.list(userId));
+    read();
+    return onQueuesChange(read);
+  }, [userId]);
+  const waitingPunches = mine.filter((p) => (p.status ?? "pending") === "pending").length;
+  const stuckPunches = mine.length - waitingPunches;
+  const queued = mine.length;
   const [project, setProject] = useState("");
   const [askNotice, setAskNotice] = useState(false);
   const [seen, setSeen] = useState(noticeSeen);
+  // Read offline on this phone: count it as seen here, and save it on the account once there's signal.
+  useEffect(() => {
+    if (noticeSeen || !store(() => localStorage.getItem(noticeKey(userId)), null)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is only readable after mount
+    setSeen(true);
+    const save = () => {
+      if (!navigator.onLine) return;
+      void acknowledgeAttendanceNotice()
+        .then((r) => r.ok && store(() => localStorage.removeItem(noticeKey(userId)), undefined))
+        .catch(() => {});
+    };
+    save();
+    window.addEventListener("online", save);
+    return () => window.removeEventListener("online", save);
+  }, [noticeSeen, userId]);
 
   const isIn = state?.kind === "in";
 
@@ -75,35 +102,6 @@ export function PunchPanel({
       clearTimeout(id);
     };
   }, [projects]);
-
-  // Punches made with no signal: send them (oldest first) when back online.
-  const flush = useCallback(async () => {
-    const q = readQueue(userId);
-    setQueued(q.length);
-    if (!q.length || !navigator.onLine) return;
-    const left = [...q];
-    while (left.length) {
-      try {
-        const res = await punch(left[0]);
-        if (!res.ok) toast.error(`A punch saved on your phone couldn't be sent: ${res.error}`);
-      } catch {
-        break; // still offline
-      }
-      left.shift();
-      writeQueue(userId, left);
-    }
-    setQueued(left.length);
-    if (left.length < q.length) router.refresh();
-  }, [userId, router]);
-
-  useEffect(() => {
-    const id = setTimeout(() => void flush(), 0);
-    window.addEventListener("online", flush);
-    return () => {
-      clearTimeout(id);
-      window.removeEventListener("online", flush);
-    };
-  }, [flush]);
 
   // `acknowledged`: called straight from "I understand", so the first punch still takes one press.
   const go = async (acknowledged?: unknown) => {
@@ -125,15 +123,25 @@ export function PunchPanel({
       client_ref: crypto.randomUUID(),
     };
     if (kind === "in") store(() => (project ? localStorage.setItem(LAST_PROJECT, project) : localStorage.removeItem(LAST_PROJECT)), undefined);
-    const saveOffline = () => {
-      writeQueue(userId, [...readQueue(userId), input]);
-      setQueued(readQueue(userId).length);
+    const saveOffline = (why: "offline" | "queue" = "offline") => {
+      punchQueue.add(userId, input);
       setState({ kind, at: input.client_time });
-      toast.warning(`No signal — your punch ${kind} is saved on this phone with the time you tapped, and sends by itself when you're back online.`);
+      if (why === "queue") {
+        // Earlier punches are still waiting: this one goes after them, in order.
+        toast.info(`Punch ${kind} saved with the time you tapped — it sends right after the ${waitingPunches === 1 ? "punch" : "punches"} already waiting.`);
+        sync?.kick();
+      } else toast.warning(`No signal — your punch ${kind} is saved on this phone with the time you tapped, and sends by itself when you're back online.`);
     };
     try {
       if (!navigator.onLine) return saveOffline();
-      const res = await punch(input);
+      if (waitingPunches > 0) return saveOffline("queue");
+      // Sent with its own timeout (not queued behind page navigation): no answer in time → kept on the phone.
+      const res = await remote<Punch>("punch", input, 15_000);
+      if (!res.ok && res.error === "SIGNED_OUT") {
+        punchQueue.add(userId, input);
+        setState({ kind, at: input.client_time });
+        return void toast.warning("Your sign-in has expired. The punch is saved on this phone with the time you tapped — sign in again and it sends by itself.");
+      }
       if (!res.ok) return void toast.error(res.error);
       const p = res.data!;
       setState({ kind: p.kind, at: p.at });
@@ -174,8 +182,13 @@ export function PunchPanel({
           onClick={async () => {
             setSeen(true);
             setAskNotice(false);
-            const res = await acknowledgeAttendanceNotice();
-            if (!res.ok) toast.error(res.error);
+            // With no signal it's remembered on this phone and saved on the account once back online —
+            // the punch still goes ahead (Prompt 20).
+            if (!navigator.onLine) store(() => localStorage.setItem(noticeKey(userId), "1"), undefined);
+            else {
+              const res = await acknowledgeAttendanceNotice().catch(() => null);
+              if (res && !res.ok) toast.error(res.error);
+            }
             // Carry on with the punch they pressed (Prompt 16) — not "press Punch in again".
             void go(true);
           }}
@@ -202,7 +215,7 @@ export function PunchPanel({
           ) : (
             <span className="font-semibold">Not punched in yet</span>
           )}
-          {queued > 0 && <span className="block text-xs text-amber-800 dark:text-amber-300">{queued} waiting for signal on this phone</span>}
+          {queued > 0 && <QueuedNote waiting={waitingPunches} stuck={stuckPunches} small />}
         </p>
         <Button
           type="button"
@@ -264,13 +277,27 @@ export function PunchPanel({
         <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden />
         Your location is taken only when you press the button — never in the background.
       </p>
-      {queued > 0 && (
-        <p className="flex items-center gap-2 rounded-lg bg-warning/15 px-3 py-2 text-sm">
-          <CloudOff className="size-4 shrink-0" aria-hidden /> {queued} {queued === 1 ? "punch is" : "punches are"} waiting for signal on this phone.
-        </p>
-      )}
+      {queued > 0 && <QueuedNote waiting={waitingPunches} stuck={stuckPunches} />}
 
       {notice}
     </div>
+  );
+}
+
+/** Punches on this phone not yet on the server: waiting, or refused and needing the person (Sync Centre). */
+function QueuedNote({ waiting, stuck, small = false }: { waiting: number; stuck: number; small?: boolean }) {
+  return (
+    <Link
+      href="/sync"
+      data-punch-queued={stuck ? "attention" : "waiting"}
+      className={cn("flex min-h-11 items-center gap-2 rounded-lg px-3 py-2", small ? "mt-1 text-xs" : "text-sm", stuck ? "bg-destructive/10 text-red-800 dark:text-red-300" : "bg-warning/15")}
+    >
+      {stuck ? <AlertTriangle className="size-4 shrink-0" aria-hidden /> : <CloudOff className="size-4 shrink-0" aria-hidden />}
+      <span className="flex-1">
+        {stuck > 0 && `${stuck} ${stuck === 1 ? "punch needs" : "punches need"} your attention — it wasn't recorded. `}
+        {waiting > 0 && `${waiting} ${waiting === 1 ? "punch is" : "punches are"} saved on this phone and ${waiting === 1 ? "sends" : "send"} by itself.`}
+      </span>
+      <span className="shrink-0 font-semibold underline">Sync Centre</span>
+    </Link>
   );
 }

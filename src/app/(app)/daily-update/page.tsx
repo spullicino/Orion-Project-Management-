@@ -4,7 +4,7 @@ import Link from "next/link";
 import { DatabaseUpdateNotice } from "@/components/database-update-notice";
 import { DailyUpdateForm, type TicketChoice } from "@/components/diary/daily-update-form";
 import { DiaryDays } from "@/components/diary/diary-card";
-import { OutboxPanel } from "@/components/diary/outbox-provider";
+import { OutboxPanel } from "@/components/sync/sync-centre";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
