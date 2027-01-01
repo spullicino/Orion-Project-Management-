@@ -160,3 +160,23 @@ export function bookingState(b: Pick<Booking, "starts_at" | "ends_at" | "people"
   const t = bookingTimes(b);
   return { date: t.day, time: t.start, minutes: t.minutes, people: [...b.people] };
 }
+
+/** What a draggable card says on hover and focus. */
+export const MOVE_HINT = "Drag to move · M for Move / Assign";
+
+/**
+ * The hours the grid shows: the bookable day (06:00–22:00), stretched to the hour to fit any visit that
+ * starts earlier or runs later — nothing is hidden or squashed to the edge.
+ */
+export function gridHours(spans: { start: number; end: number }[]) {
+  let from = DAY_START;
+  let to = DAY_END;
+  for (const sp of spans) {
+    from = Math.min(from, Math.floor(sp.start / 60) * 60);
+    to = Math.max(to, Math.min(24 * 60, Math.ceil(sp.end / 60) * 60));
+  }
+  return { from, to };
+}
+
+/** Lines of 16px text that fit a card of this height (1px border and 4px padding, top and bottom). */
+export const cardLines = (h: number) => Math.max(1, Math.floor((h - 10) / 16));

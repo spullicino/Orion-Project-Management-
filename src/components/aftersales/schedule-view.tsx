@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, ListTodo, Loader2, Palmtree, Ticket, Wrench, X } from "lucide-react";
+import { AlertTriangle, GripVertical, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, ListTodo, Loader2, Palmtree, Ticket, Wrench, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -43,7 +43,7 @@ import type { AsPerson, BookTarget, Booking, LeaveMark } from "@/types/aftersale
 import { BookingDetails, bookingTitle } from "./booking-card";
 import { BookingDialog } from "./booking-dialog";
 import { DispatchGrid, KeyboardMoveBar, MoveAssignDialog, useBoardDrag, useMoves, type BookRequest, type GridColumn } from "./dispatch";
-import { pickUpBlock, type MoveContext } from "@/lib/dispatch-move";
+import { MOVE_HINT, pickUpBlock, type MoveContext } from "@/lib/dispatch-move";
 
 /** A maintenance plan falling due on a day (or with no date yet: day = ""). */
 export type MaintDue = { key: string; plan_id: string; ticket_id: string | null; day: string; title: string; kind: MaintKind; customer: string; site: string | null; assigned_to: string | null; project_id?: string | null };
@@ -246,7 +246,9 @@ export function ScheduleView({
   };
   const openItem = (i: BoardItem) => (i.bookingId ? setOpen(i.bookingId) : setSheet(i));
 
-  const card = (i: BoardItem, compact = false, o: { fill?: boolean; saving?: boolean; handle?: boolean } = {}) => (
+  const card = (i: BoardItem, compact = false, o: { fill?: boolean; saving?: boolean; handle?: boolean; lines?: number } = {}) => {
+    const lock = o.handle ? pickUpBlock({ item: i, from: null }, ctx) : null;
+    return (
     <ItemCard
       key={i.key}
       item={i}
@@ -257,9 +259,12 @@ export function ScheduleView({
       onOpen={() => openItem(i)}
       fill={o.fill}
       saving={o.saving}
-      movable={o.handle && !pickUpBlock({ item: i, from: null }, ctx)}
+      movable={o.handle && !lock}
+      lines={o.lines}
+      hint={o.handle ? (lock ?? MOVE_HINT) : undefined}
     />
-  );
+    );
+  };
 
   const agenda = (from: string, to: string) => (
     <ol className="grid gap-3" data-board-agenda>
@@ -385,6 +390,8 @@ export function ScheduleView({
   })();
 
   const { from, to } = boardRange(view, date, today);
+  /** Computers show the time grid (Week, or everyone's Day with Aftersales). */
+  const gridOnDesktop = chosen === null || view === "week" || dayBoardShown;
   const showRail = aftersales || who !== "me";
   // By screen: phones count Today & tomorrow, computers the week (what each one shows).
   const periods: { v: BoardView; cls: string }[] = chosen === null ? [{ v: "next", cls: "md:hidden" }, { v: "week", cls: "hidden md:grid" }] : [{ v: view, cls: "" }];
@@ -528,8 +535,30 @@ export function ScheduleView({
             </p>
           )}
           {/* Nothing in the whole period: say what, why, and what next (the empty days stay below, to book into). */}
-          {!pending && !shown.some((i) => i.day >= from && i.day <= to) &&
-            (project || type ? (
+          {/* Computers with the time grid: one slim line, so the grid stays near the top (it's where to drop). */}
+          {!pending && gridOnDesktop && !shown.some((i) => i.day >= from && i.day <= to) && (
+            <div role="status" className="mb-2 hidden items-center gap-3 rounded-lg border border-dashed px-3 py-2 text-sm md:flex" data-board-empty-slim>
+              <CalendarClock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="font-medium">{project || type ? "Nothing on with these filters" : "Nothing on"}</span>
+                <span className="text-muted-foreground"> — {periodLabel(view, date, today)}</span>
+              </span>
+              {project || type ? (
+                <Button variant="outline" onClick={() => go(href({ project: "", type: "" }))}>
+                  <X aria-hidden /> Clear filters
+                </Button>
+              ) : (
+                canWork && targets.length > 0 && (
+                  <Button variant="outline" onClick={() => setBook({ date: view === "day" ? date : today })}>
+                    <CalendarPlus aria-hidden /> Add visit
+                  </Button>
+                )
+              )}
+            </div>
+          )}
+          {!pending && !shown.some((i) => i.day >= from && i.day <= to) && (
+            <div className={cn(gridOnDesktop && "md:hidden")}>
+            {project || type ? (
               <EmptyState
                 kind="filtered"
                 size="sm"
@@ -549,7 +578,9 @@ export function ScheduleView({
                 action={canWork && targets.length ? { label: "Add visit", icon: CalendarPlus, onClick: () => setBook({ date: view === "day" ? date : today }) } : undefined}
                 secondaryAction={who === "me" && aftersales ? { label: "See everyone", onClick: () => go(href({ who: "all" })) } : undefined}
               />
-            ))}
+            )}
+            </div>
+          )}
           <KeyboardMoveBar drag={drag} />
           <div className={cn("transition-opacity", pending && "pointer-events-none opacity-50")} aria-busy={pending} data-board>
             {board}
@@ -733,6 +764,8 @@ function ItemCard({
   fill,
   saving,
   movable,
+  lines = 2,
+  hint,
 }: {
   item: BoardItem;
   compact: boolean;
@@ -746,18 +779,86 @@ function ItemCard({
   saving?: boolean;
   /** Can be dragged / moved by keyboard. */
   movable?: boolean;
+  /** On the time grid: how many lines of text fit. */
+  lines?: number;
+  /** How to move it, or why it can't be (on hover). */
+  hint?: string;
 }) {
   const k = KIND[i.kind];
   const Icon = k.icon;
   const clash = i.clashes.length > 0;
   const when = i.start ? `${i.start}–${i.end}` : i.kind === "leave" ? "Off" : "Due";
   const who = i.people.length ? i.people.map(names).join(", ") : "Nobody yet";
+  const title = [compact ? when : null, i.title, i.sub, i.kind === "leave" ? null : who, clash ? i.clashes.join(" · ") : null, hint].filter(Boolean).join("\n");
+  if (fill) {
+    // On the time grid a card is as tall as the visit: only whole lines, each cut with "…" — time first, then
+    // the title, then client / site, then who (initials beside the time when there's room).
+    const sub = lines >= 3 && !!i.sub;
+    const names2 = lines >= 4;
+    const titleLines = Math.min(3, Math.max(1, lines - 1 - (sub ? 1 : 0) - (names2 ? 1 : 0)));
+    const initials = (id: string) => names(id).split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+    return (
+      <button
+        type="button"
+        onClick={onOpen}
+        title={title}
+        data-spot={spot}
+        data-board-item={i.kind}
+        data-saving={saving ? "" : undefined}
+        data-lines={lines}
+        aria-describedby={movable ? "drag-help" : undefined}
+        aria-busy={saving || undefined}
+        data-clash={clash ? "" : undefined}
+        className={cn(
+          "@container flex h-full w-full min-w-0 flex-col overflow-hidden rounded-lg border bg-card px-1.5 py-1 text-left text-xs leading-4 hover:bg-accent",
+          saving && "animate-pulse border-primary",
+          i.done && "opacity-60",
+          clash && "border-destructive ring-1 ring-destructive",
+          focus && "ring-2 ring-primary",
+          spot === "match" && "border-amber-500 ring-2 ring-amber-500",
+          spot === "dim" && "opacity-35",
+        )}
+      >
+        <span className="flex h-4 w-full min-w-0 shrink-0 items-center gap-1 overflow-hidden font-semibold tabular-nums text-muted-foreground">
+          {/* Narrow cards drop the icons before the time is ever cut. */}
+          <Icon className={cn("hidden size-3.5 shrink-0 @[5rem]:block", k.tone)} aria-label={k.label} />
+          <span className="shrink-0">
+            {i.start}
+            <span className="hidden @[6.5rem]:inline">–{i.end}</span>
+          </span>
+          {clash && <AlertTriangle className="size-3 shrink-0 text-destructive" aria-label="Clash" />}
+          <span className="ml-auto hidden shrink-0 items-center gap-0.5 @[9rem]:flex" aria-hidden>
+            {i.people.length ? (
+              <>
+                {i.people.slice(0, 2).map((p) => (
+                  <span key={p} className="flex h-4 min-w-4 items-center justify-center rounded-full bg-muted px-0.5 text-[11px] leading-none font-semibold text-foreground">
+                    {initials(p)}
+                  </span>
+                ))}
+                {i.people.length > 2 && <span className="text-[11px]">+{i.people.length - 2}</span>}
+              </>
+            ) : (
+              <span className="text-[11px] text-amber-700 dark:text-amber-400">Nobody</span>
+            )}
+          </span>
+          {saving ? (
+            <Loader2 className="ml-auto size-3.5 shrink-0 animate-spin @[9rem]:ml-0" aria-label="Saving" />
+          ) : (
+            movable && <GripVertical className="ml-auto hidden size-3.5 shrink-0 text-muted-foreground/70 @[4.5rem]:block @[9rem]:ml-0" aria-hidden data-drag-grip />
+          )}
+        </span>
+        {lines >= 2 && <span className={cn("w-full break-words font-medium", titleLines === 1 ? "truncate" : titleLines === 2 ? "line-clamp-2" : "line-clamp-3")}>{i.title}</span>}
+        {sub && <span className="w-full truncate text-muted-foreground">{i.sub}</span>}
+        {names2 && <span className={cn("w-full truncate", i.people.length ? "text-muted-foreground" : "text-amber-700 dark:text-amber-400")}>{who}</span>}
+      </button>
+    );
+  }
   return (
     <button
       type="button"
       onClick={onOpen}
       // The whole thing on hover, however narrow the column.
-      title={[compact ? when : null, i.title, i.sub, i.kind === "leave" ? null : who].filter(Boolean).join("\n")}
+      title={title}
       data-spot={spot}
       data-board-item={i.kind}
       data-saving={saving ? "" : undefined}
@@ -786,7 +887,7 @@ function ItemCard({
             <Icon className={cn("mt-px size-3.5 shrink-0", k.tone)} aria-label={k.label} />
             {/* Narrow columns (visits side by side): the end time wraps under the start. */}
             <span className="min-w-0">{i.start ? <>{i.start}–<wbr />{i.end}</> : i.kind === "leave" ? "Off" : "Due"}</span>
-            {saving && <Loader2 className="ml-auto size-3.5 shrink-0 animate-spin" aria-label="Saving" />}
+            {saving ? <Loader2 className="ml-auto size-3.5 shrink-0 animate-spin" aria-label="Saving" /> : movable && <GripVertical className="ml-auto hidden size-3.5 shrink-0 text-muted-foreground/70 md:block" aria-hidden data-drag-grip />}
           </span>
         )}
         <span className="flex items-start gap-1.5">
@@ -849,7 +950,8 @@ function TrayRow({ icon: Icon, title, sub, onOpen, href, action, drag }: { icon:
   );
   const cls = "flex min-h-11 min-w-0 flex-1 items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-accent";
   return (
-    <div className={cn("flex items-center gap-1 rounded-lg border", drag && "cursor-grab")} {...(drag ?? {})} title={drag ? "Drag onto the board to book a visit" : undefined}>
+    <div className={cn("flex items-center gap-1 rounded-lg border", drag && "cursor-grab")} {...(drag ?? {})} title={drag ? "Drag onto the board to book a visit · or press Book" : undefined}>
+      {drag && <GripVertical className="ml-1 hidden size-4 shrink-0 text-muted-foreground/70 md:block" aria-hidden data-drag-grip />}
       {href ? (
         <Link href={href} className={cls}>
           {body}

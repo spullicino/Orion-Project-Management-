@@ -47,16 +47,19 @@ import {
   type MoveContext,
   type Plan,
   type Preview,
+  MOVE_HINT,
+  cardLines,
+  gridHours,
 } from "@/lib/dispatch-move";
 import { bookingClashes, bookingTimes, durationLabel } from "@/lib/schedule";
 import { quarterHours } from "@/lib/time-options";
 import { cn } from "@/lib/utils";
 import type { AsPerson, Booking, LeaveMark } from "@/types/aftersales";
 
-/** Pixels per minute on the time grid (an hour is 48px; a quarter hour 12px). */
-export const PX = 0.8;
+/** Pixels per minute on the time grid (an hour is 60px — time, title and client / site; a quarter hour 15px). */
+export const PX = 1;
 const TIMES = quarterHours(6, 22);
-const HOURS = Array.from({ length: (DAY_END - DAY_START) / 60 }, (_, i) => DAY_START / 60 + i);
+
 
 /** Shown in place of the real thing until the board reloads (so nothing jumps back while saving). */
 export type Overrides = { bookings: Record<string, Pick<Booking, "starts_at" | "ends_at" | "people">>; tasks: Record<string, { day: string; people: string[] }> };
@@ -345,7 +348,8 @@ export function useBoardDrag({
     const person = el.dataset.dropPerson || null;
     if (el.dataset.dropZone === "allday") return { day, person, time: null, columns: columnKind };
     const top = el.getBoundingClientRect().top;
-    return { day, person, time: toHHMM(snapStart(DAY_START + (y - top) / PX - grab)), columns: columnKind };
+    const from = Number(el.dataset.dropStart ?? DAY_START); // where this grid's hours begin
+    return { day, person, time: toHHMM(snapStart(from + (y - top) / PX - grab)), columns: columnKind };
   };
 
   useEffect(() => {
@@ -520,13 +524,28 @@ export function DispatchGrid({
   drag: DragState | null;
   dragProps: ReturnType<typeof useBoardDrag>["dragProps"];
   saving: Set<string>;
-  card: (i: BoardItem, opts: { fill?: boolean; dragging?: boolean; saving?: boolean; handle?: boolean }) => React.ReactNode;
+  card: (i: BoardItem, opts: { fill?: boolean; dragging?: boolean; saving?: boolean; handle?: boolean; lines?: number }) => React.ReactNode;
   minColumn: string;
   /** Move / Assign for this card (the M key). */
   onMove: (i: BoardItem) => void;
 }) {
   const cols = `3.25rem repeat(${columns.length}, minmax(${minColumn}, 1fr))`;
-  const height = (DAY_END - DAY_START) * PX;
+  const spanOf = (i: BoardItem) => {
+    const st = toMin(i.start!);
+    const e = toMin(i.end!);
+    return { start: st, end: e <= st ? 24 * 60 : e }; // runs past midnight: to the end of the day
+  };
+  const range = gridHours(columns.flatMap((c) => c.timed.map(spanOf)));
+  const height = (range.to - range.from) * PX;
+  const hours = Array.from({ length: (range.to - range.from) / 60 + 1 }, (_, n) => range.from / 60 + n);
+  // A tooltip on keyboard focus too (hover has the card's own title): how to move it, or why it can't be.
+  const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!tip) return;
+    const hide = () => setTip(null);
+    window.addEventListener("scroll", hide, { once: true, capture: true });
+    return () => window.removeEventListener("scroll", hide, { capture: true });
+  }, [tip]);
   const t = drag?.target;
   const hit = (c: GridColumn) => !!t && t.day === c.day && t.person === c.person;
   const bad = drag?.plan?.kind === "blocked";
@@ -534,7 +553,17 @@ export function DispatchGrid({
     const props = dragProps({ item: i, from: c.person }, { start, column: { day: c.day, person: c.person }, onMove: () => onMove(i) });
     const block = props["data-drag-block"];
     return (
-      <div {...props} className={cn("relative h-full", props["data-draggable"] !== undefined && "cursor-grab active:cursor-grabbing", drag?.key === i.key && !drag.keyboard && "opacity-40")} title={block} data-drag-item={i.key}>
+      <div
+        {...props}
+        className={cn("relative h-full", props["data-draggable"] !== undefined && "cursor-grab active:cursor-grabbing", drag?.key === i.key && !drag.keyboard && "opacity-40")}
+        onFocus={(e) => {
+          if (!(e.target as HTMLElement).matches(":focus-visible")) return; // keyboard focus only
+          const r = e.currentTarget.getBoundingClientRect();
+          setTip({ text: block ?? MOVE_HINT, x: r.left, y: r.top });
+        }}
+        onBlur={() => setTip(null)}
+        data-drag-item={i.key}
+      >
         {body}
       </div>
     );
@@ -580,19 +609,18 @@ export function DispatchGrid({
         {timed && (
           <>
             <div className="relative" style={{ height }} aria-hidden>
-              {HOURS.map((h) => (
-                <span key={h} className="absolute right-1 -translate-y-1/2 text-[11px] tabular-nums text-muted-foreground" style={{ top: (h * 60 - DAY_START) * PX }}>
-                  {h > DAY_START / 60 ? `${String(h).padStart(2, "0")}:00` : ""}
+              {hours.map((h, n) => (
+                <span
+                  key={h}
+                  className={cn("absolute right-1 text-[11px] tabular-nums", n === 0 ? "translate-y-0.5" : n === hours.length - 1 ? "-translate-y-full" : "-translate-y-1/2", "text-muted-foreground")}
+                  style={{ top: (h * 60 - range.from) * PX }}
+                >
+                  {`${String(h % 24).padStart(2, "0")}:00`}
                 </span>
               ))}
             </div>
             {columns.map((c) => {
-              const spans = c.timed.map((i) => {
-                const s = toMin(i.start!);
-                let e = toMin(i.end!);
-                if (e <= s) e = DAY_END; // runs past midnight
-                return { key: i.key, start: s, end: e, item: i };
-              });
+              const spans = c.timed.map((i) => ({ key: i.key, ...spanOf(i), item: i }));
               const lane = lanes(spans);
               return (
                 <section
@@ -601,29 +629,39 @@ export function DispatchGrid({
                   data-drop-zone="timed"
                   data-drop-day={c.day}
                   data-drop-person={c.person ?? ""}
+                  data-drop-start={range.from}
                   className={cn("relative rounded-b-xl border border-t-0 bg-card", c.tone === "today" && "border-primary/60", c.tone === "past" && "bg-muted/30", c.tone === "nobody" && "border-amber-500/60")}
                   style={{ height, backgroundImage: `repeating-linear-gradient(to bottom, var(--color-border) 0 1px, transparent 1px ${60 * PX}px)`, backgroundPositionY: `${60 * PX}px` }}
                 >
+                  {/* Before 06:00 and after 22:00: outside booking hours (shaded, still shown). */}
+                  {range.from < DAY_START && <div className="pointer-events-none absolute inset-x-0 top-0 bg-muted/50" style={{ height: (DAY_START - range.from) * PX }} aria-hidden />}
+                  {range.to > DAY_END && <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-muted/50" style={{ height: (range.to - DAY_END) * PX }} aria-hidden />}
                   {spans.map(({ key, start, end, item }) => {
                     const l = lane[key] ?? { lane: 0, of: 1 };
-                    const top = Math.max(0, (start - DAY_START) * PX);
-                    const h = Math.max(44, (Math.min(end, DAY_END) - Math.max(start, DAY_START)) * PX);
+                    const top = (start - range.from) * PX;
+                    const h = Math.max(44, (end - start) * PX);
                     // Day (wide columns): side by side. Week (narrow): stacked with an offset, like a calendar —
                     // the one pointed at or focused comes to the front.
                     const place =
                       columnKind === "person"
                         ? { left: `${(l.lane / l.of) * 100}%`, width: `${100 / l.of}%` }
                         : { left: `${l.lane * 14}px`, width: `calc(100% - ${l.lane * 14}px)`, zIndex: l.lane + 1 };
+                    const boxH = Math.min(h, height - Math.min(top, height - 44));
+                    // Stacked (Week): only the lines above the card laid over this one, so no half line peeks out.
+                    const cover =
+                      columnKind === "person"
+                        ? Infinity
+                        : Math.min(...spans.filter((o) => (lane[o.key]?.lane ?? 0) > l.lane && o.start < end && o.end > start).map((o) => (o.start - start) * PX));
                     return (
-                      <div key={key} className="absolute px-0.5 hover:!z-30 focus-within:!z-30" style={{ top: Math.min(top, height - 44), height: h, ...place }}>
-                        {wrap(item, c, card(item, { fill: true, saving: saving.has(key), handle: true }), item.start)}
+                      <div key={key} className="absolute px-0.5 hover:!z-30 focus-within:!z-30" style={{ top: Math.min(top, height - 44), height: boxH, ...place }}>
+                        {wrap(item, c, card(item, { fill: true, saving: saving.has(key), handle: true, lines: cardLines(Math.min(boxH, cover)) }), item.start)}
                       </div>
                     );
                   })}
                   {hit(c) && t?.time && drag && (
                     <div
                       className={cn("pointer-events-none absolute inset-x-0.5 z-20 rounded-lg border-2 border-dashed", bad ? "border-destructive bg-destructive/10" : drag.preview?.warnings.length ? "border-amber-500 bg-amber-500/15" : "border-primary bg-primary/10")}
-                      style={{ top: (toMin(t.time) - DAY_START) * PX, height: Math.max(24, drag.minutes * PX) }}
+                      style={{ top: (toMin(t.time) - range.from) * PX, height: Math.max(24, drag.minutes * PX) }}
                       data-drop-indicator
                     >
                       <span className="block px-1 text-xs font-semibold tabular-nums">{t.time}</span>
@@ -636,6 +674,11 @@ export function DispatchGrid({
         )}
       </div>
       {drag && !drag.keyboard && <DragTip drag={drag} />}
+      {tip && !drag && (
+        <div role="tooltip" className="pointer-events-none fixed z-50 max-w-64 -translate-y-full rounded-md border bg-popover px-2 py-1 text-xs font-medium shadow" style={{ left: tip.x, top: tip.y - 4 }} data-focus-tip>
+          {tip.text}
+        </div>
+      )}
     </div>
   );
 }
@@ -758,7 +801,7 @@ export function MoveAssignDialog({
       footer={
         <>
           <SheetCancel />
-          <SheetSubmit busy={busy} data-move-save>
+          <SheetSubmit busy={busy} disabled={plan.kind === "none"} data-move-save>
             {!busy && <CalendarClock aria-hidden />} {preview?.warnings.length ? "Move anyway" : plan.kind === "task" && plan.assign ? "Assign" : "Move"}
           </SheetSubmit>
         </>

@@ -178,6 +178,8 @@ describe("13B · Schedule polish", () => {
   it("week cards: time on its own line, three lines of title with words kept whole, full text on hover", () => {
     expect(v).toContain('compact ? "line-clamp-3 text-xs leading-snug" : "line-clamp-2 text-sm"');
     expect(v).not.toContain("[overflow-wrap:anywhere]");
-    expect(v).toContain('title={[compact ? when : null, i.title, i.sub, i.kind === "leave" ? null : who].filter(Boolean).join("\\n")}');
+    // 22B: the hover text also lists clashes and how to move it (or why it can't be).
+    expect(v).toContain('const title = [compact ? when : null, i.title, i.sub, i.kind === "leave" ? null : who, clash ? i.clashes.join(" · ") : null, hint].filter(Boolean).join("\\n");');
+    expect(v).toContain("      title={title}");
   });
 });
