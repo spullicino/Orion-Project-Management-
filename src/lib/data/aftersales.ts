@@ -23,7 +23,8 @@ export async function loadLookups(supabase: Db): Promise<AsLookups> {
   return {
     people: (people.data ?? []).map((p) => ({ id: p.user_id, name: fullName(p), level: p.level === "manager" ? ("manager" as const) : ("agent" as const) })),
     categories: categories.data ?? [],
-    customers: customers.data ?? [],
+    // Merged clients (CRM, database update 0076) are kept but hidden: their links moved to the client kept.
+    customers: (customers.data ?? []).filter((c) => !c.merged_into_id),
     contacts: contacts.data ?? [],
     sites: sites.data ?? [],
   };

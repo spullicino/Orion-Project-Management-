@@ -365,7 +365,14 @@ function PortalCard({ customer, contacts }: { customer: AsCustomer; contacts: As
 
 const CUSTOMER_COLS = "@[56rem]:grid @[56rem]:grid-cols-[1.25rem_minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_8.5rem] @[56rem]:gap-4";
 
-export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVisits = {}, today, openNew = false }: { lookups: AsLookups; projectCounts?: Record<string, number>; openCounts: Record<string, number>; /** Each client's next booked visit (ISO start). */ nextVisits?: Record<string, string>; today: string; /** Opened from + Create → Customer (?new=1). */ openNew?: boolean }) {
+/** CRM (database update 0076): the account type, a status other than active, and the tags — one short line. */
+const TYPE_LABEL: Record<string, string> = { client: "Client", prospect: "Prospect", authority: "Public authority", developer: "Developer", contractor: "Contractor", supplier: "Supplier", partner: "Partner / JV" };
+function crmLine(c: AsCustomer) {
+  const parts = [c.account_type ? TYPE_LABEL[c.account_type] : null, c.status && c.status !== "active" ? c.status.replace(/^./, (x) => x.toUpperCase()) : null, ...(c.tags ?? []).slice(0, 3).map((t) => `#${t}`)];
+  return parts.filter(Boolean).join(" · ");
+}
+
+export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVisits = {}, today, openNew = false, aftersales = true }: { lookups: AsLookups; projectCounts?: Record<string, number>; openCounts: Record<string, number>; /** Each client's next booked visit (ISO start). */ nextVisits?: Record<string, string>; today: string; /** Opened from + Create → Customer (?new=1). */ openNew?: boolean; /** CRM without Aftersales: no ticket or visit columns. */ aftersales?: boolean }) {
   const router = useRouter();
   // Search and sort in the address (shareable).
   const [params, setUrl] = useUrlState();
@@ -407,7 +414,7 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVis
           <SearchBox value={search.text} onChange={search.change} onBlur={search.flush} onClear={search.clear} placeholder="Search clients" title="Client, contact, email or site" label="Find a client" />
         }
       >
-        <SortSelect value={sort} options={CUSTOMER_SORTS} onChange={(k) => setUrl({ sort: k === "name" ? null : k })} />
+        <SortSelect value={sort} options={aftersales ? CUSTOMER_SORTS : CUSTOMER_SORTS.filter((o) => o.key !== "tickets")} onChange={(k) => setUrl({ sort: k === "name" ? null : k })} />
       </FilterBar>
       <ActiveFilters
         count={shown.length}
@@ -428,9 +435,9 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVis
               <span>Client</span>
               <span>Projects &amp; sites</span>
               <span>Contacts</span>
-              <span>Next visit</span>
+              <span>{aftersales && "Next visit"}</span>
             </span>
-            <span className="w-28 shrink-0 text-right">Open tickets</span>
+            <span className="w-28 shrink-0 text-right">{aftersales && "Open tickets"}</span>
           </li>
           {shown.map((c) => {
             const sites = lookups.sites.filter((s) => s.customer_id === c.id);
@@ -445,6 +452,11 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVis
                   {c.kind === "company" ? <Building2 className="size-5 shrink-0 text-muted-foreground" aria-hidden /> : <UserRound className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{c.name}</span>
+                    {crmLine(c) && (
+                      <span className="block truncate text-xs text-muted-foreground" data-crm-line>
+                        {crmLine(c)}
+                      </span>
+                    )}
                     <span className="block truncate text-xs text-muted-foreground @[56rem]:hidden">{[projects, siteText, contactText].filter(Boolean).join(" · ")}</span>
                     {nextVisits[c.id] && (
                       <span className="flex items-center gap-1 text-xs text-foreground @[56rem]:hidden" data-next-visit>
@@ -502,6 +514,10 @@ export function CustomerDetail({
   today,
   nowMs,
   openNewTicket = false,
+  aftersales = true,
+  crm,
+  contactExtra,
+  siteExtra,
 }: {
   customer: AsCustomer;
   lookups: AsLookups;
@@ -517,6 +533,14 @@ export function CustomerDetail({
   nowMs: number;
   /** Opened from + Create → Ticket on this customer's page (?new=1). */
   openNewTicket?: boolean;
+  /** Can use Aftersales: tickets, the portal and New ticket. CRM users without it see the client, contacts, sites and timeline. */
+  aftersales?: boolean;
+  /** CRM (database update 0076): account details, next action and the timeline, under the header. */
+  crm?: React.ReactNode;
+  /** CRM: a contact's role, title, flags and consent (and its edit button). */
+  contactExtra?: (c: AsContact) => React.ReactNode;
+  /** CRM: a site's own contacts. */
+  siteExtra?: (s: AsSite) => React.ReactNode;
 }) {
   const router = useRouter();
   const { confirm, dialog } = useConfirm();
@@ -555,12 +579,14 @@ export function CustomerDetail({
           {customer.notes && <p className="mt-2 whitespace-pre-wrap text-sm">{customer.notes}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          <NewTicketButton lookups={lookups} presetCustomer={{ id: customer.id, name: customer.name }} openOnLoad={openNewTicket} />
+          {aftersales && <NewTicketButton lookups={lookups} presetCustomer={{ id: customer.id, name: customer.name }} openOnLoad={openNewTicket} />}
           <Button variant="outline" onClick={() => setEditing(true)}>
             <Pencil aria-hidden /> Edit
           </Button>
         </div>
       </header>
+
+      {crm}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
@@ -618,6 +644,7 @@ export function CustomerDetail({
                   </Button>
                 )}
                 {s.notes && <p className="whitespace-pre-wrap text-sm">{s.notes}</p>}
+                {siteExtra?.(s)}
               </div>
             ))}
             {!sites.length && <p className="text-sm text-muted-foreground">No sites yet. Add the buildings or installations you look after, with their warranty end date.</p>}
@@ -646,6 +673,7 @@ export function CustomerDetail({
                       <Phone className="size-4 shrink-0" aria-hidden /> {c.phone}
                     </a>
                   )}
+                  {contactExtra?.(c)}
                 </span>
                 <Button variant="ghost" size="icon" aria-label={`Edit ${c.name || c.email}`} onClick={() => setContact(c)}>
                   <Pencil aria-hidden />
@@ -690,12 +718,14 @@ export function CustomerDetail({
         </Card>
       )}
 
-      <PortalCard customer={customer} contacts={contacts} />
+      {aftersales && <PortalCard customer={customer} contacts={contacts} />}
 
-      <section className="grid gap-2">
-        <h2 className="text-base font-semibold">Tickets ({tickets.length})</h2>
-        <TicketList tickets={tickets} empty="No tickets for this customer yet." nowMs={nowMs} />
-      </section>
+      {aftersales && (
+        <section className="grid gap-2">
+          <h2 className="text-base font-semibold">Tickets ({tickets.length})</h2>
+          <TicketList tickets={tickets} empty="No tickets for this customer yet." nowMs={nowMs} />
+        </section>
+      )}
 
       {isManager && (
         <Button

@@ -20,7 +20,7 @@ export const OVERDUE = "overdue";
 // ---------------------------------------------------------------------------
 // My Work
 // ---------------------------------------------------------------------------
-export type WorkType = "task" | "general" | "ticket" | "visit" | "maintenance" | "material" | "approval" | "todo" | "daily";
+export type WorkType = "task" | "general" | "ticket" | "visit" | "maintenance" | "material" | "approval" | "todo" | "daily" | "follow_up";
 export const WORK_TYPE_LABEL: Record<WorkType, string> = {
   task: "Task",
   general: "Task",
@@ -31,6 +31,7 @@ export const WORK_TYPE_LABEL: Record<WorkType, string> = {
   approval: "Approval",
   todo: "To-do",
   daily: "Daily Update",
+  follow_up: "Follow-up",
 };
 
 export type WorkItem = {
@@ -203,7 +204,7 @@ export type Severity = "critical" | "high" | "medium" | "low";
 export const SEVERITY_RANK: Record<Severity, number> = { critical: 3, high: 2, medium: 1, low: 0 };
 export const SEVERITY_LABEL: Record<Severity, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 
-export type AttentionKind = "unassigned" | "overdue-ticket" | "overdue-task" | "waiting-client" | "waiting-parts" | "to-order" | "missing-punch" | "missing-update" | "sync";
+export type AttentionKind = "unassigned" | "overdue-ticket" | "overdue-task" | "waiting-client" | "waiting-parts" | "to-order" | "missing-punch" | "missing-update" | "sync" | "overdue-follow-up";
 export const ATTENTION_KINDS: { key: AttentionKind; label: string; one: string; severity: Severity; verb: string }[] = [
   { key: "overdue-ticket", label: "Overdue tickets", one: "Overdue ticket", severity: "high", verb: "Overdue" },
   { key: "unassigned", label: "Unassigned tickets", one: "Unassigned ticket", severity: "high", verb: "Waiting" },
@@ -212,6 +213,7 @@ export const ATTENTION_KINDS: { key: AttentionKind; label: string; one: string; 
   { key: "missing-punch", label: "Missing punches", one: "Missing punch out", severity: "high", verb: "Open" },
   { key: "sync", label: "Not sent from this phone", one: "Not sent", severity: "high", verb: "Waiting" },
   { key: "to-order", label: "Materials to order", one: "To order", severity: "medium", verb: "Waiting" },
+  { key: "overdue-follow-up", label: "Overdue follow-ups", one: "Overdue follow-up", severity: "medium", verb: "Overdue" },
   { key: "waiting-client", label: "Waiting for customer", one: "Waiting for customer", severity: "medium", verb: "Waiting" },
   { key: "missing-update", label: "Missing Daily Updates", one: "No Daily Update", severity: "low", verb: "Missing" },
 ];
@@ -226,6 +228,7 @@ export const ATTENTION_RULES: Record<AttentionKind, string> = {
   "to-order": "a material request nobody has ordered yet (managers)",
   "waiting-client": "waiting for the customer to reply",
   "missing-update": "no Daily Update by 16:00, Monday to Saturday",
+  "overdue-follow-up": "a client follow-up past its time and not done (CRM). High when 3 days late or more",
 };
 export const attentionKind = (k: AttentionKind) => ATTENTION_KINDS.find((x) => x.key === k)!;
 export const pickKind = (v: string | undefined) => ATTENTION_KINDS.find((k) => k.key === v)?.key ?? null;

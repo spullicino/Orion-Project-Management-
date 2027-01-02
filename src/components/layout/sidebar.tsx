@@ -115,6 +115,7 @@ export function Sidebar({
   newRequests = null,
   aftersales = false,
   attendance = false,
+  crm = false,
   ticketCount = null,
   punchedIn = null,
   inboxActions = null,
@@ -129,6 +130,8 @@ export function Sidebar({
   aftersales?: boolean;
   /** Can use Time & Attendance. */
   attendance?: boolean;
+  /** The CRM module (database update 0076). */
+  crm?: boolean;
   ticketCount?: number | null;
   punchedIn?: boolean | null;
   inboxActions?: number | null;
@@ -138,7 +141,7 @@ export function Sidebar({
 }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
-  const groups = sidebarGroups({ role: profile.role, aftersales, attendance });
+  const groups = sidebarGroups({ role: profile.role, aftersales, attendance, crm });
   // While a clicked page loads, only it is lit (not it and the page you're leaving).
   const [going, setGoing] = useState<{ href: string; from: string } | null>(null);
   const current = litHref(pathname, groups.flatMap((g) => g.items.map((i) => i.href)), going);
@@ -204,7 +207,7 @@ export function Sidebar({
   }, [pathname, refreshNotifications, refreshUnread]);
   const badges = live;
   // Basic users with nothing to create get no button (not a dead one).
-  const creates = createActions({ role: profile.role, aftersales, attendance }, { pathname, desktop: true });
+  const creates = createActions({ role: profile.role, aftersales, attendance, crm }, { pathname, desktop: true });
 
   function toggle() {
     const next = !collapsed;

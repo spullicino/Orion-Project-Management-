@@ -43,6 +43,18 @@ async function member(minimum: ModuleLevel = "agent") {
   return me;
 }
 const NO_ACCESS = "You don't have access to Aftersales.";
+/**
+ * Clients, contacts and sites are also kept by CRM users (database update 0076): Aftersales members or
+ * CRM agents; deleting needs an Aftersales or CRM manager. The database checks the same.
+ */
+async function clientKeeper(minimum: "agent" | "manager" = "agent") {
+  const me = await getCurrentProfile();
+  if (!me || me.status !== "active") return null;
+  const [as, crm] = await Promise.all([getModuleLevel(me, "aftersales"), getModuleLevel(me, "crm")]);
+  const ok = minimum === "manager" ? as === "manager" || crm === "manager" : !!as || crm === "agent" || crm === "manager";
+  return ok ? me : null;
+}
+const NO_CLIENTS = "You don't have access to Clients & sites.";
 const refresh = (number?: number) => {
   revalidatePath("/", "layout"); // also the badge on the Aftersales tab
   if (number) revalidatePath(`/aftersales/tickets/${number}`);
@@ -290,8 +302,8 @@ export async function deleteTicketFile(id: string): Promise<Result> {
 // ---------------------------------------------------------------------------
 
 export async function saveCustomer(id: string | null, input: unknown): Promise<Result<{ id: string }>> {
-  const me = await member();
-  if (!me) return fail(NO_ACCESS);
+  const me = await clientKeeper();
+  if (!me) return fail(NO_CLIENTS);
   const parsed = customerSchema.safeParse(input);
   if (!parsed.success) return fail(first(parsed.error));
   const supabase = await createClient();
@@ -329,8 +341,8 @@ export async function quickAddCustomer(input: unknown): Promise<Result<{ custome
 }
 
 export async function deleteCustomer(id: string): Promise<Result> {
-  const me = await member("manager");
-  if (!me) return fail("Only Aftersales managers can delete customers.");
+  const me = await clientKeeper("manager");
+  if (!me) return fail("Only Aftersales or CRM managers can delete clients.");
   const supabase = await createClient();
   const { error } = await supabase.from("as_customers").delete().eq("id", id);
   if (error) return fail(friendly(error.message));
@@ -339,8 +351,8 @@ export async function deleteCustomer(id: string): Promise<Result> {
 }
 
 export async function saveContact(id: string | null, input: unknown): Promise<Result<{ id: string }>> {
-  const me = await member();
-  if (!me) return fail(NO_ACCESS);
+  const me = await clientKeeper();
+  if (!me) return fail(NO_CLIENTS);
   const parsed = contactSchema.safeParse(input);
   if (!parsed.success) return fail(first(parsed.error));
   const supabase = await createClient();
@@ -354,8 +366,8 @@ export async function saveContact(id: string | null, input: unknown): Promise<Re
 }
 
 export async function deleteContact(id: string): Promise<Result> {
-  const me = await member();
-  if (!me) return fail(NO_ACCESS);
+  const me = await clientKeeper();
+  if (!me) return fail(NO_CLIENTS);
   const supabase = await createClient();
   const { error } = await supabase.from("as_contacts").delete().eq("id", id);
   if (error) return fail(friendly(error.message));
@@ -364,8 +376,8 @@ export async function deleteContact(id: string): Promise<Result> {
 }
 
 export async function saveSite(id: string | null, input: unknown): Promise<Result<{ id: string }>> {
-  const me = await member();
-  if (!me) return fail(NO_ACCESS);
+  const me = await clientKeeper();
+  if (!me) return fail(NO_CLIENTS);
   const parsed = siteSchema.safeParse(input);
   if (!parsed.success) return fail(first(parsed.error));
   const supabase = await createClient();
@@ -401,8 +413,8 @@ export async function siteSold(input: unknown): Promise<Result<{ customer: strin
 }
 
 export async function deleteSite(id: string): Promise<Result> {
-  const me = await member("manager");
-  if (!me) return fail("Only Aftersales managers can delete sites.");
+  const me = await clientKeeper("manager");
+  if (!me) return fail("Only Aftersales or CRM managers can delete sites.");
   const supabase = await createClient();
   const { error } = await supabase.from("as_sites").delete().eq("id", id);
   if (error) return fail(friendly(error.message));

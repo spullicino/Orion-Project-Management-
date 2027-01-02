@@ -94,9 +94,9 @@ describe("menu names match page titles", () => {
     const title = (route: string) => /metadata: Metadata = \{ title: "([^"]+)" \}/.exec(src(path.join("src/app/(app)", route, "page.tsx")))?.[1];
     const items = sidebarGroups(ADMIN).flatMap((g) => g.items).filter((i) => !["/clients", "/attendance", "/aftersales", "/aftersales/maintenance", "/admin/activity", "/admin/audit"].includes(i.href));
     for (const i of items) expect(title(i.href.slice(1)), i.href).toBe(i.label);
-    // /clients is named after who opens it (generateMetadata): Clients & sites with Aftersales, else Project customers.
+    // /clients is named after who opens it (generateMetadata): Clients & sites with Aftersales or CRM, else Project customers.
     const clients = src("src/app/(app)/clients/page.tsx");
-    expect(clients).toContain('title: (await getModuleLevel(profile, "aftersales")) ? "Clients & sites" : "Project customers"');
+    expect(clients).toContain('title: (await getModuleLevel(profile, "aftersales")) || (await getModuleLevel(profile, "crm")) ? "Clients & sites" : "Project customers"');
     expect([CUSTOMERS_AND_SITES, PROJECT_CUSTOMERS]).toEqual(["Clients & sites", "Project customers"]);
     expect(title("projects/[projectId]/materials")).toBe("Material requests");
     expect(title("projects/[projectId]/diary")).toBe("Diary");

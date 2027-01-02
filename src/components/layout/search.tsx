@@ -61,7 +61,7 @@ type Help = Parameters<typeof helpHits>[0];
  * Ctrl K / ⌘K (or the Search button): create something, go somewhere, see
  * your assigned work and recent items, and search everything (database update 0071).
  */
-export function SearchDialog({ role, userId, aftersales = false, attendance = false }: { role: AppRole; userId?: string; aftersales?: boolean; attendance?: boolean }) {
+export function SearchDialog({ role, userId, aftersales = false, attendance = false, crm = false }: { role: AppRole; userId?: string; aftersales?: boolean; attendance?: boolean; crm?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -80,7 +80,7 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
   const seq = useRef(0);
   const loadedAt = useRef(0);
 
-  const access = useMemo(() => ({ role, aftersales, attendance }), [role, aftersales, attendance]);
+  const access = useMemo(() => ({ role, aftersales, attendance, crm }), [role, aftersales, attendance, crm]);
   const actions = useMemo(() => createActions(access, { pathname, desktop: true }), [access, pathname]);
   // Every place in the menu, plus Profile (the name card at the bottom of the menu).
   // My Tasks has no sidebar row (My Work replaced it there) but stays a place you can go to.

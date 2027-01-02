@@ -68,12 +68,15 @@ describe("Prompt 12 · naming: Visits (not a second Schedule), one Clients & sit
     expect(src("src/app/(app)/clients/combine/page.tsx")).toContain('redirect("/clients")');
     expect(clientHref("abc")).toBe("/clients/abc");
   });
-  it("Clients & sites: everyone with Aftersales (any role); managers without it see Project customers", () => {
+  it("Clients & sites: everyone with Aftersales or CRM (any role); managers without either see Project customers", () => {
     const page = src("src/app/(app)/clients/page.tsx");
-    expect(page).toContain('if (await getModuleLevel(profile, "aftersales")) return <AftersalesClients openNew={sp.new === "1"} />;');
+    expect(page).toContain('if (aftersales || crm) return <AftersalesClients openNew={sp.new === "1"} aftersales={!!aftersales} />;');
     expect(page).toContain('const me = await requireRole("manager");');
-    expect(page).toContain('await requireModule("aftersales");');
-    expect(src("src/app/(app)/clients/[id]/page.tsx")).toContain('await requireModule("aftersales")');
+    // Tickets and visits only with Aftersales (CRM alone: the clients, contacts and sites).
+    expect(page).toContain("aftersales ? supabase.from(\"as_tickets\")");
+    const one = src("src/app/(app)/clients/[id]/page.tsx");
+    expect(one).toContain('if (!aftersales && !crmLevel) redirect("/home?denied=1");');
+    expect(one).toContain("aftersales ? loadTickets(");
     for (const f of ["ticket-view", "customers-view", "maint-plan-view"]) expect(src(`src/components/aftersales/${f}.tsx`), f).not.toContain("/aftersales/customers");
   });
 });
@@ -162,7 +165,7 @@ describe("Prompt 12 · Clients & sites rows: open tickets (work queue) and next 
     const v = src("src/components/aftersales/customers-view.tsx");
     expect(v).toContain('<Link href={`/aftersales?customer=${c.id}`}');
     expect(v).toContain("Next visit {shortWhen(nextVisits[c.id], today)}");
-    expect(v).toContain("<span>Next visit</span>");
+    expect(v).toContain('<span>{aftersales && "Next visit"}</span>');
     expect(src("src/app/(app)/clients/page.tsx")).toContain("nextVisits={nextVisitByClient(bookings, nowIso())}");
   });
 });

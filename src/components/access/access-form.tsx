@@ -29,6 +29,7 @@ export function AccessForm({
   teams,
   clients,
   projects,
+  categories = [],
   fixed,
 }: {
   mode: "give" | "ask";
@@ -37,6 +38,8 @@ export function AccessForm({
   teams: Option[];
   clients: Option[];
   projects: Option[];
+  /** Work categories (database update 0076); none: the category is typed in. */
+  categories?: Option[];
   /** Opened from a person or team page: that one, not chosen. */
   fixed?: { type: "user" | "team"; id: string };
 }) {
@@ -66,7 +69,7 @@ export function AccessForm({
 
   // Tender-only / external access is per tender (or all tenders): no client / project / team scopes.
   const scopes = useMemo(() => (limited ? SCOPES.filter((s) => s.key === "module" || s.key === "tender") : SCOPES), [limited]);
-  const scopeChoices = scopeType === "client" ? clients : scopeType === "project" ? projects : scopeType === "team" ? teams : null;
+  const scopeChoices = scopeType === "client" ? clients : scopeType === "project" ? projects : scopeType === "team" ? teams : scopeType === "category" && categories.length ? categories : null;
 
   const errs = {
     subject: !subjectId ? `Choose the ${subjectType === "user" ? "person" : "team"}` : null,

@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-03-crm-base",
+    date: "2027-01-03",
+    title: "🤝 CRM: clients, notes and follow-ups",
+    body: "A new CRM section in the menu (managers and administrators have it; an administrator can give it to anyone else in Admin → Modules). Clients & sites now has each client's account details — type, status, owner, tags, where they came from, parent company — plus a Next action box and one timeline with notes, calls, emails, follow-ups, tickets, visits, maintenance and projects. Contacts get a job title, role, mobile, primary and billing flags, how they like to be reached, and marketing consent; sites get their own contacts. Follow-ups show on Today, My Work, Needs attention and CRM → Follow-ups. CRM managers fix gaps and merge duplicate clients in Data quality (it can be undone). Pipeline, Tenders and Quotes come next.",
+    help: "/help#crm",
+    minRole: "manager",
+  },
+  {
     id: "2027-01-02-access-rights",
     date: "2027-01-02",
     title: "🔑 Access rights (for tenders, coming next)",

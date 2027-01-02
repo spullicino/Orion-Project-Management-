@@ -11,7 +11,7 @@ import { loadBookings } from "@/lib/data/schedule";
 import { levelAtLeast, type ModuleLevel } from "@/lib/modules";
 import type { createClient } from "@/lib/supabase/server";
 import { planGroup } from "@/lib/maintenance";
-import { dailyUpdateDueAt } from "@/lib/work";
+import { dailyUpdateDueAt, maltaTimeMs } from "@/lib/work";
 import { crewState, dailyUpdateProject, findClashes, isUnscheduled, needsAttention, nobodyBooked, notPosted, orderToday, ticketBuckets, type TodayItem } from "@/lib/today";
 import { OPEN_STATUSES } from "@/types/materials";
 import type { GeneralTask } from "@/types/general-tasks";
@@ -19,7 +19,7 @@ import type { MaterialListItem } from "@/types/materials";
 import type { Profile } from "@/types/database";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
-type Access = { aftersales: ModuleLevel | null; attendance: ModuleLevel | null };
+type Access = { aftersales: ModuleLevel | null; attendance: ModuleLevel | null; /** CRM (database update 0076): my follow-ups due today. */ crm?: ModuleLevel | null };
 /** A part that can't be loaded (no access, or a database update not run yet) is left out, never breaks Today. */
 const soft = <T,>(p: PromiseLike<T>, fallback: T): Promise<T> => Promise.resolve(p).then((v) => v, () => fallback);
 
@@ -32,7 +32,7 @@ export async function loadMyDay(supabase: Db, profile: Pick<Profile, "id" | "rol
   const today = todayISO(new Date(nowMs));
   const me = profile.id;
 
-  const [lastPunch, tasks, general, update, tickets] = await Promise.all([
+  const [lastPunch, tasks, general, update, tickets, followUps] = await Promise.all([
     access.attendance ? soft(myLastPunch(supabase, me), null) : Promise.resolve(null),
     soft(getMyTasks(), []),
     soft(
@@ -53,6 +53,7 @@ export async function loadMyDay(supabase: Db, profile: Pick<Profile, "id" | "rol
         )
       : Promise.resolve(undefined),
     access.aftersales ? soft(loadMyTicketWork(supabase, me, today), null) : Promise.resolve(null),
+    access.crm ? soft(loadMyFollowUpsDue(supabase, me, nowMs), []) : Promise.resolve([] as TodayItem[]),
   ]);
 
   // Where I'm punched in (the project picked when punching in).
@@ -69,7 +70,7 @@ export async function loadMyDay(supabase: Db, profile: Pick<Profile, "id" | "rol
         )
       : null;
 
-  const items: TodayItem[] = [...(tickets?.today ?? [])];
+  const items: TodayItem[] = [...(tickets?.today ?? []), ...followUps];
   // A task in a "done" column is done, even before it's ticked complete (same rule as My Work).
   const openTasks = tasks.filter((t) => !t.completed_at && !t.status?.is_done);
   for (const t of openTasks)
@@ -97,6 +98,32 @@ export async function loadMyDay(supabase: Db, profile: Pick<Profile, "id" | "rol
     /** undefined: this person doesn't post daily updates; null: not posted yet today. */
     update,
   };
+}
+
+/** My CRM follow-ups due by the end of today (Malta), overdue ones included. */
+async function loadMyFollowUpsDue(supabase: Db, me: string, nowMs: number): Promise<TodayItem[]> {
+  const today = todayISO(new Date(nowMs));
+  const end = new Date(maltaTimeMs(addDays(today, 1), 0)).toISOString();
+  const { data, error } = await supabase
+    .from("crm_activities")
+    .select("id, subject, due_at, customer_id, as_customers(name)")
+    .eq("kind", "follow_up")
+    .eq("assigned_to", me)
+    .is("done_at", null)
+    .lt("due_at", end)
+    .order("due_at")
+    .limit(50);
+  if (error) throw error;
+  return (data ?? []).map((f) => ({
+    key: `follow_up:${f.id}`,
+    kind: "follow_up" as const,
+    title: f.subject,
+    start: null,
+    end: null,
+    customer: (f.as_customers as unknown as { name: string } | null)?.name ?? null,
+    href: `/clients/${f.customer_id}#a-${f.id}`,
+    overdue: !!f.due_at && Date.parse(f.due_at) < nowMs,
+  }));
 }
 
 /** My booked visits and tickets for today, and my tickets with no visit booked. */

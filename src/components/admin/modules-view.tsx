@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, Headset, Loader2, Search, type LucideIcon } from "lucide-react";
+import { Clock, Handshake, Headset, Loader2, Search, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -12,7 +12,7 @@ import { ROLE_LABEL } from "@/lib/auth/roles";
 import type { AppRole } from "@/types/database";
 
 type Level = "agent" | "manager" | "viewer";
-type Module = "aftersales" | "attendance";
+type Module = "aftersales" | "attendance" | "crm";
 type Person = { id: string; name: string; role: AppRole };
 type Access = { userId: string; module: Module; level: Level };
 
@@ -38,12 +38,23 @@ const MODULE_INFO: Record<Module, { title: string; icon: LucideIcon; description
       { value: "manager", label: "Manager — who's in, timesheets, corrections" },
     ],
   },
+  crm: {
+    title: "CRM",
+    icon: Handshake,
+    description: "Clients & sites, notes, follow-ups and data quality — separate from Aftersales. Managers always have it (as agents). Tender-only and external people never do.",
+    levels: [
+      { value: "", label: "No access" },
+      { value: "viewer", label: "View only — reads clients and notes" },
+      { value: "agent", label: "Agent — notes, follow-ups, client details" },
+      { value: "manager", label: "Manager — also merges clients, data quality" },
+    ],
+  },
 };
 
-export function ModulesView({ people, access }: { people: Person[]; access: Access[] }) {
+export function ModulesView({ people, access, crm = false }: { people: Person[]; access: Access[]; /** Database update 0076 is in. */ crm?: boolean }) {
   return (
     <div className="grid gap-6">
-      {(Object.keys(MODULE_INFO) as Module[]).map((m) => (
+      {(Object.keys(MODULE_INFO) as Module[]).filter((m) => m !== "crm" || crm).map((m) => (
         <ModuleCard key={m} module={m} people={people} access={access} />
       ))}
     </div>
@@ -58,7 +69,9 @@ function ModuleCard({ module, people, access }: { module: Module; people: Person
   const [saving, setSaving] = useState<string | null>(null);
   const level = useMemo(() => new Map(access.filter((a) => a.module === module).map((a) => [a.userId, a.level])), [access, module]);
   const shown = people.filter((p) => !q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()));
-  const count = people.filter((p) => p.role === "admin" || level.has(p.id)).length;
+  // CRM: administrators and managers always have it (managers at least as agents).
+  const always = (p: Person) => p.role === "admin" || (module === "crm" && p.role === "manager");
+  const count = people.filter((p) => always(p) || level.has(p.id)).length;
 
   return (
     <Card id={module} className="scroll-mt-20">
@@ -100,11 +113,13 @@ function ModuleCard({ module, people, access }: { module: Module; people: Person
                       router.refresh();
                     }}
                   >
-                    {info.levels.map((l) => (
-                      <option key={l.value} value={l.value}>
-                        {l.label}
-                      </option>
-                    ))}
+                    {info.levels
+                      .filter((l) => !(module === "crm" && p.role === "manager" && (l.value === "viewer" || l.value === "agent")))
+                      .map((l) => (
+                        <option key={l.value} value={l.value}>
+                          {module === "crm" && p.role === "manager" && l.value === "" ? "Agent (every manager)" : l.label}
+                        </option>
+                      ))}
                   </NativeSelect>
                 </span>
               )}

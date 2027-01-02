@@ -16,9 +16,9 @@ const now = () => Date.now();
 /** Needs attention: what is blocked or slipping, worst and oldest first, for what this person looks after. */
 export default async function NeedsAttentionPage({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
   const [sp, profile, supabase] = await Promise.all([searchParams, requireActiveProfile(), createClient()]);
-  const [aftersales, attendance] = await Promise.all([getModuleLevel(profile, "aftersales"), getModuleLevel(profile, "attendance")]);
+  const [aftersales, attendance, crm] = await Promise.all([getModuleLevel(profile, "aftersales"), getModuleLevel(profile, "attendance"), getModuleLevel(profile, "crm")]);
   const nowMs = now();
-  const data = await loadNeedsAttention(supabase, profile, { aftersales, attendance }, nowMs);
+  const data = await loadNeedsAttention(supabase, profile, { aftersales, attendance, crm }, nowMs);
   const kind = pickKind(sp.kind);
   const counts = attentionCounts(data.items);
   const shown = sortAttention(kind ? data.items.filter((i) => i.kind === kind) : data.items);

@@ -86,7 +86,7 @@ export async function loadBadgeCounts(supabase: Db, profile: Pick<Profile, "id" 
     if (r.problem) logBadge(what, where, profile.id, r.problem);
     return r.count;
   };
-  const levels = Promise.all([getModuleLevel(profile, "aftersales"), getModuleLevel(profile, "attendance")]).then(([aftersales, attendance]) => ({ aftersales, attendance }));
+  const levels = Promise.all([getModuleLevel(profile, "aftersales"), getModuleLevel(profile, "attendance"), getModuleLevel(profile, "crm")]).then(([aftersales, attendance, crm]) => ({ aftersales, attendance, crm }));
   // A queue that couldn't read every source is unknown (null), never a smaller number.
   const queue = <T,>(what: string, run: () => Promise<{ failed: string[] } & T>, count: (r: T) => number) =>
     run().then(

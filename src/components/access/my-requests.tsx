@@ -14,7 +14,7 @@ import type { AccessRequest } from "@/lib/data/access";
 const STATUS: Record<AccessRequest["status"], string> = { pending: "Waiting for an administrator", approved: "Approved", rejected: "Not approved", withdrawn: "Withdrawn" };
 const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Malta" }).format(new Date(iso));
 
-export function MyAccessRequests({ requests, people, clients, projects, names }: { requests: AccessRequest[]; people: Option[]; clients: Option[]; projects: Option[]; names: Record<string, string> }) {
+export function MyAccessRequests({ requests, people, clients, projects, categories = [], names }: { requests: AccessRequest[]; people: Option[]; clients: Option[]; projects: Option[]; categories?: Option[]; names: Record<string, string> }) {
   const router = useRouter();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -58,7 +58,7 @@ export function MyAccessRequests({ requests, people, clients, projects, names }:
         ))}
         {!requests.length && <li className="rounded-xl border bg-card p-6 text-center text-muted-foreground">You haven&apos;t asked for any access yet.</li>}
       </ul>
-      {asking && <AccessForm mode="ask" onClose={() => setAsking(false)} people={people} teams={[]} clients={clients} projects={projects} />}
+      {asking && <AccessForm mode="ask" onClose={() => setAsking(false)} people={people} teams={[]} clients={clients} projects={projects} categories={categories} />}
     </section>
   );
 }

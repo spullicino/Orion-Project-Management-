@@ -2046,11 +2046,13 @@ describe("modules: Aftersales (tickets)", () => {
   it("people without the module see nothing and can't add anything — even managers", async () => {
     for (const u of [USERS.manager, USERS.tech1, USERS.basic]) {
       await withSetup(ticket, u, async (db) => {
+        // Since 0076 managers have the CRM module: they see Clients & sites (customers, contacts, sites) — never tickets.
+        const crm = u === USERS.manager ? ["as_customers", "as_contacts", "as_sites"] : [];
         for (const t of ["as_tickets", "as_customers", "as_messages", "as_categories", "as_contacts", "as_sites", "as_files"]) {
-          expect(await count(db, `select 1 from public.${t}`)).toBe(0);
+          if (!crm.includes(t)) expect(await count(db, `select 1 from public.${t}`), t).toBe(0);
         }
         expect(await db.fails(`insert into public.as_tickets (subject, created_by) values ('x', '${u}')`)).toMatch(/row-level security/);
-        expect(await db.fails(`insert into public.as_customers (name) values ('x')`)).toMatch(/row-level security/);
+        if (u !== USERS.manager) expect(await db.fails(`insert into public.as_customers (name) values ('x')`)).toMatch(/row-level security/);
         expect(await db.fails(`insert into storage.objects (bucket_id, name, owner_id) values ('aftersales', 'tickets/${T}/a.pdf', '${u}')`)).toMatch(/row-level security/);
       });
     }
@@ -4519,8 +4521,9 @@ describe("One customer list, step 2 (0070)", () => {
 
   it("projects: managers pick from the one list (names only) and add customers; the project record is made once", async () => {
     await withSetup(setup, USERS.manager, async (db) => {
-      // The manager doesn't use Aftersales: no sites or phones, but the names to pick from.
-      expect((await db.query(`select 1 from public.as_customers`)).length).toBe(0);
+      // The manager doesn't use Aftersales, but has the CRM module (0076): Clients & sites, and the names to pick from.
+      expect((await db.query(`select 1 from public.as_customers`)).length).toBeGreaterThan(0);
+      expect((await db.query(`select 1 from public.as_tickets`)).length).toBe(0);
       expect((await db.query<Row>(`select name from public.customer_options()`)).map((r) => r.name)).toContain("Solair Developments");
       const [{ c1 }] = await db.query<Row>(`select public.customer_client('${DEV}') as c1`);
       const [{ c2 }] = await db.query<Row>(`select public.customer_client('${DEV}') as c2`);
@@ -4613,10 +4616,10 @@ describe("Search everywhere (0071)", () => {
       expect(await find(db, "anna")).toEqual([]);
     });
     await withSetup(setup, USERS.manager, async (db) => {
-      // A manager without Aftersales: projects and tasks, but no tickets or customers.
+      // A manager without Aftersales: projects and tasks, customers through the CRM module (0076), but no tickets.
       const rows = await find(db, "mounting rails");
       expect(rows.some((r) => r.kind === "task")).toBe(true);
-      expect((await find(db, "zammit")).length).toBe(0);
+      expect((await find(db, "9811")).some((r) => r.kind === "ticket")).toBe(false);
     });
   });
 });
@@ -4913,8 +4916,9 @@ describe("Access rights foundation (0075)", () => {
 
   it("staff: grants by module / client / project / team, value limits in euro excl. VAT, administrators always", async () => {
     const team = "75000000-0000-4000-8000-0000000000d1";
-    const harbour = "10000000-0000-4000-8000-000000000001";
-    const s = `insert into public.access_teams (id, name) values ('${team}', 'Core tender team');
+    const harbour = CUSTOMER; // a client in Clients & sites (0076: client grants use the customer id)
+    const s = `insert into public.as_customers (id, name, created_by) values ('${CUSTOMER}', 'Harbour Hotel', '${USERS.admin}');
+      insert into public.access_teams (id, name) values ('${team}', 'Core tender team');
       insert into public.access_team_members (team_id, user_id) values ('${team}', '${USERS.tech1}');
       insert into public.access_grants (team_id, permission, scope_type, scope_id, reason) values ('${team}', 'tender.view', 'module', 'tenders', 'Core team');
       ${grant(USERS.manager, "client", harbour, "max_value=100000")}
@@ -4992,6 +4996,248 @@ describe("Access rights foundation (0075)", () => {
     });
     await withSetup(`${s} select public.access_expiry_run();`, TO, async (db) => {
       expect(await db.query("select type from public.notifications")).toEqual([{ type: "access_expiring" }]); // once, not twice
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("CRM base (0076)", () => {
+  type Row = Record<string, unknown>;
+  const TO = "00000000-0000-4000-8000-0000000000e1";
+  const EX = "00000000-0000-4000-8000-0000000000e2";
+  const ACME = "76000000-0000-4000-8000-0000000000a1";
+  const ACME2 = "76000000-0000-4000-8000-0000000000a2"; // the same company typed twice
+  const GROUP = "76000000-0000-4000-8000-0000000000a3";
+  const SITE = "76000000-0000-4000-8000-0000000000b1";
+  const SITE2 = "76000000-0000-4000-8000-0000000000b2";
+  const K1 = "76000000-0000-4000-8000-0000000000c1";
+  const K2 = "76000000-0000-4000-8000-0000000000c2";
+  const K3 = "76000000-0000-4000-8000-0000000000c3"; // ACME2's contact
+  const NOTE = "76000000-0000-4000-8000-0000000000d1";
+  const grantModule = (u: string, level: string, m = "crm") =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', '${m}', '${level}', '${USERS.admin}');`;
+  const people = `
+    insert into auth.users (id, email, raw_user_meta_data) values
+      ('${TO}', 'tara@specialist.test', '{"full_name":"Tara Tender"}'), ('${EX}', 'ed@jv-partner.test', '{"full_name":"Ed External"}');
+    update public.profiles set status = 'active', account_kind = 'tender_only' where id = '${TO}';
+    update public.profiles set status = 'active', account_kind = 'external' where id = '${EX}';`;
+  const world = `${people}
+    insert into public.as_customers (id, name, phone, created_by) values
+      ('${ACME}', 'Żammit Engineering Ltd', '+356 2123 4567', '${USERS.admin}'),
+      ('${ACME2}', 'Zammit Engineering Limited', '21234567', '${USERS.admin}'),
+      ('${GROUP}', 'Zammit Group', null, '${USERS.admin}');
+    insert into public.as_contacts (id, customer_id, name, email, phone) values
+      ('${K1}', '${ACME}', 'Maria', 'maria@zammit-eng.test', null),
+      ('${K2}', '${ACME}', 'Nobody Reachable', null, null),
+      ('${K3}', '${ACME2}', 'Karl', 'karl@zammit-eng.test', null);
+    insert into public.as_sites (id, customer_id, name) values ('${SITE}', '${ACME}', 'Marsa yard'), ('${SITE2}', '${ACME2}', 'Qormi store');
+    insert into public.as_tickets (number, subject, customer_id, site_id, created_by) values
+      (9761, 'Gate motor fault', '${ACME}', '${SITE}', '${USERS.admin}'), (9762, 'Alarm panel beeping', '${ACME2}', '${SITE2}', '${USERS.admin}');
+    insert into public.crm_activities (id, kind, customer_id, subject, body, created_by) values
+      ('${NOTE}', 'call', '${ACME}', 'Asked about a CCTV upgrade', 'Wants 8 cameras', '${USERS.manager}');`;
+
+  it("CRM is its own module: administrators manage, managers work, others only when given it; Aftersales alone doesn't give it", async () => {
+    const lvl = async (db: { query: (s: string) => Promise<Row[]> }) => (await db.query("select app.crm_level() as l"))[0].l;
+    await withSetup(world, USERS.admin, async (db) => expect(await lvl(db)).toBe("manager"));
+    await withSetup(world, USERS.manager, async (db) => {
+      expect(await lvl(db)).toBe("agent");
+      expect(await count(db, "select 1 from public.as_customers")).toBeGreaterThanOrEqual(3); // no Aftersales needed
+      expect(await count(db, "select 1 from public.crm_categories")).toBe(12);
+      expect(await count(db, "select 1 from public.as_tickets")).toBe(0); // tickets stay Aftersales-only
+    });
+    await withSetup(`${world} ${grantModule(USERS.manager, "manager")}`, USERS.manager, async (db) => expect(await lvl(db)).toBe("manager"));
+    await withSetup(world, USERS.tech1, async (db) => {
+      expect(await lvl(db)).toBeNull();
+      for (const t of ["as_customers", "as_contacts", "as_sites", "crm_activities", "crm_categories", "as_site_contacts", "crm_merges"])
+        expect(await count(db, `select 1 from public.${t}`), t).toBe(0);
+      expect(await count(db, `select * from public.crm_timeline('${ACME}')`)).toBe(0);
+      expect(await count(db, "select * from public.crm_data_quality()")).toBe(0);
+      expect(await count(db, "select * from public.crm_duplicate_candidates()")).toBe(0);
+    });
+    await withSetup(`${world} ${grantModule(USERS.tech1, "agent", "aftersales")}`, USERS.tech1, async (db) => {
+      expect(await lvl(db)).toBeNull();
+      expect(await count(db, "select 1 from public.crm_activities")).toBe(0);
+    });
+    await withSetup(`${world} ${grantModule(USERS.tech1, "viewer")}`, USERS.tech1, async (db) => {
+      expect(await lvl(db)).toBe("viewer");
+      expect(await count(db, "select 1 from public.crm_activities")).toBe(1);
+      expect(await db.fails(`update public.as_customers set phone = '1' where id = '${ACME}'`)).toBeNull();
+      expect(await count(db, `select 1 from public.as_customers where id = '${ACME}' and phone = '1'`)).toBe(0); // read-only: nothing changed
+      expect(await db.fails(`insert into public.crm_activities (kind, customer_id, subject) values ('note', '${ACME}', 'x')`)).toMatch(/row-level security/);
+    });
+    // Tender-only / external: no CRM, and it can't be given to them.
+    for (const who of [TO, EX]) {
+      await withSetup(world, who, async (db) => {
+        expect(await lvl(db)).toBeNull();
+        for (const t of ["as_customers", "as_contacts", "as_sites", "crm_activities", "crm_categories", "as_site_contacts", "crm_not_duplicates", "crm_merges"])
+          expect(await count(db, `select 1 from public.${t}`), t).toBe(0);
+        expect(await count(db, `select * from public.crm_timeline('${ACME}')`)).toBe(0);
+        expect(await count(db, "select * from public.search_all('zammit', 10)")).toBe(0);
+        expect(await db.fails(`select public.crm_merge_customers('${ACME}', '${ACME2}', 'same company')`)).toMatch(/Only CRM managers/);
+      });
+    }
+    await withSetup(`${people}`, USERS.admin, async (db) => {
+      expect(await db.fails(`insert into public.module_access (user_id, module, level) values ('${TO}', 'crm', 'viewer')`)).toMatch(/Tender-only and external/);
+    });
+  });
+
+  it("account details: only CRM users change them; tags tidied; owner is staff; no group loops", async () => {
+    await withSetup(`${world} ${grantModule(USERS.tech1, "agent", "aftersales")}`, USERS.tech1, async (db) => {
+      expect(await db.fails(`update public.as_customers set notes = 'Gate code 1234' where id = '${ACME}'`)).toBeNull(); // Aftersales keeps its edits
+      expect(await db.fails(`update public.as_customers set status = 'dormant' where id = '${ACME}'`)).toMatch(/Only CRM users/);
+      expect(await db.fails(`insert into public.as_customers (name, account_type) values ('New one', 'client')`)).toMatch(/Only CRM users/);
+    });
+    await withSetup(world, USERS.manager, async (db) => {
+      await db.query(`update public.as_customers set account_type = 'developer', tags = '{" VIP ", "vip", "", "Sliema"}', owner_id = '${USERS.manager}',
+        parent_id = '${GROUP}', vat_no = 'mt 1234 5678', email = ' Info@Zammit.test ' where id = '${ACME}'`);
+      const [c] = await db.query<Row>(`select tags, vat_no, email from public.as_customers where id = '${ACME}'`);
+      expect(c).toEqual({ tags: ["VIP", "Sliema"], vat_no: "MT12345678", email: "info@zammit.test" });
+      expect(await db.fails(`update public.as_customers set owner_id = '${TO}' where id = '${ACME}'`)).toMatch(/someone with CRM|Tender-only and external/);
+      expect(await db.fails(`update public.as_customers set owner_id = '${USERS.tech1}' where id = '${ACME}'`)).toMatch(/The owner must be someone with CRM/); // staff, but no CRM
+      expect(await db.fails(`update public.as_customers set parent_id = '${ACME}' where id = '${GROUP}'`)).toMatch(/own group/);
+      expect(await db.fails(`update public.as_customers set merged_into_id = '${GROUP}' where id = '${ACME2}'`)).toMatch(/Use Merge/);
+      await db.query("reset role");
+      const [log] = await db.query<Row>(`select changes from public.audit_log where entity = 'client' and entity_id = '${ACME}' order by created_at desc limit 1`);
+      expect(Object.keys(log.changes as object).sort()).toEqual(["account_type", "email", "owner_id", "parent_id", "tags", "vat_no"]);
+    });
+  });
+
+  it("contacts: one primary per client, consent time kept, site contacts only from the same client (and dropped when the site is sold)", async () => {
+    await withSetup(world, USERS.manager, async (db) => {
+      await db.query(`update public.as_contacts set is_primary = true, role = 'decision_maker', job_title = 'MD', marketing_consent = true, consent_source = 'written' where id = '${K1}'`);
+      expect(await db.fails(`update public.as_contacts set is_primary = true where id = '${K2}'`)).toMatch(/duplicate key|unique/);
+      const [k] = await db.query<Row>(`select consent_at is not null as has from public.as_contacts where id = '${K1}'`);
+      expect(k.has).toBe(true);
+      await db.query(`update public.as_contacts set marketing_consent = false where id = '${K1}'`);
+      expect((await db.query<Row>(`select consent_at, consent_source from public.as_contacts where id = '${K1}'`))[0]).toEqual({ consent_at: null, consent_source: null });
+      await db.query(`insert into public.as_site_contacts (site_id, contact_id, role, created_by) values ('${SITE}', '${K1}', 'caretaker', auth.uid())`);
+      expect(await db.fails(`insert into public.as_site_contacts (site_id, contact_id, created_by) values ('${SITE}', '${K3}', auth.uid())`)).toMatch(/this client's contacts/);
+      await db.query(`update public.as_sites set customer_id = '${ACME2}' where id = '${SITE}'`);
+      expect(await count(db, `select 1 from public.as_site_contacts where site_id = '${SITE}'`)).toBe(0);
+    });
+  });
+
+  it("follow-ups: given to staff only, the person is told, and the timeline shows each person only what they can open", async () => {
+    await withSetup(world, USERS.manager, async (db) => {
+      expect(await db.fails(`insert into public.crm_activities (kind, customer_id, subject, due_at, assigned_to, created_by) values ('follow_up', '${ACME}', 'x', now(), '${TO}', auth.uid())`)).toMatch(/Tender-only and external/);
+      expect(await db.fails(`insert into public.crm_activities (kind, customer_id, subject, created_by) values ('follow_up', '${ACME}', 'no date', auth.uid())`)).toMatch(/crm_activities_follow_up_due/);
+      // Only to someone who can open it: a technician without CRM can't be given one.
+      expect(await db.fails(`insert into public.crm_activities (kind, customer_id, subject, due_at, assigned_to, created_by) values ('follow_up', '${ACME}', 'x', now(), '${USERS.tech1}', auth.uid())`)).toMatch(/someone with CRM/);
+      const picks = (await db.query<Row>("select p from public.crm_people() p")).map((r) => r.p);
+      expect(picks.sort()).toEqual([USERS.admin, USERS.manager].sort());
+      expect(await db.fails(`insert into public.crm_activities (kind, customer_id, contact_id, subject, created_by) values ('note', '${ACME}', '${K3}', 'x', auth.uid())`)).toMatch(/this client's contacts/);
+      await db.query(`insert into public.crm_activities (kind, customer_id, subject, due_at, assigned_to, created_by) values ('follow_up', '${ACME}', 'Send CCTV quote', now() + interval '1 day', '${USERS.admin}', auth.uid())`);
+      await db.query(`update public.crm_activities set customer_id = '${ACME2}' where id = '${NOTE}'`);
+      expect((await db.query<Row>(`select customer_id from public.crm_activities where id = '${NOTE}'`))[0].customer_id).toBe(ACME); // only a merge moves it
+      // The timeline: the call, the follow-up — no tickets without Aftersales.
+      const kinds = (await db.query<Row>(`select kind from public.crm_timeline('${ACME}')`)).map((r) => r.kind);
+      expect(kinds.sort()).toEqual(["call", "follow_up"]);
+      await db.query("reset role");
+      const [n] = await db.query<Row>(`select title, link from public.notifications where user_id = '${USERS.admin}' and type = 'crm_follow_up'`);
+      expect(n).toEqual({ title: "Mark Borg gave you a follow-up: Send CCTV quote", link: `/clients/${ACME}#timeline` });
+    });
+    await withSetup(`${world} ${grantModule(USERS.manager, "agent", "aftersales")}`, USERS.manager, async (db) => {
+      const kinds = (await db.query<Row>(`select kind from public.crm_timeline('${ACME}')`)).map((r) => r.kind);
+      expect(kinds).toContain("ticket");
+      expect(kinds).toContain("call");
+    });
+    // Only the author, the assignee or a CRM manager changes or deletes one; deleting is audited.
+    await withSetup(`${world} ${grantModule(USERS.tech1, "agent", "aftersales")}`, USERS.tech1, async (db) => {
+      expect(await db.query<Row>("select p from public.crm_people() p")).toEqual([]); // no CRM: nobody listed
+    });
+    await withSetup(`${world} ${grantModule(USERS.tech1, "agent")}`, USERS.tech1, async (db) => {
+      expect((await db.query<Row>("select p from public.crm_people() p")).map((r) => r.p)).toContain(USERS.tech1); // given CRM: can be picked
+      expect(await db.query(`update public.crm_activities set subject = 'changed' where id = '${NOTE}' returning id`)).toEqual([]);
+      expect(await db.query(`delete from public.crm_activities where id = '${NOTE}' returning id`)).toEqual([]);
+    });
+    await withSetup(world, USERS.admin, async (db) => {
+      await db.query(`delete from public.crm_activities where id = '${NOTE}'`);
+      const [log] = await db.query<Row>(`select action, title from public.audit_log where entity = 'crm activity' order by created_at desc limit 1`);
+      expect(log).toEqual({ action: "deleted", title: "Asked about a CCTV upgrade" });
+    });
+  });
+
+  it("duplicates: found by name (accents ignored), phone and email domain; 'not a duplicate' hides the pair", async () => {
+    await withSetup(world, USERS.manager, async (db) => {
+      const [d] = await db.query<Row>("select a, b, reasons from public.crm_duplicate_candidates() where b_name like 'Zam%Limited' or a_name like 'Zam%Limited'");
+      expect(d.reasons).toEqual(["Similar name", "Same phone", "Same email domain"]);
+      const dq = await db.query<Row>("select kind, title from public.crm_data_quality()");
+      expect(dq.map((r) => r.kind)).toEqual(expect.arrayContaining(["no_contact", "no_owner", "no_type", "contact_unreachable", "duplicate"]));
+      expect(dq.find((r) => r.kind === "contact_unreachable")?.title).toBe("Nobody Reachable");
+      expect(await db.fails(`insert into public.crm_not_duplicates (a, b) values ('${ACME}', '${ACME2}')`)).toMatch(/row-level security/); // agents can't
+    });
+    await withSetup(world, USERS.admin, async (db) => {
+      await db.query(`insert into public.crm_not_duplicates (a, b) values ('${ACME}', '${ACME2}')`);
+      expect(await count(db, `select 1 from public.crm_duplicate_candidates() where '${ACME}' in (a, b) and '${ACME2}' in (a, b)`)).toBe(0);
+    });
+  });
+
+  it("merge: CRM managers only, with a reason; everything moves, nothing is deleted, it's audited, and Undo puts it back", async () => {
+    await withSetup(world, USERS.manager, async (db) => {
+      expect(await db.fails(`select public.crm_merge_customers('${ACME}', '${ACME2}', 'same')`)).toMatch(/Only CRM managers/);
+    });
+    await withSetup(`${world} update public.as_customers set vat_no = 'MT999' where id = '${ACME2}';`, USERS.admin, async (db) => {
+      expect(await db.fails(`select public.crm_merge_customers('${ACME}', '${ACME}', 'same')`)).toMatch(/two different/);
+      expect(await db.fails(`select public.crm_merge_customers('${ACME}', '${ACME2}', '')`)).toMatch(/Write why/);
+      const [{ id }] = await db.query<{ id: string }>(`select public.crm_merge_customers('${ACME}', '${ACME2}', 'Typed twice by the office') as id`);
+      const at = async (sql: string) => (await db.query<Row>(sql))[0];
+      expect(await at(`select customer_id from public.as_contacts where id = '${K3}'`)).toEqual({ customer_id: ACME });
+      expect(await at(`select customer_id from public.as_sites where id = '${SITE2}'`)).toEqual({ customer_id: ACME });
+      expect(await at(`select customer_id from public.as_tickets where number = 9762`)).toEqual({ customer_id: ACME });
+      expect(await at(`select vat_no from public.as_customers where id = '${ACME}'`)).toEqual({ vat_no: "MT999" }); // blank filled in
+      expect(await at(`select merged_into_id, status from public.as_customers where id = '${ACME2}'`)).toEqual({ merged_into_id: ACME, status: "archived" });
+      expect(await count(db, `select 1 from public.customer_options() where id = '${ACME2}'`)).toBe(0);
+      expect(await count(db, `select 1 from public.crm_duplicate_candidates() where '${ACME2}' in (a, b)`)).toBe(0);
+      expect(await db.fails(`select public.crm_merge_customers('${GROUP}', '${ACME2}', 'again')`)).toMatch(/already been merged/);
+      const [log] = await db.query<Row>(`select changes from public.audit_log where entity = 'client' and action = 'merged'`);
+      expect(log.changes).toMatchObject({ merged: "Zammit Engineering Limited", reason: "Typed twice by the office", moved: { contacts: 1, sites: 1, tickets: 1 } });
+      // A new contact added after the merge stays with the kept client when it's undone.
+      await db.query(`insert into public.as_contacts (customer_id, name) values ('${ACME}', 'Added later')`);
+      await db.query(`select public.crm_unmerge_customers('${id}', 'They are two companies after all')`);
+      expect(await at(`select customer_id from public.as_contacts where id = '${K3}'`)).toEqual({ customer_id: ACME2 });
+      expect(await at(`select customer_id from public.as_tickets where number = 9762`)).toEqual({ customer_id: ACME2 });
+      expect(await at(`select customer_id from public.as_contacts where name = 'Added later'`)).toEqual({ customer_id: ACME });
+      expect(await at(`select vat_no from public.as_customers where id = '${ACME}'`)).toEqual({ vat_no: null });
+      expect(await at(`select merged_into_id, status from public.as_customers where id = '${ACME2}'`)).toEqual({ merged_into_id: null, status: "active" });
+      expect(await db.fails(`select public.crm_unmerge_customers('${id}', 'again please')`)).toMatch(/already been undone/);
+      expect((await db.query<Row>(`select action from public.audit_log where entity = 'client' and action in ('merged', 'unmerged') order by created_at`)).length).toBe(2);
+    });
+  });
+
+  it("merging moves the project-client record and its projects; access rights scope to the client and to real categories", async () => {
+    const CL = "76000000-0000-4000-8000-0000000000f1";
+    const s = `${world} insert into public.clients (id, name, created_by) values ('${CL}', 'Zammit Eng (projects)', '${USERS.admin}');
+      update public.projects set client_id = '${CL}' where id = '${PROJECTS.mosta}';`;
+    await withSetup(s, USERS.admin, async (db) => {
+      await db.query("reset role");
+      const [{ cust }] = await db.query<{ cust: string }>(`select id as cust from public.as_customers where client_id = '${CL}'`);
+      await db.query(`set local role authenticated`);
+      await db.query(`select public.crm_merge_customers('${ACME}', '${cust}', 'Project record for the same company')`);
+      expect((await db.query<Row>(`select client_id from public.as_customers where id = '${ACME}'`))[0].client_id).toBe(CL);
+      const kinds = (await db.query<Row>(`select kind from public.crm_timeline('${ACME}')`)).map((r) => r.kind);
+      expect(kinds).toContain("project");
+      // Access rights: a client grant names the client; merged ones and the old record are refused; categories must exist.
+      const g = (scope: string, id: string) =>
+        `insert into public.access_grants (user_id, permission, scope_type, scope_id, reason) values ('${USERS.manager}', 'tender.view', '${scope}', '${id}', 'Works on it')`;
+      expect(await db.fails(g("client", ACME))).toBeNull();
+      expect(await db.fails(g("client", cust))).toMatch(/client doesn't exist/);
+      expect(await db.fails(g("client", CL))).toMatch(/client doesn't exist/);
+      expect(await db.fails(g("category", "cctv"))).toBeNull();
+      expect(await db.fails(g("category", "cctvv"))).toMatch(/category doesn't exist/);
+    });
+  });
+
+  it("categories: seeded 12, administrators set owners (staff only); nobody deletes one", async () => {
+    await withSetup(world, USERS.manager, async (db) => {
+      expect(await db.query(`update public.crm_categories set owner_id = auth.uid() where id = 'cctv' returning id`)).toEqual([]);
+    });
+    await withSetup(world, USERS.admin, async (db) => {
+      await db.query(`update public.crm_categories set owner_id = '${USERS.manager}', backup_id = '${USERS.tech1}' where id = 'cctv'`);
+      expect(await db.fails(`update public.crm_categories set approver_id = '${EX}' where id = 'cctv'`)).toMatch(/Tender-only and external/);
+      expect(await db.query(`delete from public.crm_categories where id = 'cctv' returning id`)).toEqual([]);
+      expect(await count(db, "select 1 from public.crm_categories")).toBe(12);
+      const [log] = await db.query<Row>(`select entity, title from public.audit_log where entity = 'crm category' order by created_at desc limit 1`);
+      expect(log).toEqual({ entity: "crm category", title: "CCTV" });
     });
   });
 });

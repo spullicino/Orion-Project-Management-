@@ -39,6 +39,66 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "crm",
+    title: "CRM: clients, notes and follow-ups",
+    icon: "Handshake",
+    summary: "Account details, the client timeline, follow-ups, contact roles and consent, data quality and merging duplicates.",
+    where: "Menu → CRM (Pipeline, Tenders, Quotes, Clients & sites, Follow-ups)",
+    minRole: "manager",
+    guides: [
+      {
+        title: "Who has CRM",
+        steps: [
+          "**Administrators** are CRM managers and **managers** are CRM agents automatically. Anyone else only if an administrator gives it in **Admin → Modules → CRM** (View only, Agent or Manager).",
+          "CRM is separate from Aftersales: with CRM you see and keep Clients & sites (accounts, contacts, sites, notes) without seeing tickets. With both you see everything on one page.",
+          "Tender-only and external accounts never have CRM, and can't be made owners or given follow-ups.",
+        ],
+      },
+      {
+        title: "A client's page (Client 360)",
+        steps: [
+          "Open **CRM → Clients & sites** and tap a client. **Account** shows its type (client, prospect, public authority, developer…), status, **owner**, where it came from, tags, VAT number and parent company — tap **Edit** to change them.",
+          "**Next action** is the earliest open follow-up. Tap **Done** when it's done.",
+          "The **Timeline** has everything in one list, newest first: notes, calls, emails, meetings and site visits you log, follow-ups, tickets, customer emails and portal messages, visits, bookings, maintenance, projects and documents. Use the chips to show only one kind. You only see what you could open anyway — without Aftersales, no tickets.",
+          "Press **Note**, **Call**, **Email**, **Meeting** or **Site visit** to log one (with the contact and site if you like). Only the author or a CRM manager can delete an entry, and it stays in the audit log.",
+        ],
+      },
+      {
+        title: "Follow-ups",
+        steps: [
+          "On a client's page press **Follow-up** (or **+ Create → Follow-up**, or **CRM → Follow-ups → New follow-up**): what to do, when (Malta time) and who it's for. Giving it to someone else sends them a notification.",
+          "Follow-ups due today are on **Today**; all of them are in **My Work**; overdue ones are in **Needs attention** (High after 3 days).",
+          "**CRM → Follow-ups** groups them Overdue · Today · This week · Later. **Mine**, **Given by me** or **Everyone's**.",
+        ],
+      },
+      {
+        title: "Contacts and site contacts",
+        steps: [
+          "Each contact has **Role & consent**: job title, their role for Orion (decision maker, technical, finance…), mobile, **primary** (one per client) and **billing** contact, how they prefer to be reached, and whether they **agreed to marketing** — with how and when. Service messages about their work are always allowed.",
+          "A contact's email is still unique across Orion (it's how they sign in to the portal): someone who works for two companies needs a different email for the second, or none.",
+          "Under each site, **Site contact** links one of the client's contacts to it as caretaker, facility manager, tenant… If the site is sold to another client, its site contacts are taken off.",
+        ],
+      },
+      {
+        title: "Data quality and merging duplicates (CRM managers)",
+        steps: [
+          "**CRM → Pipeline → Data quality** (or /crm/data-quality) lists clients with no contact, no owner or no type, contacts with no email or phone, tickets and projects with no client, and **possible duplicates** (similar names — accents and capitals ignored — the same VAT number, phone or company email domain).",
+          "Tap a duplicate to compare them side by side. Choose the one to keep and press **Merge** with a reason: contacts, sites, tickets, maintenance, notes and projects move to it, and its empty details are filled in from the other. Nothing is deleted — the merged client is kept, hidden, and its old links open the kept one.",
+          "Not the same? Press **Not the same** and they won't be suggested again.",
+          "**Merges** lists every merge with **Undo**: the merged client comes back with what it had (anything added to the kept one since stays there). Every merge and undo is in the audit log.",
+        ],
+        minRole: "manager",
+      },
+      {
+        title: "Work categories",
+        steps: [
+          "**CRM → Pipeline → Work categories**: ELV / security, CCTV, intruder alarm, fire alarm, fire suppression, access control / intercom, data networks, electrical, mechanical / HVAC, plumbing, packaged MEP, maintenance / renewals.",
+          "Administrators set each one's **owner**, **backup**, **approver** and **team** — tenders and opportunities will be routed by them. Access rights can be given for one category.",
+        ],
+      },
+    ],
+  },
+  {
     id: "access-rights",
     title: "Access rights",
     icon: "ShieldCheck",
@@ -122,7 +182,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "**+ Create** starts a task, ticket, daily update, material request or visit — only the ones you can do are listed. On a computer it's the blue **+ Create** at the top of the menu (with **Project** and **Customer** too). Inside a project, the task, daily update and material request are for that project.",
           "**More** has everything else: My Tasks, Schedule, Material requests, Daily Update, Chats, Personal, Help and Profile (and Time & Attendance, Products, Customers and Admin if you have them).",
           "**Profile** (your account, notifications, appearance and sign out) is in **More**, or tap your **picture at the top right**. On a computer: your **name at the bottom of the menu**.",
-          "**On a computer:** use the menu on the left. It's in groups — **Today** (Home, Notifications, My Tasks, Daily Update), **Work**, **Operations**, **People & clients**, **Review** and **Admin** — and you only see what you can open. Red numbers show what's waiting; a green dot on Time & Attendance means you're punched in.",
+          "**On a computer:** use the menu on the left. It's in groups — **Today** (Home, Notifications, My Tasks, Daily Update), **Work**, **Operations**, **CRM** (with the CRM module), **People & clients**, **Review** and **Admin** — and you only see what you can open. Red numbers show what's waiting; a green dot on Time & Attendance means you're punched in.",
           "**Too wide?** Click **⇤** next to the logo to shrink the menu to icons (hover an icon to see its name). This computer remembers your choice.",
           "The 🔔 bell at the top shows your notifications (on a computer, **Notifications** in the menu).",
           "**Colours mean the same everywhere:** grey = new or not started, blue = under way, amber = waiting or needs attention, green = done. **Red is kept for what's late** — overdue, a missed reply time — so it stands out. The word is always shown too.",
@@ -766,7 +826,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "A project's customer",
         steps: [
           "There's **one customer list** for projects and Aftersales. When you create a project, pick its **Customer**, or choose **+ New customer…** to add one.",
-          "Aftersales users manage clients in **Clients & sites** (in the menu, under People & clients): their projects, contacts, sites and tickets on one page. Managers can add the **logo** there — it appears on client links and Gantt exports.",
+          "Aftersales and CRM users manage clients in **Clients & sites** (in the menu, under People & clients — or CRM, with the CRM module): their projects, contacts, sites and tickets on one page. Managers can add the **logo** there — it appears on client links and Gantt exports.",
           "Managers who don't use Aftersales see the customers of projects under **Project customers** (left menu, or More on a phone) — names and logos only.",
         ],
       },
@@ -1633,7 +1693,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Customers, contacts and sites",
         steps: [
-          "Open **Clients & sites** (menu → People & clients) — the one client list, also used for projects. A client doesn't need a project. Each row shows its **open tickets** (tap to see them in Tickets) and its **next visit**.",
+          "Open **Clients & sites** (menu → People & clients, or CRM) — the one client list, also used for projects. A client doesn't need a project. Each row shows its **open tickets** (tap to see them in Tickets) and its **next visit**.",
           "Open a customer to see their **Projects**, and add **Contacts** (their email addresses are how emails will find them) and **Sites** — the buildings or installations you look after, with the handover date and **warranty end date**.",
           "**Original project:** on a site, pick the project we built or installed it in. Tickets for that site show it, so technicians can open its drawings, daily updates and photos. Only your team sees it.",
         ],

@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { CustomerLogo } from "@/components/aftersales/customer-logo";
-import { CustomerDetail } from "@/components/aftersales/customers-view";
+import { ClientPage, type CrmView } from "@/components/crm/client-page";
 import { hasRole } from "@/lib/auth/roles";
+import { requireActiveProfile } from "@/lib/auth/session";
+import { ACTIVITY_KINDS, type ActivityKind } from "@/lib/crm";
 import { loadLookups, loadProjectOptions, loadTickets } from "@/lib/data/aftersales";
-import { requireModule } from "@/lib/modules";
+import { loadClient360, loadCrmPeople } from "@/lib/data/crm";
+import { getModuleLevel } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Client · Clients & sites" };
@@ -12,15 +15,34 @@ const maltaToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Ma
 const nowMs = () => Date.now();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string }> }) {
-  const { profile, level } = await requireModule("aftersales");
+/**
+ * One client (Client 360). Aftersales users: sites, contacts, projects, portal and tickets, as before.
+ * CRM users (database update 0076) — with or without Aftersales — also get the account details, the
+ * next action and the timeline; without Aftersales they don't see tickets (the database hides them too).
+ */
+export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string; log?: string }> }) {
+  const profile = await requireActiveProfile();
+  const [aftersales, crmLevel] = await Promise.all([getModuleLevel(profile, "aftersales"), getModuleLevel(profile, "crm")]);
+  if (!aftersales && !crmLevel) redirect("/home?denied=1");
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!UUID.test(id)) notFound();
   const supabase = await createClient();
   const lookups = await loadLookups(supabase);
   const customer = lookups.customers.find((c) => c.id === id);
-  if (!customer) notFound();
-  const [tickets, projects] = await Promise.all([loadTickets(supabase, profile.id, { view: "all", customer: id }, lookups), loadProjectOptions(supabase)]);
+  if (!customer) {
+    // A merged client: its links go to the client it was merged into.
+    if (crmLevel) {
+      const { data } = await supabase.from("as_customers").select("merged_into_id").eq("id", id).maybeSingle();
+      if (data?.merged_into_id) redirect(`/clients/${data.merged_into_id}`);
+    }
+    notFound();
+  }
+  const [tickets, projects, c360, people] = await Promise.all([
+    aftersales ? loadTickets(supabase, profile.id, { view: "all", customer: id }, lookups) : Promise.resolve([]),
+    loadProjectOptions(supabase),
+    crmLevel ? loadClient360(supabase, id) : Promise.resolve(null),
+    crmLevel ? loadCrmPeople(supabase) : Promise.resolve([]),
+  ]);
 
   // Managers: the logo shown on its projects' client links and exports.
   let logo: React.ReactNode = null;
@@ -33,18 +55,37 @@ export default async function CustomerPage({ params, searchParams }: { params: P
     logo = <CustomerLogo customerId={customer.id} clientId={customer.client_id ?? null} name={customer.name} src={src} />;
   }
 
+  const crm: CrmView | null =
+    crmLevel && c360?.account
+      ? {
+          level: crmLevel,
+          me: profile.id,
+          account: { ...c360.account, tags: c360.account.tags ?? [] },
+          parent: c360.parent,
+          children: c360.children,
+          contacts: c360.contacts,
+          siteContacts: c360.siteContacts,
+          timeline: c360.timeline,
+          openFollowUps: c360.openFollowUps,
+          people,
+          openLog: ACTIVITY_KINDS.some((k) => k.value === sp.log) ? (sp.log as ActivityKind) : null,
+        }
+      : null;
+
   return (
-    <CustomerDetail
+    <ClientPage
       customer={customer}
       lookups={lookups}
       tickets={tickets ?? []}
       projects={projects}
-      isManager={level === "manager"}
-      canSell={hasRole(profile.role, "technician")}
+      isManager={aftersales === "manager" || crmLevel === "manager"}
+      canSell={!!aftersales && hasRole(profile.role, "technician")}
       logo={logo}
       today={maltaToday()}
       nowMs={nowMs()}
-      openNewTicket={sp.new === "1"}
+      openNewTicket={!!aftersales && sp.new === "1"}
+      aftersales={!!aftersales}
+      crm={crm}
     />
   );
 }

@@ -9,13 +9,13 @@ import { requireActiveProfile, requireRole } from "@/lib/auth/session";
 import { loadLookups, loadProjectOptions } from "@/lib/data/aftersales";
 import { listClients } from "@/lib/data/projects";
 import { loadBookings } from "@/lib/data/schedule";
-import { getModuleLevel, requireModule } from "@/lib/modules";
+import { getModuleLevel } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 
-/** The title matches the menu: Clients & sites with Aftersales, Project customers without. */
+/** The title matches the menu: Clients & sites with Aftersales or CRM, Project customers without. */
 export async function generateMetadata(): Promise<Metadata> {
   const profile = await requireActiveProfile();
-  return { title: (await getModuleLevel(profile, "aftersales")) ? "Clients & sites" : "Project customers" };
+  return { title: (await getModuleLevel(profile, "aftersales")) || (await getModuleLevel(profile, "crm")) ? "Clients & sites" : "Project customers" };
 }
 const maltaToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Malta" }).format(new Date());
 const shift = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
@@ -29,9 +29,11 @@ const nowIso = () => new Date().toISOString();
  */
 export default async function ClientsPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
   const sp = await searchParams;
-  // Anyone with Aftersales (it was Aftersales → Customers & sites); without it, managers only (as before).
+  // Anyone with Aftersales (it was Aftersales → Customers & sites) or CRM (database update 0076);
+  // without either, managers only (as before 0076).
   const profile = await requireActiveProfile();
-  if (await getModuleLevel(profile, "aftersales")) return <AftersalesClients openNew={sp.new === "1"} />;
+  const [aftersales, crm] = await Promise.all([getModuleLevel(profile, "aftersales"), getModuleLevel(profile, "crm")]);
+  if (aftersales || crm) return <AftersalesClients openNew={sp.new === "1"} aftersales={!!aftersales} />;
   const me = await requireRole("manager");
   const clients = await listClients();
   const paths = clients.map((c) => c.logo_path).filter((p): p is string => !!p);
@@ -50,16 +52,16 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   );
 }
 
-async function AftersalesClients({ openNew }: { openNew: boolean }) {
-  await requireModule("aftersales");
+async function AftersalesClients({ openNew, aftersales }: { openNew: boolean; aftersales: boolean }) {
+  // Checked by the caller: Aftersales or CRM. The database shows CRM-only users no tickets or visits.
   const supabase = await createClient();
   const today = maltaToday();
   const [lookups, projects, { data: open }] = await Promise.all([
     loadLookups(supabase),
     loadProjectOptions(supabase),
-    supabase.from("as_tickets").select("customer_id").in("status", OPEN_STATUSES).not("customer_id", "is", null).limit(5000),
+    aftersales ? supabase.from("as_tickets").select("customer_id").in("status", OPEN_STATUSES).not("customer_id", "is", null).limit(5000) : Promise.resolve({ data: [] as { customer_id: string | null }[] }),
   ]);
-  const bookings = (await loadBookings(supabase, today, shift(today, 90), lookups)) ?? [];
+  const bookings = aftersales ? ((await loadBookings(supabase, today, shift(today, 90), lookups)) ?? []) : [];
   const openCounts: Record<string, number> = {};
   for (const t of open ?? []) if (t.customer_id) openCounts[t.customer_id] = (openCounts[t.customer_id] ?? 0) + 1;
   // Projects per client (through its project record).
@@ -69,8 +71,11 @@ async function AftersalesClients({ openNew }: { openNew: boolean }) {
   for (const c of lookups.customers) if (c.client_id && byClient[c.client_id]) projectCounts[c.id] = byClient[c.client_id];
   return (
     <>
-      <PageHeader title="Clients & sites" description="Everyone you work for — their projects, sites (with warranty dates), contacts, open tickets and next visit." />
-      <CustomersView lookups={lookups} projectCounts={projectCounts} openCounts={openCounts} nextVisits={nextVisitByClient(bookings, nowIso())} today={today} openNew={openNew} />
+      <PageHeader
+        title="Clients & sites"
+        description={aftersales ? "Everyone you work for — their projects, sites (with warranty dates), contacts, open tickets and next visit." : "Everyone you work for — their projects, sites, contacts and timeline."}
+      />
+      <CustomersView lookups={lookups} projectCounts={projectCounts} openCounts={openCounts} nextVisits={nextVisitByClient(bookings, nowIso())} today={today} openNew={openNew} aftersales={aftersales} />
     </>
   );
 }

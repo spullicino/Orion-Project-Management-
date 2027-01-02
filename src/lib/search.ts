@@ -34,6 +34,9 @@ export function fold(s: string): string {
  * code ("OG5376 – OG5376 Fit-out"), just the name (Prompt 16B).
  */
 export function tidyHit(h: SearchHit): SearchHit {
+  // Clients, sites and contacts open the client's page (/clients/<id>) directly — not through the old
+  // Aftersales address, which CRM users without Aftersales can't open (Prompt 24A).
+  if (h.link.startsWith("/aftersales/customers/")) h = { ...h, link: h.link.replace("/aftersales/customers/", "/clients/") };
   if (h.kind !== "project") return h;
   const m = /^(.+?) – (.+)$/.exec(h.title);
   return m && extraCodeGone(m[2], m[1]) ? { ...h, title: m[2] } : h;

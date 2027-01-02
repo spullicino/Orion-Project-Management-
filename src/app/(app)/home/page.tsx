@@ -36,13 +36,14 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const nowMs = now();
   const views = todayViews(profile.role);
   const view = pickView(profile.role, sp.view);
-  const [aftersales, attendance, { data: authUser }, session] = await Promise.all([
+  const [aftersales, attendance, crm, { data: authUser }, session] = await Promise.all([
     getModuleLevel(profile, "aftersales"),
     getModuleLevel(profile, "attendance"),
+    getModuleLevel(profile, "crm"),
     supabase.auth.getUser(),
     getSessionState(),
   ]);
-  const access = { aftersales, attendance };
+  const access = { aftersales, attendance, crm };
   const noticeSeen = !!authUser.user?.user_metadata?.attendance_notice_at;
 
   let body: React.ReactNode;

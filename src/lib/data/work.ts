@@ -1,4 +1,5 @@
 import "server-only";
+import { followUpSeverity } from "@/lib/crm";
 import { addDays, isOpenTask, todayISO } from "@/lib/board";
 import { can, hasRole } from "@/lib/auth/roles";
 import { OPEN_SHIFT_LIMIT_H } from "@/lib/attendance";
@@ -19,7 +20,7 @@ import type { MyTask } from "@/types/board";
 import type { Profile } from "@/types/database";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
-export type WorkAccess = { aftersales: ModuleLevel | null; attendance: ModuleLevel | null };
+export type WorkAccess = { aftersales: ModuleLevel | null; attendance: ModuleLevel | null; /** CRM (database update 0076): follow-ups. */ crm?: ModuleLevel | null };
 type Me = Pick<Profile, "id" | "role">;
 
 const OPEN_TICKETS = ["new", "assigned", "in_progress", "waiting"] as const;
@@ -198,6 +199,35 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
         }));
     }),
   );
+
+  // CRM follow-ups (database update 0076): mine, or every open one for My crew / All.
+  if (access.crm)
+    parts.push(
+      part("follow-ups", async () => {
+        let q = supabase
+          .from("crm_activities")
+          .select("id, subject, due_at, assigned_to, customer_id, as_customers(name)")
+          .eq("kind", "follow_up")
+          .is("done_at", null)
+          .order("due_at")
+          .limit(500);
+        if (mine) q = q.eq("assigned_to", me.id);
+        const rows = need(await q);
+        return rows.map((f) => ({
+          key: `follow_up:${f.id}`,
+          type: "follow_up" as const,
+          title: f.subject,
+          context: (f.as_customers as unknown as { name: string } | null)?.name ?? null,
+          due: f.due_at,
+          timed: true,
+          overdue: !!f.due_at && Date.parse(f.due_at) < nowMs,
+          status: "To do",
+          owner: f.assigned_to,
+          ownerName: null,
+          action: { label: "Open client", href: `/clients/${f.customer_id}#a-${f.id}` },
+        }));
+      }),
+    );
 
   if (access.aftersales) {
     // Tickets (Mine: mine; My crew: assigned ones; All: every open ticket, unassigned too)
@@ -557,6 +587,34 @@ export async function loadNeedsAttention(supabase: Db, me: Me, access: WorkAcces
       }),
     );
   }
+
+  // CRM follow-ups past their time (database update 0076): managers see everyone's, others their own.
+  if (access.crm)
+    parts.push(
+      part<AttentionItem>("follow-ups", async () => {
+        let q = supabase
+          .from("crm_activities")
+          .select("id, subject, due_at, assigned_to, customer_id, as_customers(name)")
+          .eq("kind", "follow_up")
+          .is("done_at", null)
+          .lt("due_at", new Date(nowMs).toISOString())
+          .order("due_at")
+          .limit(200);
+        if (!manager && access.crm !== "manager") q = q.eq("assigned_to", me.id);
+        const rows = need(await q);
+        return rows.map((f) => ({
+          key: `follow_up:${f.id}`,
+          kind: "overdue-follow-up" as const,
+          title: f.subject,
+          context: (f.as_customers as unknown as { name: string } | null)?.name ?? null,
+          since: f.due_at,
+          href: `/clients/${f.customer_id}#a-${f.id}`,
+          action: "Open client",
+          owner: f.assigned_to,
+          severity: followUpSeverity(f.due_at as string, nowMs),
+        }));
+      }),
+    );
 
   // Daily Updates not posted today (managers: their team; others: their own)
   if (can.postDailyUpdate(me.role) || manager)

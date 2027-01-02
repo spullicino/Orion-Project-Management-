@@ -233,7 +233,7 @@ describe("Prompt 23B — admin screens, help and rollback", () => {
     expect(HELP_TOPICS.find((t) => t.id === "access-rights")?.minRole).toBe("manager");
     expect(HELP_TOPICS.find((t) => t.id === "tender-account")).toBeTruthy();
     expect(LIMITED_HELP_TOPICS).toEqual(["tender-account"]);
-    expect(WHATS_NEW[0]).toMatchObject({ id: "2027-01-02-access-rights", help: "/help#access-rights", minRole: "manager" });
+    expect(WHATS_NEW.find((e) => e.id === "2027-01-02-access-rights")).toMatchObject({ help: "/help#access-rights", minRole: "manager" });
   });
 
   it("a tested rollback sits outside the migrations and refuses while non-staff accounts exist", () => {

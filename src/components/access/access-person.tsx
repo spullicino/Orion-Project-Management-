@@ -189,7 +189,7 @@ export function AccessPerson({ person, data, isMe }: { person: Person; data: Acc
         </ul>
       </section>
 
-      {giving && <AccessForm mode="give" onClose={() => setGiving(false)} people={people} teams={data.teams.filter((t) => !t.archived_at)} clients={data.clients} projects={data.projects} fixed={{ type: "user", id: person.id }} />}
+      {giving && <AccessForm mode="give" onClose={() => setGiving(false)} people={people} teams={data.teams.filter((t) => !t.archived_at)} clients={data.clients} projects={data.projects} categories={data.categories ?? []} fixed={{ type: "user", id: person.id }} />}
 
       <Dialog open={!!open} onOpenChange={(o) => !o && !busy && setOpen(null)}>
         {open && (

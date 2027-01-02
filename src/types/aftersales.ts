@@ -3,7 +3,22 @@ import type { TicketPriority, TicketStatus } from "@/types/database";
 
 export type AsPerson = { id: string; name: string; level: "agent" | "manager" };
 export type AsCategory = { id: string; name: string; active: boolean };
-export type AsCustomer = { id: string; name: string; kind: "company" | "person"; phone: string | null; address: string | null; notes: string | null; client_id: string | null; portal_shared?: boolean };
+export type AsCustomer = {
+  id: string;
+  name: string;
+  kind: "company" | "person";
+  phone: string | null;
+  address: string | null;
+  notes: string | null;
+  client_id: string | null;
+  portal_shared?: boolean;
+  /** CRM (database update 0076) — missing before it is run. */
+  account_type?: string | null;
+  status?: string;
+  owner_id?: string | null;
+  tags?: string[];
+  merged_into_id?: string | null;
+};
 export type AsContact = { id: string; customer_id: string; name: string; email: string | null; phone: string | null };
 export type AsSite = {
   id: string;

@@ -21,9 +21,9 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const [sp, profile, supabase] = await Promise.all([searchParams, requireActiveProfile(), createClient()]);
   const manager = hasRole(profile.role, "manager");
   const scope = pickScope(sp.scope, manager);
-  const [aftersales, attendance] = await Promise.all([getModuleLevel(profile, "aftersales"), getModuleLevel(profile, "attendance")]);
+  const [aftersales, attendance, crm] = await Promise.all([getModuleLevel(profile, "aftersales"), getModuleLevel(profile, "attendance"), getModuleLevel(profile, "crm")]);
   const nowMs = now();
-  const work = await loadMyWork(supabase, profile, { aftersales, attendance }, nowMs, scope);
+  const work = await loadMyWork(supabase, profile, { aftersales, attendance, crm }, nowMs, scope);
   const scopes = WORK_SCOPES.filter((s) => !s.managerOnly || manager);
   const overdue = overdueCount(work.items, work.today);
   const nobody = work.items.filter((i) => !i.owner && !i.owners?.length).length;

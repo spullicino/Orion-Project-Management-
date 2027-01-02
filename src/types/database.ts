@@ -156,6 +156,34 @@ export type ProjectRow = {
   budget_hours?: number | null;
 };
 
+/** Clients' CRM details (database update 0076). Missing before it is run. */
+export type CrmCustomerColumns = {
+  account_type: "client" | "prospect" | "authority" | "developer" | "contractor" | "supplier" | "partner" | null;
+  status: "active" | "dormant" | "archived";
+  owner_id: string | null;
+  tags: string[];
+  source: "referral" | "website" | "tender" | "repeat" | "walk_in" | "portal" | "import" | "other" | null;
+  parent_id: string | null;
+  vat_no: string | null;
+  email: string | null;
+  website: string | null;
+  merged_into_id: string | null;
+  merged_at: string | null;
+};
+/** Contacts' CRM details (database update 0076). */
+export type CrmContactColumns = {
+  job_title: string | null;
+  role: "decision_maker" | "technical" | "finance" | "site" | "procurement" | "other" | null;
+  mobile: string | null;
+  is_primary: boolean;
+  is_billing: boolean;
+  preferred_channel: "email" | "phone" | "whatsapp" | "portal" | null;
+  marketing_consent: boolean;
+  consent_at: string | null;
+  consent_source: "verbal" | "written" | "email" | "portal" | "form" | null;
+  archived_at: string | null;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -528,16 +556,75 @@ export type Database = {
         { user_id: string; type: string; title: string; body?: string | null; link?: string | null; project_id?: string | null; task_id?: string | null; actor_id?: string | null }
       >;
       module_access: Table<
-        { user_id: string; module: "aftersales" | "attendance"; level: "agent" | "manager" | "viewer"; granted_by: string | null; granted_at: string },
-        { user_id: string; module: "aftersales" | "attendance"; level: "agent" | "manager" | "viewer"; granted_by?: string }
+        { user_id: string; module: "aftersales" | "attendance" | "crm"; level: "agent" | "manager" | "viewer"; granted_by: string | null; granted_at: string },
+        { user_id: string; module: "aftersales" | "attendance" | "crm"; level: "agent" | "manager" | "viewer"; granted_by?: string }
       >;
       as_customers: Table<
-        { id: string; name: string; kind: "company" | "person"; phone: string | null; address: string | null; notes: string | null; client_id: string | null; portal_shared: boolean; created_by: string | null; created_at: string; updated_at: string },
-        { id?: string; name: string; kind?: "company" | "person"; phone?: string | null; address?: string | null; notes?: string | null; client_id?: string | null; portal_shared?: boolean; created_by?: string | null }
+        { id: string; name: string; kind: "company" | "person"; phone: string | null; address: string | null; notes: string | null; client_id: string | null; portal_shared: boolean; created_by: string | null; created_at: string; updated_at: string } & CrmCustomerColumns,
+        { id?: string; name: string; kind?: "company" | "person"; phone?: string | null; address?: string | null; notes?: string | null; client_id?: string | null; portal_shared?: boolean; created_by?: string | null } & Partial<Omit<CrmCustomerColumns, "merged_into_id" | "merged_at">>
       >;
       as_contacts: Table<
-        { id: string; customer_id: string; name: string; email: string | null; phone: string | null; created_at: string },
-        { id?: string; customer_id: string; name?: string; email?: string | null; phone?: string | null }
+        { id: string; customer_id: string; name: string; email: string | null; phone: string | null; created_at: string } & CrmContactColumns,
+        { id?: string; customer_id: string; name?: string; email?: string | null; phone?: string | null } & Partial<Omit<CrmContactColumns, "consent_at">>
+      >;
+      // CRM base (database update 0076)
+      as_site_contacts: Table<
+        { site_id: string; contact_id: string; role: string; note: string | null; created_by: string | null; created_at: string },
+        { site_id: string; contact_id: string; role?: string; note?: string | null; created_by?: string | null }
+      >;
+      crm_categories: Table<
+        { id: string; name: string; position: number; owner_id: string | null; team_id: string | null; backup_id: string | null; approver_id: string | null; archived_at: string | null; created_at: string; updated_at: string },
+        { id: string; name: string; position?: number; owner_id?: string | null; team_id?: string | null; backup_id?: string | null; approver_id?: string | null; archived_at?: string | null }
+      >;
+      crm_activities: Table<
+        {
+          id: string;
+          kind: "note" | "call" | "email" | "meeting" | "site_visit" | "follow_up";
+          customer_id: string;
+          contact_id: string | null;
+          site_id: string | null;
+          subject: string;
+          body: string | null;
+          occurred_at: string;
+          due_at: string | null;
+          assigned_to: string | null;
+          done_at: string | null;
+          done_by: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          kind: "note" | "call" | "email" | "meeting" | "site_visit" | "follow_up";
+          customer_id: string;
+          subject: string;
+          contact_id?: string | null;
+          site_id?: string | null;
+          body?: string | null;
+          occurred_at?: string;
+          due_at?: string | null;
+          assigned_to?: string | null;
+          done_at?: string | null;
+          created_by?: string | null;
+        }
+      >;
+      crm_not_duplicates: Table<{ a: string; b: string; marked_by: string | null; marked_at: string }, { a: string; b: string }>;
+      crm_merges: Table<
+        {
+          id: string;
+          keep_id: string;
+          merged_id: string;
+          reason: string;
+          moved: Json;
+          keep_before: Json;
+          merged_before: Json;
+          merged_by: string | null;
+          merged_at: string;
+          undone_at: string | null;
+          undone_by: string | null;
+          undo_reason: string | null;
+        },
+        never
       >;
       as_sites: Table<
         { id: string; customer_id: string; name: string; address: string | null; handover_date: string | null; warranty_end: string | null; project_id: string | null; notes: string | null; created_at: string; updated_at: string; previous_customer_id?: string | null; owner_since?: string | null },
@@ -1018,6 +1105,15 @@ export type Database = {
       };
       access_can: { Args: { p_permission: string; p_ctx?: Record<string, unknown> }; Returns: boolean };
       access_expiry_run: { Args: Record<string, never>; Returns: { reminded: number; ended: number } };
+      crm_timeline: {
+        Args: { p_customer: string; p_before?: string | null; p_limit?: number };
+        Returns: { at: string; kind: string; ref: string; title: string; detail: string | null; link: string; actor: string | null; due_at: string | null; done: boolean | null }[];
+      };
+      crm_duplicate_candidates: { Args: { p_limit?: number }; Returns: { a: string; a_name: string; b: string; b_name: string; score: number; reasons: string[] }[] };
+      crm_data_quality: { Args: { p_limit?: number }; Returns: { kind: string; ref: string; title: string; detail: string | null; link: string }[] };
+      crm_people: { Args: Record<string, never>; Returns: string[] };
+      crm_merge_customers: { Args: { p_keep: string; p_merge: string; p_reason: string }; Returns: string };
+      crm_unmerge_customers: { Args: { p_merge: string; p_reason: string }; Returns: undefined };
       client_contacts: {
         Args: { p_ids?: string[] | null };
         Returns: { id: string; contact_name: string | null; contact_email: string | null; contact_phone: string | null; notes: string | null }[];

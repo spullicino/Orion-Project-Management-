@@ -28,6 +28,7 @@ export function BottomTabs({
   newRequests: newRequestsProp = 0,
   aftersales = false,
   attendance = false,
+  crm = false,
   punchedIn: punchedInProp = false,
   ticketCount: ticketCountProp = 0,
   inboxActions: inboxActionsProp = 0,
@@ -38,6 +39,7 @@ export function BottomTabs({
   newRequests?: number;
   aftersales?: boolean;
   attendance?: boolean;
+  crm?: boolean;
   /** Green dot on Time & Attendance (in More) while I'm punched in. */
   punchedIn?: boolean;
   /** Open tickets assigned to me + open ones nobody has. */
@@ -71,7 +73,7 @@ export function BottomTabs({
     return () => document.removeEventListener("visibilitychange", onShow);
   }, [pathname]);
   const { newRequests, ticketCount, punchedIn, inboxActions, workOverdue } = live;
-  const access: Access = { role, aftersales, attendance };
+  const access: Access = { role, aftersales, attendance, crm };
   const tabs = phoneTabs(access);
   const more = moreNav(access);
   const [sheet, setSheet] = useState<"create" | "more" | null>(null);

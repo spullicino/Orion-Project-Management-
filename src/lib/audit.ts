@@ -35,6 +35,8 @@ export const AUDIT_ENTITIES: { value: string; label: string }[] = [
   { value: "banner", label: "Banner messages" },
   { value: "ticket", label: "Aftersales tickets" },
   { value: "client", label: "Clients & customers" },
+  { value: "crm activity", label: "CRM notes and follow-ups deleted" },
+  { value: "crm category", label: "Work categories" },
   { value: "site", label: "Sites sold" },
   { value: "attendance", label: "Time & Attendance corrections" },
   { value: "leave", label: "Leave (approvals and balances)" },
@@ -70,6 +72,19 @@ const FIELD: Record<string, string> = {
   subject: "subject",
   assigned_to: "assigned to",
   issues: "issues",
+  account_type: "type",
+  owner_id: "owner",
+  tags: "tags",
+  source: "came from",
+  parent_id: "parent company",
+  vat_no: "VAT number",
+  email: "email",
+  website: "website",
+  backup_id: "backup",
+  approver_id: "approver",
+  team_id: "team",
+  archived_at: "archived",
+  position: "order",
 };
 
 const LABELS: Record<string, string> = {
@@ -167,7 +182,14 @@ export function describeAudit(e: Pick<AuditEntry, "action" | "entity" | "title" 
     case "client":
       if (e.action === "combined") return c.new ? `made Aftersales customer ${t} from the client` : `combined client ${t} with Aftersales customer “${c.customer ?? ""}”`;
       if (e.action === "uncombined") return `separated client ${t} from its Aftersales customer`;
+      if (e.action === "merged") return `merged client “${c.merged ?? "?"}” into ${t}${c.reason ? ` — “${value("reason", c.reason)}”` : ""}`;
+      if (e.action === "unmerged") return `undid the merge of “${c.separated ?? "?"}” into ${t}${c.reason ? ` — “${value("reason", c.reason)}”` : ""}`;
+      if (e.action === "updated") return `changed client ${t}: ${changed}`;
       return `${e.action} client ${t}`;
+    case "crm activity":
+      return `deleted ${c.kind ? String(c.kind).replace(/_/g, " ") : "a note"} ${t}${c.client ? ` (${c.client})` : ""}`;
+    case "crm category":
+      return e.action === "created" ? `added work category ${t}` : `changed work category ${t}: ${changed}`;
     case "site":
       if (e.action === "sold") return `moved site ${t} to its new owner: ${c.from ?? "?"} → ${c.to ?? "?"}`;
       return `${e.action} site ${t}`;

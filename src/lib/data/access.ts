@@ -35,6 +35,8 @@ export type AccessData = {
   requests: AccessRequest[];
   clients: Named[];
   projects: Named[];
+  /** Work categories (database update 0076); empty before it (category typed in). */
+  categories: Named[];
   /** id → name for every person, team, client and project (for scope and "who" text). */
   names: Record<string, string>;
 };
@@ -42,26 +44,41 @@ export type AccessData = {
 /** Before database update 0075 the tables don't exist: the screens show the update notice instead. */
 export const missingTable = (msg?: string) => !!msg && /does not exist|schema cache|Could not find the table/i.test(msg);
 
+/**
+ * Where a client or category grant can point. After database update 0076 a client grant names the client
+ * in Clients & sites (merged ones left out) and a category one of the work categories; before it, the old
+ * project-client record and free text.
+ */
+async function scopeChoices(supabase: Awaited<ReturnType<typeof createClient>>): Promise<{ clients: Named[]; categories: Named[] }> {
+  const cats = await supabase.from("crm_categories").select("id, name").is("archived_at", null).order("position");
+  if (cats.error) {
+    const { data } = await supabase.from("clients").select("id, name").order("name");
+    return { clients: (data ?? []) as Named[], categories: [] };
+  }
+  const { data } = await supabase.from("as_customers").select("id, name").is("merged_into_id", null).order("name").limit(5000);
+  return { clients: (data ?? []) as Named[], categories: (cats.data ?? []) as Named[] };
+}
+
 /** Administrators: everything on the Access rights pages (the database only lets administrators read it all). */
 export async function loadAccessAdmin(): Promise<{ ok: true; data: AccessData } | { ok: false; missing: boolean; error: string }> {
   const supabase = await createClient();
-  const [people, grants, teams, members, requests, clients, projects] = await Promise.all([
+  const [people, grants, teams, members, requests, scope, projects] = await Promise.all([
     supabase.from("profiles").select("*").order("first_name"),
     supabase.from("access_grants").select("*").order("granted_at", { ascending: false }),
     supabase.from("access_teams").select("*").order("name"),
     supabase.from("access_team_members").select("team_id, user_id, expires_at, added_at"),
     supabase.from("access_requests").select("*").order("created_at", { ascending: false }).limit(300),
-    supabase.from("clients").select("id, name").order("name"),
+    scopeChoices(supabase),
     supabase.from("projects").select("id, name, code").eq("is_template", false).order("name"),
   ]);
-  const err = [people, grants, teams, members, requests, clients, projects].find((r) => r.error)?.error;
+  const err = [people, grants, teams, members, requests, projects].find((r) => r.error)?.error;
   if (err) return { ok: false, missing: missingTable(err.message), error: err.message };
   const ppl: AccessPerson[] = (people.data ?? []).map((p) => ({ id: p.id, name: fullName(p), email: p.email, role: p.role, status: p.status, kind: accountKind(p) }));
   const teamRows = (teams.data ?? []) as AccessTeam[];
-  const clientRows = (clients.data ?? []) as Named[];
+  const clientRows = scope.clients;
   const projectRows = ((projects.data ?? []) as { id: string; name: string; code: string | null }[]).map((p) => ({ id: p.id, name: p.code && !p.name.includes(p.code) ? `${p.code} – ${p.name}` : p.name }));
   const names: Record<string, string> = {};
-  for (const x of [...ppl, ...teamRows, ...clientRows, ...projectRows]) names[x.id] = x.name;
+  for (const x of [...ppl, ...teamRows, ...clientRows, ...projectRows, ...scope.categories]) names[x.id] = x.name;
   return {
     ok: true,
     data: {
@@ -72,6 +89,7 @@ export async function loadAccessAdmin(): Promise<{ ok: true; data: AccessData } 
       requests: (requests.data ?? []) as AccessRequest[],
       clients: clientRows,
       projects: projectRows,
+      categories: scope.categories,
       names,
     },
   };
@@ -80,19 +98,19 @@ export async function loadAccessAdmin(): Promise<{ ok: true; data: AccessData } 
 /** Managers: what they asked for, and the people, teams, clients and projects they can choose from. */
 export async function loadMyAccessRequests(userId: string) {
   const supabase = await createClient();
-  const [requests, people, clients, projects] = await Promise.all([
+  const [requests, people, scope, projects] = await Promise.all([
     supabase.from("access_requests").select("*").eq("requested_by", userId).order("created_at", { ascending: false }).limit(100),
     supabase.from("profiles").select("id, first_name, last_name, email").eq("status", "active").order("first_name"),
-    supabase.from("clients").select("id, name").order("name"),
+    scopeChoices(supabase),
     supabase.from("projects").select("id, name").eq("is_template", false).order("name"),
   ]);
   if (requests.error) return { ok: false as const, missing: missingTable(requests.error.message), error: requests.error.message };
   const ppl = (people.data ?? []).map((p) => ({ id: p.id, name: fullName(p) }));
   const names: Record<string, string> = {};
-  for (const x of [...ppl, ...((clients.data ?? []) as Named[]), ...((projects.data ?? []) as Named[])]) names[x.id] = x.name;
+  for (const x of [...ppl, ...scope.clients, ...((projects.data ?? []) as Named[]), ...scope.categories]) names[x.id] = x.name;
   return {
     ok: true as const,
-    data: { requests: (requests.data ?? []) as AccessRequest[], people: ppl, clients: (clients.data ?? []) as Named[], projects: (projects.data ?? []) as Named[], names },
+    data: { requests: (requests.data ?? []) as AccessRequest[], people: ppl, clients: scope.clients, projects: (projects.data ?? []) as Named[], categories: scope.categories, names },
   };
 }
 

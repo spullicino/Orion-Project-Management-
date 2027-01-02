@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Handshake,
   Bell,
   CalendarDays,
   ChevronDown,
@@ -40,6 +41,7 @@ import { cn } from "@/lib/utils";
 import type { AppRole } from "@/types/database";
 
 const ICONS: Record<string, LucideIcon> = {
+  Handshake,
   Bell, CalendarDays, Inbox, ClipboardPenLine, Clock, FolderKanban, GanttChartSquare, Headset, House, LayoutDashboard, ListChecks, MessagesSquare,
   NotebookTabs, Package, PanelTop, Rocket, Share2, ShieldCheck, SquarePen, Table2, UserRound, Users, WifiOff, LayoutTemplate,
 };

@@ -59,11 +59,12 @@ export default async function AppLayout({
       </NotificationsProvider>
     );
   }
-  const [[avatarUrl], banner, aftersales, attendance, badges] = await Promise.all([
+  const [[avatarUrl], banner, aftersales, attendance, crm, badges] = await Promise.all([
     resolveAvatarUrls(supabase, [profile.avatar_url]),
     loadMyBanner(supabase),
     getModuleLevel(profile, "aftersales"),
     getModuleLevel(profile, "attendance"),
+    getModuleLevel(profile, "crm"),
     // Every badge (sidebar, phone tabs and More) from one loader — the sidebar refreshes the same counts later.
     loadBadgeCounts(supabase, profile, "layout"),
   ]);
@@ -81,7 +82,7 @@ export default async function AppLayout({
           >
             Skip to content
           </a>
-          <Sidebar profile={profile} avatarUrl={avatarUrl} newRequests={newRequests} aftersales={!!aftersales} attendance={!!attendance} ticketCount={ticketCount} punchedIn={punchedIn} inboxActions={inboxActions} workOverdue={workOverdue} initialCollapsed={(await cookies()).get(SIDEBAR_COOKIE)?.value === "collapsed"} />
+          <Sidebar profile={profile} avatarUrl={avatarUrl} newRequests={newRequests} aftersales={!!aftersales} attendance={!!attendance} crm={!!crm} ticketCount={ticketCount} punchedIn={punchedIn} inboxActions={inboxActions} workOverdue={workOverdue} initialCollapsed={(await cookies()).get(SIDEBAR_COOKIE)?.value === "collapsed"} />
           <div className="flex min-w-0 flex-1 flex-col">
             <MobileHeader profile={profile} avatarUrl={avatarUrl} />
             <TopBanner initial={banner} />
@@ -91,14 +92,14 @@ export default async function AppLayout({
               {children}
             </AppMain>
           </div>
-          <BottomTabs role={profile.role} newRequests={newRequests ?? 0} aftersales={!!aftersales} attendance={!!attendance} punchedIn={punchedIn ?? false} ticketCount={ticketCount ?? 0} inboxActions={inboxActions ?? 0} workOverdue={workOverdue ?? 0} />
+          <BottomTabs role={profile.role} newRequests={newRequests ?? 0} aftersales={!!aftersales} attendance={!!attendance} crm={!!crm} punchedIn={punchedIn ?? false} ticketCount={ticketCount ?? 0} inboxActions={inboxActions ?? 0} workOverdue={workOverdue ?? 0} />
           <InstallPrompt />
           <OfflineWarmup />
           <ActivityPing />
           <AnnouncementGate />
           <PullToRefresh />
           <UpdateBanner />
-          <SearchDialog role={profile.role} userId={profile.id} aftersales={!!aftersales} attendance={!!attendance} />
+          <SearchDialog role={profile.role} userId={profile.id} aftersales={!!aftersales} attendance={!!attendance} crm={!!crm} />
         </div>
       </NotificationsProvider>
       </UnreadProvider>
