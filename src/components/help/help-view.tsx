@@ -4,6 +4,7 @@ import {
   Handshake,
   Bell,
   CalendarDays,
+  ChartNoAxesColumn,
   ChevronDown,
   Clock,
   ClipboardPenLine,
@@ -42,6 +43,7 @@ import type { AppRole } from "@/types/database";
 
 const ICONS: Record<string, LucideIcon> = {
   Handshake,
+  ChartNoAxesColumn,
   Bell, CalendarDays, Inbox, ClipboardPenLine, Clock, FolderKanban, GanttChartSquare, Headset, House, LayoutDashboard, ListChecks, MessagesSquare,
   NotebookTabs, Package, PanelTop, Rocket, Share2, ShieldCheck, SquarePen, Table2, UserRound, Users, WifiOff, LayoutTemplate,
 };

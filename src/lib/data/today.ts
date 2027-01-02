@@ -32,7 +32,7 @@ export async function loadMyDay(supabase: Db, profile: Pick<Profile, "id" | "rol
   const today = todayISO(new Date(nowMs));
   const me = profile.id;
 
-  const [lastPunch, tasks, general, update, tickets, followUps] = await Promise.all([
+  const [lastPunch, tasks, general, update, tickets, followUps, nextActions] = await Promise.all([
     access.attendance ? soft(myLastPunch(supabase, me), null) : Promise.resolve(null),
     soft(getMyTasks(), []),
     soft(
@@ -54,6 +54,7 @@ export async function loadMyDay(supabase: Db, profile: Pick<Profile, "id" | "rol
       : Promise.resolve(undefined),
     access.aftersales ? soft(loadMyTicketWork(supabase, me, today), null) : Promise.resolve(null),
     access.crm ? soft(loadMyFollowUpsDue(supabase, me, nowMs), []) : Promise.resolve([] as TodayItem[]),
+    access.crm ? soft(loadMyNextActionsDue(supabase, me, nowMs), []) : Promise.resolve([] as TodayItem[]),
   ]);
 
   // Where I'm punched in (the project picked when punching in).
@@ -70,7 +71,7 @@ export async function loadMyDay(supabase: Db, profile: Pick<Profile, "id" | "rol
         )
       : null;
 
-  const items: TodayItem[] = [...(tickets?.today ?? []), ...followUps];
+  const items: TodayItem[] = [...(tickets?.today ?? []), ...followUps, ...nextActions];
   // A task in a "done" column is done, even before it's ticked complete (same rule as My Work).
   const openTasks = tasks.filter((t) => !t.completed_at && !t.status?.is_done);
   for (const t of openTasks)
@@ -123,6 +124,32 @@ async function loadMyFollowUpsDue(supabase: Db, me: string, nowMs: number): Prom
     customer: (f.as_customers as unknown as { name: string } | null)?.name ?? null,
     href: `/clients/${f.customer_id}#a-${f.id}`,
     overdue: !!f.due_at && Date.parse(f.due_at) < nowMs,
+  }));
+}
+
+/** Next actions on my open opportunities due by the end of today (Malta), late ones included (database update 0077). */
+async function loadMyNextActionsDue(supabase: Db, me: string, nowMs: number): Promise<TodayItem[]> {
+  const today = todayISO(new Date(nowMs));
+  const end = new Date(maltaTimeMs(addDays(today, 1), 0)).toISOString();
+  const { data, error } = await supabase
+    .from("crm_opportunities")
+    .select("id, number, next_action, next_action_at, prospect_name, as_customers(name)")
+    .eq("owner_id", me)
+    .in("stage", ["lead", "enquiry", "survey", "quote", "negotiation"])
+    .not("next_action", "is", null)
+    .lt("next_action_at", end)
+    .order("next_action_at")
+    .limit(50);
+  if (error) throw error;
+  return (data ?? []).map((o) => ({
+    key: `opportunity:${o.id}`,
+    kind: "opportunity" as const,
+    title: `${o.next_action} · OPP-${o.number}`,
+    start: null,
+    end: null,
+    customer: (o.as_customers as unknown as { name: string } | null)?.name ?? o.prospect_name ?? null,
+    href: `/crm/opportunities/${o.id}`,
+    overdue: !!o.next_action_at && Date.parse(o.next_action_at) < nowMs,
   }));
 }
 

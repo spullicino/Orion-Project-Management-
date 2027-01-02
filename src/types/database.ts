@@ -626,6 +626,104 @@ export type Database = {
         },
         never
       >;
+      // Opportunities and the pipeline (database update 0077)
+      crm_opportunities: Table<
+        {
+          id: string;
+          number: number;
+          title: string;
+          category_id: string | null;
+          source: string | null;
+          stage: "lead" | "enquiry" | "survey" | "quote" | "negotiation" | "won" | "lost";
+          customer_id: string | null;
+          site_id: string | null;
+          contact_id: string | null;
+          prospect_name: string | null;
+          prospect_contact: string | null;
+          prospect_phone: string | null;
+          prospect_email: string | null;
+          owner_id: string | null;
+          team_id: string | null;
+          probability: number;
+          expected_close: string | null;
+          next_action: string | null;
+          next_action_at: string | null;
+          published_estimate: number | string | null;
+          outcome_reason: string | null;
+          outcome_note: string | null;
+          closed_at: string | null;
+          closed_by: string | null;
+          notes: string | null;
+          project_id: string | null;
+          ticket_id: string | null;
+          converted_at: string | null;
+          converted_by: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          title: string;
+          category_id?: string | null;
+          source?: string | null;
+          stage?: "lead" | "enquiry" | "survey" | "quote" | "negotiation" | "won" | "lost";
+          customer_id?: string | null;
+          site_id?: string | null;
+          contact_id?: string | null;
+          prospect_name?: string | null;
+          prospect_contact?: string | null;
+          prospect_phone?: string | null;
+          prospect_email?: string | null;
+          owner_id?: string | null;
+          team_id?: string | null;
+          probability?: number;
+          expected_close?: string | null;
+          next_action?: string | null;
+          next_action_at?: string | null;
+          published_estimate?: number | null;
+          outcome_reason?: string | null;
+          outcome_note?: string | null;
+          notes?: string | null;
+          created_by?: string | null;
+        }
+      >;
+      crm_opportunity_pricing: Table<
+        {
+          opportunity_id: string;
+          value: number | string | null;
+          cost: number | string | null;
+          margin: number | string | null;
+          discount_pct: number | string;
+          approval: "not_needed" | "requested" | "approved" | "rejected";
+          approval_note: string | null;
+          approved_by: string | null;
+          approved_at: string | null;
+          updated_by: string | null;
+          updated_at: string;
+        },
+        {
+          opportunity_id: string;
+          value?: number | null;
+          cost?: number | null;
+          discount_pct?: number;
+          approval?: "not_needed" | "requested" | "approved" | "rejected";
+          approval_note?: string | null;
+        }
+      >;
+      crm_opportunity_events: Table<
+        {
+          id: string;
+          opportunity_id: string;
+          kind: "created" | "stage" | "won" | "lost" | "reopened" | "owner" | "converted";
+          from_stage: string | null;
+          to_stage: string | null;
+          note: string | null;
+          detail: Json;
+          created_by: string | null;
+          created_at: string;
+        },
+        never
+      >;
       as_sites: Table<
         { id: string; customer_id: string; name: string; address: string | null; handover_date: string | null; warranty_end: string | null; project_id: string | null; notes: string | null; created_at: string; updated_at: string; previous_customer_id?: string | null; owner_since?: string | null },
         { id?: string; customer_id: string; name: string; address?: string | null; handover_date?: string | null; warranty_end?: string | null; project_id?: string | null; notes?: string | null }
@@ -1112,6 +1210,17 @@ export type Database = {
       crm_duplicate_candidates: { Args: { p_limit?: number }; Returns: { a: string; a_name: string; b: string; b_name: string; score: number; reasons: string[] }[] };
       crm_data_quality: { Args: { p_limit?: number }; Returns: { kind: string; ref: string; title: string; detail: string | null; link: string }[] };
       crm_people: { Args: Record<string, never>; Returns: string[] };
+      crm_convert_opportunity: {
+        Args: { p_opp: string; p_site?: Json | null; p_project?: Json | null; p_ticket?: Json | null };
+        Returns: { customer_id: string; site_id: string | null; project_id: string | null; ticket_id: string | null; made: Record<string, string> };
+      };
+      crm_discount_requests: { Args: Record<string, never>; Returns: string[] };
+      crm_opportunity_export: { Args: { p_ids: string[]; p_pricing?: boolean }; Returns: string[] };
+      crm_opportunity_rights: {
+        Args: { p_ids: string[] };
+        Returns: { id: string; edit: boolean; pricing_view: boolean; pricing_edit: boolean; approve: boolean; export: boolean }[];
+      };
+      crm_pipeline_rights: { Args: Record<string, never>; Returns: { crm: boolean; add: boolean; admin: boolean; export: boolean; pricing: boolean } };
       crm_merge_customers: { Args: { p_keep: string; p_merge: string; p_reason: string }; Returns: string };
       crm_unmerge_customers: { Args: { p_merge: string; p_reason: string }; Returns: undefined };
       client_contacts: {

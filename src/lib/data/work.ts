@@ -46,12 +46,14 @@ const need = <T,>(r: { data: T | null; error: unknown }) => {
   if (r.error || r.data == null) throw r.error ?? new Error("empty");
   return r.data;
 };
+/** A table from a database update that isn't in yet (e.g. 0077 before it's applied): nothing to show, not a failure. */
+const notYet = (e: unknown) => /does not exist|schema cache|Could not find the (table|function)/i.test(String((e as { message?: string } | null)?.message ?? e));
 const collect = <T,>(parts: Part<T>[]) => ({ rows: parts.flatMap((p) => p.rows), failed: parts.filter((p) => !p.ok).map((p) => p.name) });
 
 // ---------------------------------------------------------------------------
 // Approvals waiting for me (My Work and Inbox share them)
 // ---------------------------------------------------------------------------
-type Approval = { key: string; kind: "people" | "leave" | "fix" | "order"; title: string; detail: string | null; since: string; day: string | null; href: string };
+type Approval = { key: string; kind: "people" | "leave" | "fix" | "order" | "discount"; title: string; detail: string | null; since: string; day: string | null; href: string };
 
 async function loadApprovals(supabase: Db, me: Me, access: WorkAccess): Promise<Part<Approval>[]> {
   const parts: Promise<Part<Approval>>[] = [];
@@ -119,6 +121,26 @@ async function loadApprovals(supabase: Db, me: Me, access: WorkAccess): Promise<
           href: `/materials?request=${r.id}`,
         })),
       ),
+    );
+  // Discounts waiting for my approval (database update 0077; the database decides whose they are).
+  if (access.crm && access.crm !== "viewer")
+    parts.push(
+      part("discounts to approve", async () => {
+        const r = await supabase.rpc("crm_discount_requests");
+        if (r.error) return notYet(r.error) ? [] : need(r);
+        const ids = (r.data ?? []) as string[];
+        if (!ids.length) return [];
+        const rows = need(await supabase.from("crm_opportunities").select("id, number, title, updated_at").in("id", ids.slice(0, 100)));
+        return rows.map((o) => ({
+          key: `discount:${o.id}`,
+          kind: "discount" as const,
+          title: `Discount to approve: OPP-${o.number}`,
+          detail: o.title,
+          since: o.updated_at,
+          day: null,
+          href: `/crm/opportunities/${o.id}`,
+        }));
+      }),
     );
   return Promise.all(parts);
 }
@@ -225,6 +247,36 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
           owner: f.assigned_to,
           ownerName: null,
           action: { label: "Open client", href: `/clients/${f.customer_id}#a-${f.id}` },
+        }));
+      }),
+    );
+
+  // Opportunities with a next action (database update 0077): mine, or every visible open one for My crew / All.
+  if (access.crm)
+    parts.push(
+      part("opportunities", async () => {
+        let q = supabase
+          .from("crm_opportunities")
+          .select("id, number, title, next_action, next_action_at, expected_close, owner_id, stage, prospect_name, as_customers(name)")
+          .in("stage", ["lead", "enquiry", "survey", "quote", "negotiation"])
+          .not("next_action", "is", null)
+          .order("next_action_at", { nullsFirst: false })
+          .limit(500);
+        if (mine) q = q.eq("owner_id", me.id);
+        const r = await q;
+        if (r.error && notYet(r.error)) return [];
+        return need(r).map((o) => ({
+          key: `opportunity:${o.id}`,
+          type: "opportunity" as const,
+          title: `${o.next_action} · OPP-${o.number}`,
+          context: (o.as_customers as unknown as { name: string } | null)?.name ?? o.prospect_name ?? o.title,
+          due: o.next_action_at,
+          timed: !!o.next_action_at,
+          overdue: !!o.next_action_at && Date.parse(o.next_action_at) < nowMs,
+          status: "To do",
+          owner: o.owner_id,
+          ownerName: null,
+          action: { label: "Open", href: `/crm/opportunities/${o.id}` },
         }));
       }),
     );
@@ -613,6 +665,38 @@ export async function loadNeedsAttention(supabase: Db, me: Me, access: WorkAcces
           owner: f.assigned_to,
           severity: followUpSeverity(f.due_at as string, nowMs),
         }));
+      }),
+    );
+
+  // Opportunities whose next action is late or whose close date has passed (database update 0077).
+  if (access.crm)
+    parts.push(
+      part<AttentionItem>("opportunities", async () => {
+        let q = supabase
+          .from("crm_opportunities")
+          .select("id, number, title, next_action, next_action_at, expected_close, owner_id, prospect_name, as_customers(name)")
+          .in("stage", ["lead", "enquiry", "survey", "quote", "negotiation"])
+          .or(`next_action_at.lt.${new Date(nowMs).toISOString()},expected_close.lt.${today}`)
+          .order("next_action_at", { nullsFirst: false })
+          .limit(200);
+        if (!manager && access.crm !== "manager") q = q.eq("owner_id", me.id);
+        const r = await q;
+        if (r.error && notYet(r.error)) return [];
+        return need(r).map((o) => {
+          const late = !!o.next_action_at && Date.parse(o.next_action_at) < nowMs;
+          const since = late ? (o.next_action_at as string) : `${o.expected_close}T00:00:00+01:00`;
+          return {
+            key: `opportunity:${o.id}`,
+            kind: "stale-opportunity" as const,
+            title: late ? `${o.next_action} · OPP-${o.number}` : `Close date passed · OPP-${o.number} ${o.title}`,
+            context: (o.as_customers as unknown as { name: string } | null)?.name ?? o.prospect_name ?? null,
+            since,
+            href: `/crm/opportunities/${o.id}`,
+            action: "Open",
+            owner: o.owner_id,
+            severity: followUpSeverity(since, nowMs),
+          };
+        });
       }),
     );
 

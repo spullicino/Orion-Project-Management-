@@ -42,7 +42,7 @@ export default async function TendersPage() {
             <ul className="grid gap-1 text-sm">
               {live.map((g) => (
                 <li key={g.id}>
-                  {PERMISSION_LABEL[g.permission]} · {g.scope_type === "module" ? "All tenders" : scopeText(g.scope_type, g.scope_id).replace(/ [0-9a-f-]{8,}.*$/i, "")}
+                  {PERMISSION_LABEL[g.permission]} · {g.scope_type === "module" ? scopeText("module", g.scope_id) : scopeText(g.scope_type, g.scope_id).replace(/ [0-9a-f-]{8,}.*$/i, "")}
                   {valueLimitText(g.max_value) && ` · ${valueLimitText(g.max_value)}`}
                   {g.expires_at ? ` · until ${day(g.expires_at)}` : ""}
                 </li>

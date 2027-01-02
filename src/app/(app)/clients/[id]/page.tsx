@@ -7,6 +7,7 @@ import { requireActiveProfile } from "@/lib/auth/session";
 import { ACTIVITY_KINDS, type ActivityKind } from "@/lib/crm";
 import { loadLookups, loadProjectOptions, loadTickets } from "@/lib/data/aftersales";
 import { loadClient360, loadCrmPeople } from "@/lib/data/crm";
+import { pipelineReady } from "@/lib/data/opportunities";
 import { getModuleLevel } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 
@@ -69,6 +70,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           openFollowUps: c360.openFollowUps,
           people,
           openLog: ACTIVITY_KINDS.some((k) => k.value === sp.log) ? (sp.log as ActivityKind) : null,
+          pipeline: await pipelineReady(),
         }
       : null;
 

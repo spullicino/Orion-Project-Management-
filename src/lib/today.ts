@@ -31,7 +31,7 @@ export function pickView(role: AppRole | null | undefined, asked?: string | null
 // ---------------------------------------------------------------------------
 export type TodayItem = {
   key: string;
-  kind: "visit" | "ticket" | "task" | "maintenance" | "follow_up";
+  kind: "visit" | "ticket" | "task" | "maintenance" | "follow_up" | "opportunity";
   title: string;
   /** ISO start/end for booked visits; null for work that is only due today. */
   start: string | null;

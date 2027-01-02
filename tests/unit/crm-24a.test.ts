@@ -146,7 +146,7 @@ describe("Prompt 24A — forms", () => {
     expect(ACTIVITY_KINDS.map((k) => k.value)).toEqual(["note", "call", "email", "meeting", "site_visit", "follow_up"]);
   });
   it("timeline chips and the data-quality queue", () => {
-    expect(TIMELINE_FILTERS.map((f) => f.label)).toEqual(["All", "Notes & calls", "Follow-ups", "Messages", "Tickets & visits", "Projects & files"]);
+    expect(TIMELINE_FILTERS.map((f) => f.label)).toEqual(["All", "Notes & calls", "Follow-ups", "Opportunities", "Messages", "Tickets & visits", "Projects & files"]);
     expect([inFilter("ticket", "all"), inFilter("ticket", "notes"), inFilter("call", "notes"), inFilter("portal", "messages")]).toEqual([true, false, true, true]);
     const q = groupQuality([
       { kind: "no_owner", ref: "a", title: "A", detail: null, link: "/clients/a" },
@@ -218,7 +218,9 @@ describe("Prompt 24A — the database update (0076) and its rollback", () => {
 
 describe("Prompt 24A — help, what's new, audit", () => {
   it("a guide, a What's new entry at the top, and the audit log knows merges and categories", () => {
-    expect(WHATS_NEW[0]).toMatchObject({ id: "2027-01-03-crm-base", help: "/help#crm", minRole: "manager" });
+    // Near the top (24B's Pipeline entry is above it).
+    expect(WHATS_NEW.find((w) => w.id === "2027-01-03-crm-base")).toMatchObject({ help: "/help#crm", minRole: "manager" });
+    expect(WHATS_NEW.findIndex((w) => w.id === "2027-01-03-crm-base")).toBeLessThan(2);
     const t = HELP_TOPICS.find((x) => x.id === "crm")!;
     expect(t.guides.map((g) => g.title)).toEqual(["Who has CRM", "A client's page (Client 360)", "Follow-ups", "Contacts and site contacts", "Data quality and merging duplicates (CRM managers)", "Work categories"]);
     expect(AUDIT_ENTITIES.map((e) => e.value)).toEqual(expect.arrayContaining(["crm activity", "crm category"]));

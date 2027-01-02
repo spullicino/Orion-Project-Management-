@@ -302,6 +302,7 @@ export function TimelineCard({
   level,
   nowMs,
   openLog,
+  pipeline = false,
 }: {
   customerId: string;
   timeline: TimelineEntry[];
@@ -314,6 +315,7 @@ export function TimelineCard({
   nowMs: number;
   /** ?log=follow_up (from + Create → Follow-up): open that form straight away. */
   openLog?: ActivityKind | null;
+  pipeline?: boolean;
 }) {
   const router = useRouter();
   const { confirm, dialog } = useConfirm();
@@ -348,9 +350,18 @@ export function TimelineCard({
             <CalendarClock className="size-5 text-primary" aria-hidden /> Next action
           </CardTitle>
           {canEdit && (
-            <Button size="sm" variant="outline" onClick={() => setAdding("follow_up")}>
-              <Plus aria-hidden /> Follow-up
-            </Button>
+            <span className="flex flex-wrap justify-end gap-2">
+              {pipeline && (
+                <Button size="sm" variant="outline" asChild>
+                  <Link href={`/crm?new=1&client=${customerId}`} data-new-opportunity>
+                    <Plus aria-hidden /> Opportunity
+                  </Link>
+                </Button>
+              )}
+              <Button size="sm" variant="outline" onClick={() => setAdding("follow_up")}>
+                <Plus aria-hidden /> Follow-up
+              </Button>
+            </span>
           )}
         </CardHeader>
         <CardContent className="grid gap-2">
@@ -396,7 +407,7 @@ export function TimelineCard({
               </div>
             )}
           </div>
-          <FilterChips label="Show on the timeline" options={TIMELINE_FILTERS.map((f) => ({ value: f.key, label: f.label }))} value={filter} onChange={(v) => setFilter(v ?? "all")} />
+          <FilterChips label="Show on the timeline" options={TIMELINE_FILTERS.filter((f) => pipeline || f.key !== "opportunities").map((f) => ({ value: f.key, label: f.label }))} value={filter} onChange={(v) => setFilter(v ?? "all")} />
         </CardHeader>
         <CardContent>
           {shown.length ? (

@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import type { AccountKind } from "@/lib/access/account";
-import { defaultEndDate, PERMISSION_GROUPS, PERMISSIONS, SCOPES, type Permission, type ScopeType } from "@/lib/access/model";
+import { defaultEndDate, isCrmPermission, MODULE_SCOPES, PERMISSION_GROUPS, PERMISSIONS, SCOPES, type ModuleScope, type Permission, type ScopeType } from "@/lib/access/model";
 import { cn } from "@/lib/utils";
 
 export type Option = { id: string; name: string; kind?: AccountKind };
@@ -50,6 +50,7 @@ export function AccessForm({
   const [perms, setPerms] = useState<Permission[]>(["tender.view"]);
   const [scopeType, setScopeType] = useState<ScopeType>("module");
   const [scopeId, setScopeId] = useState("");
+  const [moduleId, setModuleId] = useState<ModuleScope>("tenders");
   const [maxValue, setMaxValue] = useState("");
   const person = subjectType === "user" ? people.find((p) => p.id === subjectId) : undefined;
   const limited = !!person?.kind && person.kind !== "staff";
@@ -69,11 +70,14 @@ export function AccessForm({
 
   // Tender-only / external access is per tender (or all tenders): no client / project / team scopes.
   const scopes = useMemo(() => (limited ? SCOPES.filter((s) => s.key === "module" || s.key === "tender") : SCOPES), [limited]);
+  // …and never CRM: no opportunity permissions, no "All opportunities".
+  const permissions = limited ? PERMISSIONS.filter((p) => !isCrmPermission(p.key)) : PERMISSIONS;
+  const moduleScope: ModuleScope = limited ? "tenders" : moduleId;
   const scopeChoices = scopeType === "client" ? clients : scopeType === "project" ? projects : scopeType === "team" ? teams : scopeType === "category" && categories.length ? categories : null;
 
   const errs = {
     subject: !subjectId ? `Choose the ${subjectType === "user" ? "person" : "team"}` : null,
-    perms: perms.length ? null : "Tick at least one",
+    perms: !perms.length ? "Tick at least one" : limited && perms.some(isCrmPermission) ? "Tender-only and external people can't have opportunities" : null,
     scope: scopeType !== "module" && !scopeId.trim() ? "Choose where it applies" : scopeType === "tender" && !/^[0-9a-f-]{36}$/i.test(scopeId.trim()) ? "Paste the tender's id (tenders arrive in the next update)" : null,
     end: limited && !endDate ? "Tender-only and external access must end — choose a date" : endDate && endDate <= new Date().toISOString().slice(0, 10) ? "Choose a day after today" : null,
     value: maxValue && !(Number(maxValue) >= 0) ? "A number in euro, e.g. 250000" : null,
@@ -93,7 +97,7 @@ export function AccessForm({
       teamId: subjectType === "team" ? subjectId : null,
       permissions: perms,
       scopeType,
-      scopeId: scopeType === "module" ? "tenders" : scopeId.trim(),
+      scopeId: scopeType === "module" ? moduleScope : scopeId.trim(),
       maxValue: maxValue === "" ? null : Number(maxValue),
       endDate: endDate || null,
       reason: reason.trim(),
@@ -161,10 +165,10 @@ export function AccessForm({
 
       <Field id="acc-perms" label="What they can do" as="fieldset" required error={show("perms")}>
         <div className="grid gap-3 sm:grid-cols-2" data-access-perms>
-          {PERMISSION_GROUPS.map((g) => (
+          {PERMISSION_GROUPS.filter((g) => permissions.some((p) => p.group === g)).map((g) => (
             <div key={g} className="grid content-start gap-1">
               <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g}</span>
-              {PERMISSIONS.filter((p) => p.group === g).map((p) => (
+              {permissions.filter((p) => p.group === g).map((p) => (
                 <label key={p.key} className="flex min-h-11 items-center gap-3 rounded-lg px-2 hover:bg-accent">
                   <input
                     type="checkbox"
@@ -198,6 +202,17 @@ export function AccessForm({
             ))}
           </NativeSelect>
         </Field>
+        {scopeType === "module" && !limited && (
+          <Field id="acc-module" label="Which module" required>
+            <NativeSelect value={moduleId} onChange={(e) => setModuleId(e.target.value as ModuleScope)} data-access-module>
+              {MODULE_SCOPES.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+        )}
         {scopeType !== "module" && (
           <Field id="acc-scope-id" label={SCOPES.find((s) => s.key === scopeType)!.label.replace(/^One /, "").replace(/^./, (c) => c.toUpperCase())} required error={show("scope")}>
             {scopeChoices ? (

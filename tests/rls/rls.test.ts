@@ -5241,3 +5241,213 @@ describe("CRM base (0076)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Opportunities and pipeline (0077)", () => {
+  type Row = Record<string, unknown>;
+  const TO = "00000000-0000-4000-8000-0000000000e1";
+  const ACME = "77000000-0000-4000-8000-0000000000a1";
+  const SITE = "77000000-0000-4000-8000-0000000000b1";
+  const TEAM = "77000000-0000-4000-8000-0000000000f1";
+  const O1 = "77000000-0000-4000-8000-000000000001"; // CCTV, Acme, admin's, €20,000
+  const O2 = "77000000-0000-4000-8000-000000000002"; // fire alarm, team, admin's, €80,000
+  const O3 = "77000000-0000-4000-8000-000000000003"; // the manager's lead: a prospect, no client yet
+  const grantModule = (u: string, level: string, m = "crm") =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', '${m}', '${level}', '${USERS.admin}');`;
+  const grant = (u: string, perm: string, type: string, id: string, max = "null") =>
+    `insert into public.access_grants (user_id, permission, scope_type, scope_id, max_value, reason) values ('${u}', '${perm}', '${type}', '${id}', ${max}, 'Works on it');`;
+  const world = `
+    insert into auth.users (id, email, raw_user_meta_data) values ('${TO}', 'tara@specialist.test', '{"full_name":"Tara Tender"}');
+    update public.profiles set status = 'active', account_kind = 'tender_only' where id = '${TO}';
+    insert into public.as_customers (id, name, created_by) values ('${ACME}', 'Acme Hotels', '${USERS.admin}');
+    insert into public.as_sites (id, customer_id, name) values ('${SITE}', '${ACME}', 'Sliema hotel');
+    insert into public.access_teams (id, name) values ('${TEAM}', 'Fire team');
+    insert into public.access_team_members (team_id, user_id) values ('${TEAM}', '${USERS.tech2}');
+    insert into public.crm_opportunities (id, number, title, category_id, customer_id, site_id, owner_id, team_id, created_by, published_estimate) values
+      ('${O1}', 7701, 'CCTV upgrade 40 cameras', 'cctv', '${ACME}', '${SITE}', '${USERS.admin}', null, '${USERS.admin}', 25000),
+      ('${O2}', 7702, 'Fire alarm replacement', 'fire_alarm', '${ACME}', null, '${USERS.admin}', '${TEAM}', '${USERS.admin}', null);
+    insert into public.crm_opportunities (id, number, title, prospect_name, prospect_contact, prospect_email, owner_id, created_by) values
+      ('${O3}', 7703, 'New hotel ELV package', 'Seaview Hotel Ltd', 'Anna Borg', 'anna@seaview.test', '${USERS.manager}', '${USERS.manager}');
+    insert into public.crm_opportunity_pricing (opportunity_id, value, cost) values ('${O1}', 20000, 15000), ('${O2}', 80000, 60000), ('${O3}', 5000, null);`;
+  const ids = async (db: { query: <T = Row>(s: string) => Promise<T[]> }, sql: string) => (await db.query<Row>(sql)).map((r) => Object.values(r)[0] as string).sort();
+
+  it("who sees an opportunity: administrators all; others their own, their team's, their category's, or by grant (scope and value limit)", async () => {
+    await withSetup(world, USERS.admin, async (db) => expect(await ids(db, "select id from public.crm_opportunities")).toEqual([O1, O2, O3]));
+    await withSetup(world, USERS.manager, async (db) => {
+      expect(await ids(db, "select id from public.crm_opportunities")).toEqual([O3]); // a CRM agent: only their own
+      expect(await count(db, "select 1 from public.crm_opportunity_events where opportunity_id in ('" + O1 + "', '" + O2 + "')")).toBe(0);
+    });
+    await withSetup(`${world} ${grant(USERS.manager, "opportunity.view", "category", "cctv")}`, USERS.manager, async (db) => {
+      expect(await ids(db, "select id from public.crm_opportunities")).toEqual([O1, O3]);
+    });
+    await withSetup(`${world} ${grant(USERS.manager, "opportunity.view", "module", "opportunities", "50000")}`, USERS.manager, async (db) => {
+      expect(await ids(db, "select id from public.crm_opportunities")).toEqual([O1, O3]); // €80,000 is over the limit
+    });
+    await withSetup(`${world} ${grant(USERS.manager, "opportunity.view", "client", ACME)}`, USERS.manager, async (db) => {
+      expect(await ids(db, "select id from public.crm_opportunities")).toEqual([O1, O2, O3]);
+    });
+    await withSetup(`${world} update public.crm_categories set owner_id = '${USERS.manager}' where id = 'fire_alarm';`, USERS.manager, async (db) => {
+      expect(await ids(db, "select id from public.crm_opportunities")).toEqual([O2, O3]); // the category's owner
+    });
+    // The team: with CRM, tech2 sees the team's opportunity; without CRM, nothing.
+    await withSetup(`${world} ${grantModule(USERS.tech2, "agent")}`, USERS.tech2, async (db) => {
+      expect(await ids(db, "select id from public.crm_opportunities")).toEqual([O2]);
+    });
+    await withSetup(world, USERS.tech2, async (db) => expect(await count(db, "select 1 from public.crm_opportunities")).toBe(0));
+    // Tender-only / external: no CRM, so nothing — even with a grant.
+    await withSetup(`${world} ${grant(TO, "opportunity.view", "module", "opportunities")}`, TO, async (db) => {
+      expect(await count(db, "select 1 from public.crm_opportunities")).toBe(0);
+      expect(await count(db, "select 1 from public.crm_opportunity_pricing")).toBe(0);
+      expect(await count(db, "select 1 from public.search_all('hotel', 20) where kind = 'opportunity'")).toBe(0);
+    });
+  });
+
+  it("pricing: only with a pricing grant (the owner too), within its scope and value limit; forecast sums only what you may see", async () => {
+    await withSetup(world, USERS.manager, async (db) => {
+      expect(await count(db, "select 1 from public.crm_opportunity_pricing")).toBe(0); // their own lead: no grant, no price
+      expect(await db.fails(`insert into public.crm_opportunity_pricing (opportunity_id, value) values ('${O3}', 1)`)).toMatch(/row-level security|duplicate key/);
+    });
+    const viewer = `${world} ${grant(USERS.manager, "opportunity.view", "module", "opportunities")} ${grant(USERS.manager, "pricing.view", "category", "cctv")}`;
+    await withSetup(viewer, USERS.manager, async (db) => {
+      const rows = await db.query<Row>("select opportunity_id, value, margin from public.crm_opportunity_pricing");
+      expect(rows).toEqual([{ opportunity_id: O1, value: "20000.00", margin: "5000.00" }]);
+      // The forecast: sum of values this person may see, weighted by probability (O1 is a lead: 10%).
+      const [f] = await db.query<Row>(`select sum(p.value)::text as total, sum(p.value * o.probability / 100.0)::numeric(14,2)::text as weighted
+        from public.crm_opportunities o join public.crm_opportunity_pricing p on p.opportunity_id = o.id`);
+      expect(f).toEqual({ total: "20000.00", weighted: "2000.00" });
+      // The published tender estimate isn't internal pricing: everyone who sees the opportunity sees it.
+      expect((await db.query<Row>(`select published_estimate from public.crm_opportunities where id = '${O1}'`))[0].published_estimate).toBe("25000.00");
+      // No price anywhere else: timeline, search, events, notifications.
+      const tl = JSON.stringify(await db.query(`select * from public.crm_timeline('${ACME}')`));
+      expect(tl).toContain("OPP-7702");
+      expect(tl).not.toMatch(/80000|60000/);
+      expect(JSON.stringify(await db.query("select * from public.search_all('fire alarm', 20)"))).not.toMatch(/80000/);
+      expect(await db.query(`update public.crm_opportunity_pricing set value = 1 where opportunity_id = '${O1}' returning 1`)).toEqual([]); // view only
+    });
+    await withSetup(`${world} ${grant(USERS.manager, "opportunity.view", "module", "opportunities")} ${grant(USERS.manager, "pricing.view", "module", "opportunities", "10000")}`, USERS.manager, async (db) => {
+      expect(await ids(db, "select opportunity_id from public.crm_opportunity_pricing")).toEqual([O3]); // only the €5,000 one
+    });
+    // Editing and approving discounts: pricing.edit changes, only discount.approve approves; a new discount needs approving again.
+    const editor = `${viewer} ${grant(USERS.manager, "pricing.edit", "category", "cctv")}`;
+    await withSetup(editor, USERS.manager, async (db) => {
+      await db.query(`update public.crm_opportunity_pricing set discount_pct = 5, approval = 'requested' where opportunity_id = '${O1}'`);
+      expect(await db.fails(`update public.crm_opportunity_pricing set approval = 'approved' where opportunity_id = '${O1}'`)).toMatch(/approve discounts/);
+      expect(await count(db, "select * from public.crm_discount_requests()")).toBe(0);
+    });
+    await withSetup(`${editor} update public.crm_opportunity_pricing set discount_pct = 5, approval = 'requested' where opportunity_id = '${O1}';
+      ${grant(USERS.manager, "discount.approve", "category", "cctv")}`, USERS.manager, async (db) => {
+      expect(await ids(db, "select * from public.crm_discount_requests()")).toEqual([O1]);
+      await db.query(`update public.crm_opportunity_pricing set approval = 'approved' where opportunity_id = '${O1}'`);
+      expect((await db.query<Row>(`select approval, approved_by from public.crm_opportunity_pricing where opportunity_id = '${O1}'`))[0]).toEqual({ approval: "approved", approved_by: USERS.manager });
+      await db.query(`update public.crm_opportunity_pricing set discount_pct = 8 where opportunity_id = '${O1}'`);
+      expect((await db.query<Row>(`select approval from public.crm_opportunity_pricing where opportunity_id = '${O1}'`))[0].approval).toBe("requested");
+      await db.query("reset role");
+      const log = await db.query<Row>(`select changes from public.audit_log where entity = 'opportunity pricing' and entity_id = '${O1}' order by created_at`);
+      expect(log.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  it("changing: owner, team, CRM manager or opportunity.edit; stages are audited; won/lost need a reason; reopen", async () => {
+    await withSetup(`${world} ${grant(USERS.manager, "opportunity.view", "category", "cctv")}`, USERS.manager, async (db) => {
+      expect(await db.query(`update public.crm_opportunities set title = 'x' where id = '${O1}' returning id`)).toEqual([]); // sees, can't change
+      // Their own: stage moves set the probability and leave a trail.
+      await db.query(`update public.crm_opportunities set stage = 'quote' where id = '${O3}'`);
+      expect((await db.query<Row>(`select probability from public.crm_opportunities where id = '${O3}'`))[0].probability).toBe(60);
+      expect(await db.fails(`update public.crm_opportunities set stage = 'won' where id = '${O3}'`)).toMatch(/crm_opportunities_outcome/);
+      expect(await db.fails(`update public.crm_opportunities set stage = 'lost', outcome_reason = 'relationship' where id = '${O3}'`)).toMatch(/crm_opportunities_outcome/);
+      await db.query(`update public.crm_opportunities set stage = 'lost', outcome_reason = 'lost_to_competitor', outcome_note = 'Went with a cheaper bid' where id = '${O3}'`);
+      const [lost] = await db.query<Row>(`select probability, closed_at is not null as closed, closed_by from public.crm_opportunities where id = '${O3}'`);
+      expect(lost).toEqual({ probability: 0, closed: true, closed_by: USERS.manager });
+      await db.query(`update public.crm_opportunities set stage = 'negotiation' where id = '${O3}'`); // reopen
+      const [re] = await db.query<Row>(`select probability, closed_at, outcome_reason from public.crm_opportunities where id = '${O3}'`);
+      expect(re).toEqual({ probability: 80, closed_at: null, outcome_reason: null });
+      expect((await db.query<Row>(`select kind from public.crm_opportunity_events where opportunity_id = '${O3}'`)).map((r) => r.kind).sort())
+        .toEqual(["created", "lost", "reopened", "stage"]);
+      expect(await db.fails(`insert into public.crm_opportunities (title, created_by) values ('Nobody', auth.uid())`)).toMatch(/crm_opportunities_who/);
+      expect(await db.fails(`insert into public.crm_opportunities (title, prospect_name, stage, created_by) values ('x', 'y', 'won', auth.uid())`)).toMatch(/mark it won or lost/);
+      expect(await db.fails(`update public.crm_opportunities set owner_id = '${USERS.tech1}' where id = '${O3}'`)).toMatch(/someone with CRM/);
+      expect(await db.fails(`update public.crm_opportunities set project_id = '${PROJECTS.mosta}' where id = '${O3}'`)).toMatch(/Use Convert/);
+      expect(await db.fails(`delete from public.crm_opportunities where id = '${O3}'`)).toBeNull();
+      expect(await count(db, `select 1 from public.crm_opportunities where id = '${O3}'`)).toBe(1); // only administrators delete
+      await db.query("reset role");
+      const audit = await db.query<Row>(`select action from public.audit_log where entity = 'opportunity' and entity_id = '${O3}'`);
+      expect(audit.length).toBeGreaterThanOrEqual(4);
+    });
+    await withSetup(`${world} ${grant(USERS.manager, "opportunity.view", "category", "cctv")} ${grant(USERS.manager, "opportunity.edit", "category", "cctv")}`, USERS.manager, async (db) => {
+      expect(await db.query(`update public.crm_opportunities set next_action = 'Send the quote', next_action_at = now() where id = '${O1}' returning id`)).toHaveLength(1);
+    });
+    await withSetup(`${world} ${grantModule(USERS.tech2, "agent")}`, USERS.tech2, async (db) => {
+      expect(await db.query(`update public.crm_opportunities set stage = 'survey' where id = '${O2}' returning id`)).toHaveLength(1); // its team
+    });
+    // Given to someone: they're told — without any price.
+    await withSetup(world, USERS.admin, async (db) => {
+      await db.query(`update public.crm_opportunities set owner_id = '${USERS.manager}' where id = '${O2}'`);
+      await db.query("reset role");
+      const [n] = await db.query<Row>(`select title, body, link from public.notifications where user_id = '${USERS.manager}' and type = 'crm_opportunity' and link like '%${O2}'`);
+      expect(n).toEqual({ title: "Ada Azzopardi gave you an opportunity: OPP-7702 · Fire alarm replacement", body: "Acme Hotels · Lead", link: `/crm/opportunities/${O2}` });
+    });
+  });
+
+  it("convert a won opportunity once: client, site, project and ticket linked; never twice", async () => {
+    const won = `${world} update public.crm_opportunities set stage = 'won', outcome_reason = 'relationship' where id = '${O3}';`;
+    await withSetup(world, USERS.manager, async (db) => {
+      expect(await db.fails(`select public.crm_convert_opportunity('${O3}', null, '{"name":"x"}')`)).toMatch(/Only a won opportunity/);
+    });
+    await withSetup(won, USERS.manager, async (db) => {
+      const [r] = await db.query<{ r: Row }>(`select public.crm_convert_opportunity('${O3}', '{"name":"Seaview, St Julian''s"}', '{"name":"Seaview Hotel ELV","code":"SVH-01"}') as r`);
+      const made = r.r as { customer_id: string; site_id: string; project_id: string; ticket_id: string | null };
+      expect(made.ticket_id).toBeNull();
+      const [o] = await db.query<Row>(`select customer_id, site_id, contact_id is not null as contact, project_id, converted_at is not null as converted from public.crm_opportunities where id = '${O3}'`);
+      expect(o).toEqual({ customer_id: made.customer_id, site_id: made.site_id, contact: true, project_id: made.project_id, converted: true });
+      const [c] = await db.query<Row>(`select c.name, (select count(*)::int from public.as_contacts k where k.customer_id = c.id and k.email = 'anna@seaview.test') as contacts,
+          (select p.client_id = c.client_id from public.projects p where p.id = '${made.project_id}') as same_client,
+          (select count(*)::int from public.groups g where g.project_id = '${made.project_id}') as groups
+        from public.as_customers c where c.id = '${made.customer_id}'`);
+      expect(c).toEqual({ name: "Seaview Hotel Ltd", contacts: 1, same_client: true, groups: 3 });
+      expect(await db.fails(`select public.crm_convert_opportunity('${O3}', null, '{"name":"Again"}')`)).toMatch(/already converted into a project/);
+      expect(await db.fails(`select public.crm_convert_opportunity('${O3}', '{"name":"Again"}')`)).toMatch(/already has a site/);
+      expect(await db.fails(`select public.crm_convert_opportunity('${O3}', null, null, '{"subject":"Install"}')`)).toMatch(/row-level security|permission/); // no Aftersales
+      expect(await db.fails(`update public.crm_opportunities set stage = 'quote' where id = '${O3}'`)).toMatch(/can't be reopened/);
+      expect(await count(db, `select 1 from public.projects where name = 'Seaview Hotel ELV'`)).toBe(1);
+      expect(await count(db, `select 1 from public.crm_opportunity_events where opportunity_id = '${O3}' and kind = 'converted'`)).toBe(1);
+    });
+    await withSetup(`${won} ${grantModule(USERS.manager, "agent", "aftersales")}`, USERS.manager, async (db) => {
+      await db.query(`select public.crm_convert_opportunity('${O3}', null, null, '{"subject":"Install the ELV system"}')`);
+      expect(await db.fails(`select public.crm_convert_opportunity('${O3}', null, null, '{"subject":"Again"}')`)).toMatch(/already converted into a ticket/);
+      expect(await count(db, "select 1 from public.as_tickets where subject = 'Install the ELV system'")).toBe(1);
+    });
+    // Someone who can't change it can't convert it.
+    await withSetup(`${world} update public.crm_opportunities set stage = 'won', outcome_reason = 'price' where id = '${O1}';
+      ${grant(USERS.manager, "opportunity.view", "category", "cctv")}`, USERS.manager, async (db) => {
+      expect(await db.fails(`select public.crm_convert_opportunity('${O1}', null, '{"name":"x"}')`)).toMatch(/doesn't exist, or you can't change it/);
+    });
+  });
+
+  it("search, export and access rights: only what you may see; every export audited", async () => {
+    await withSetup(world, USERS.manager, async (db) => {
+      expect(await count(db, "select 1 from public.search_all('OPP-7701', 20) where kind = 'opportunity'")).toBe(0);
+      expect((await db.query<Row>("select title, link from public.search_all('OPP-7703', 20) where kind = 'opportunity'"))[0])
+        .toEqual({ title: "OPP-7703 · New hotel ELV package", link: `/crm/opportunities/${O3}` });
+      expect(await db.fails(`select public.crm_opportunity_export(array['${O1}', '${O3}']::uuid[])`)).toMatch(/can't export/);
+    });
+    await withSetup(world, USERS.tech1, async (db) => {
+      expect(await count(db, "select 1 from public.search_all('hotel', 20) where kind = 'opportunity'")).toBe(0);
+      expect(await db.fails(`select public.crm_opportunity_export(array['${O1}']::uuid[])`)).toMatch(/don't have CRM/);
+    });
+    await withSetup(`${world} ${grant(USERS.manager, "opportunity.view", "module", "opportunities")} ${grant(USERS.manager, "opportunity.export", "category", "cctv")}`, USERS.manager, async (db) => {
+      expect(await ids(db, `select public.crm_opportunity_export(array['${O1}', '${O2}']::uuid[], false)`)).toEqual([O1]);
+      await db.query("reset role");
+      const [a] = await db.query<Row>("select action, changes from public.audit_log where entity = 'opportunity export' order by created_at desc limit 1");
+      expect(a.action).toBe("exported");
+      expect(a.changes).toMatchObject({ count: 1, asked: 2, pricing: false });
+    });
+    await withSetup(world, USERS.admin, async (db) => {
+      expect(await ids(db, `select public.crm_opportunity_export(array['${O1}', '${O2}', '${O3}']::uuid[], true)`)).toEqual([O1, O2, O3]);
+      await db.query(`insert into public.access_grants (user_id, permission, scope_type, scope_id, reason) values ('${USERS.manager}', 'opportunity.view', 'module', 'opportunities', 'Sales lead')`);
+      expect(await db.fails(`insert into public.access_grants (user_id, permission, scope_type, scope_id, reason) values ('${USERS.manager}', 'opportunity.view', 'module', 'quotes', 'x')`)).toMatch(/Unknown module/);
+      await db.query(`delete from public.crm_opportunities where id = '${O2}'`);
+      await db.query("reset role");
+      expect(await count(db, "select 1 from public.audit_log where entity = 'opportunity' and action = 'deleted'")).toBe(1);
+    });
+  });
+});

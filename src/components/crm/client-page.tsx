@@ -18,6 +18,8 @@ export type CrmView = {
   openFollowUps: FollowUp[];
   people: { id: string; name: string }[];
   openLog: ActivityKind | null;
+  /** Database update 0077 is in: offer New opportunity here. */
+  pipeline?: boolean;
 };
 
 /**
@@ -85,6 +87,7 @@ export function ClientPage({
                 level={crm.level}
                 nowMs={nowMs}
                 openLog={crm.openLog}
+                pipeline={crm.pipeline}
               />
             </div>
           </div>

@@ -69,7 +69,7 @@ export function secondaryNav(role: AppRole, aftersales = false, crm = false): Na
 
 /** CRM (database update 0076): its own menu group. Pipeline, Tenders and Quotes come in the next steps. */
 export const CRM_ITEMS: NavItem[] = [
-  { href: "/crm", label: "Pipeline", icon: ChartNoAxesColumn, description: "Opportunities (coming next)" },
+  { href: "/crm", label: "Pipeline", icon: ChartNoAxesColumn, description: "Opportunities from lead to won, and the forecast" },
   { href: "/tenders", label: "Tenders", icon: Gavel, description: "Tender Inbox (coming soon)" },
   { href: "/crm/quotes", label: "Quotes", icon: FileText, description: "Coming later" },
   { href: "/crm/follow-ups", label: "Follow-ups", icon: BellRing, description: "Calls and emails to make, by due date" },
@@ -196,7 +196,7 @@ export function moreNav(a: Access): NavItem[] {
 }
 
 /** An action in + Create (phone sheet, computer menu and Ctrl K), linking to the existing create flow. */
-export type CreateAction = { key: "task" | "ticket" | "daily" | "material" | "visit" | "project" | "customer" | "follow_up"; label: string; description: string; href: string; icon: LucideIcon };
+export type CreateAction = { key: "task" | "ticket" | "daily" | "material" | "visit" | "project" | "customer" | "follow_up" | "opportunity"; label: string; description: string; href: string; icon: LucideIcon };
 
 const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
@@ -253,6 +253,15 @@ export function createActions(a: Access, opts: { pathname?: string; desktop?: bo
         ? { key: "follow_up", label: "Follow-up", description: "For this client", href: `/clients/${ctx.customerId}?log=follow_up#timeline`, icon: BellRing }
         : { key: "follow_up", label: "Follow-up", description: "Choose the client, then add it to its timeline", href: "/crm/follow-ups?new=1", icon: BellRing },
     );
+  // CRM: a new opportunity (for this client on its page). Database update 0077 — before it, the Pipeline says so.
+  if (a.crm && (opts.desktop || ctx.customerId))
+    out.push({
+      key: "opportunity",
+      label: "Opportunity",
+      description: ctx.customerId ? "For this client" : "A lead, enquiry or quote to win",
+      href: ctx.customerId ? `/crm?new=1&client=${ctx.customerId}` : "/crm?new=1",
+      icon: ChartNoAxesColumn,
+    });
   // The action for this part of the app comes first (if the person can do it).
   if (ctx.first) out.sort((x, y) => Number(y.key === ctx.first) - Number(x.key === ctx.first));
   return out;

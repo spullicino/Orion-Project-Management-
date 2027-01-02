@@ -19,14 +19,20 @@ export const PERMISSIONS = [
   { key: "tender.accept_reject", label: "Accept or reject a tender", group: "Decisions" },
   { key: "tender.submit", label: "Submit", group: "Decisions" },
   { key: "tender.outcome", label: "Mark won / lost", group: "Decisions" },
+  // Opportunities (database update 0077). CRM staff only; pricing uses the Pricing permissions above.
+  { key: "opportunity.view", label: "See opportunities", group: "Opportunities" },
+  { key: "opportunity.edit", label: "Change opportunities", group: "Opportunities" },
+  { key: "opportunity.export", label: "Export opportunities", group: "Opportunities" },
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number]["key"];
 export const PERMISSION_KEYS = PERMISSIONS.map((p) => p.key) as [Permission, ...Permission[]];
 export const PERMISSION_LABEL = Object.fromEntries(PERMISSIONS.map((p) => [p.key, p.label])) as Record<Permission, string>;
-export const PERMISSION_GROUPS = ["Record", "Pricing", "People", "Decisions"] as const;
+export const PERMISSION_GROUPS = ["Record", "Pricing", "People", "Decisions", "Opportunities"] as const;
+/** Permissions tender-only / external people can never use (they never have CRM). */
+export const isCrmPermission = (p: string) => p.startsWith("opportunity.");
 
 export const SCOPES = [
-  { key: "module", label: "All tenders" },
+  { key: "module", label: "A whole module" },
   { key: "client", label: "One client" },
   { key: "project", label: "One project" },
   { key: "team", label: "One team's tenders" },
@@ -36,6 +42,13 @@ export const SCOPES = [
 export type ScopeType = (typeof SCOPES)[number]["key"];
 export const SCOPE_KEYS = SCOPES.map((s) => s.key) as [ScopeType, ...ScopeType[]];
 export const SCOPE_LABEL = Object.fromEntries(SCOPES.map((s) => [s.key, s.label])) as Record<ScopeType, string>;
+
+/** What "A whole module" can mean: all tenders, or all opportunities (database update 0077). */
+export const MODULE_SCOPES = [
+  { id: "tenders", label: "All tenders" },
+  { id: "opportunities", label: "All opportunities" },
+] as const;
+export type ModuleScope = (typeof MODULE_SCOPES)[number]["id"];
 
 /** Tender-only / external access always ends: 90 days unless an administrator chooses. */
 export const DEFAULT_LIMITED_DAYS = 90;
@@ -86,7 +99,7 @@ export function valueLimitText(v: number | string | null | undefined): string | 
 
 /** Where a grant applies, in words: "All tenders", "Client Harbour Holdings Ltd", "Tender 75000000…". */
 export function scopeText(type: ScopeType, id: string, names: Record<string, string> = {}): string {
-  if (type === "module") return "All tenders";
+  if (type === "module") return id === "opportunities" ? "All opportunities" : "All tenders";
   const name = names[id] ?? (type === "tender" ? `${id.slice(0, 8)}…` : id);
   return `${{ client: "Client", project: "Project", team: "Team", category: "Category", tender: "Tender" }[type]} ${name}`;
 }

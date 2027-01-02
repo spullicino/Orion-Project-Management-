@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Building2, CircleHelp, CornerDownLeft, FolderKanban, Loader2, MapPin, Package, Search, SquareCheckBig, Ticket, UserRound, X } from "lucide-react";
+import { ArrowRight, Building2, ChartNoAxesColumn, CircleHelp, CornerDownLeft, FolderKanban, Loader2, MapPin, Package, Search, SquareCheckBig, Ticket, UserRound, X } from "lucide-react";
 import { Dialog as D } from "radix-ui";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -33,6 +33,7 @@ const ICONS: Record<SearchKind, typeof Search> = {
   project: FolderKanban,
   task: SquareCheckBig,
   material: Package,
+  opportunity: ChartNoAxesColumn,
   help: CircleHelp,
 };
 

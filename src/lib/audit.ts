@@ -37,6 +37,9 @@ export const AUDIT_ENTITIES: { value: string; label: string }[] = [
   { value: "client", label: "Clients & customers" },
   { value: "crm activity", label: "CRM notes and follow-ups deleted" },
   { value: "crm category", label: "Work categories" },
+  { value: "opportunity", label: "Opportunities" },
+  { value: "opportunity pricing", label: "Opportunity pricing and discounts" },
+  { value: "opportunity export", label: "Opportunity exports" },
   { value: "site", label: "Sites sold" },
   { value: "attendance", label: "Time & Attendance corrections" },
   { value: "leave", label: "Leave (approvals and balances)" },
@@ -88,6 +91,16 @@ const FIELD: Record<string, string> = {
 };
 
 const LABELS: Record<string, string> = {
+  // Opportunity stages and discount approval (database update 0077)
+  lead: "Lead",
+  enquiry: "Enquiry",
+  survey: "Survey",
+  quote: "Quote",
+  negotiation: "Negotiation",
+  won: "Won",
+  lost: "Lost",
+  approved: "Approved",
+  not_needed: "Not needed",
   not_started: "Not started",
   working: "Working on it",
   waiting: "Waiting",
@@ -123,6 +136,17 @@ const LABELS: Record<string, string> = {
   levels: "By level",
   projects: "By project",
   people: "Chosen people",
+  stage: "stage",
+  probability: "probability %",
+  expected_close: "expected close",
+  next_action: "next action",
+  next_action_at: "next action time",
+  published_estimate: "published estimate",
+  outcome_reason: "reason",
+  discount_pct: "discount %",
+  approval: "discount approval",
+  value: "value",
+  cost: "cost",
 };
 
 function value(field: string, v: unknown): string {
@@ -190,6 +214,16 @@ export function describeAudit(e: Pick<AuditEntry, "action" | "entity" | "title" 
       return `deleted ${c.kind ? String(c.kind).replace(/_/g, " ") : "a note"} ${t}${c.client ? ` (${c.client})` : ""}`;
     case "crm category":
       return e.action === "created" ? `added work category ${t}` : `changed work category ${t}: ${changed}`;
+    case "opportunity":
+      if (e.action === "created") return `added opportunity ${t}`;
+      if (e.action === "deleted") return `deleted opportunity ${t}${c.client ? ` (${c.client})` : ""}`;
+      return `changed opportunity ${t}: ${changed}`;
+    case "opportunity pricing":
+      if (e.action === "created") return `priced opportunity ${t}${c.value != null ? ` at €${value("value", c.value)}` : ""}`;
+      if (e.action === "deleted") return `removed the pricing of opportunity ${t}`;
+      return `changed the pricing of opportunity ${t}: ${changed}`;
+    case "opportunity export":
+      return `exported ${e.title}${c.pricing ? " with pricing" : ""}`;
     case "site":
       if (e.action === "sold") return `moved site ${t} to its new owner: ${c.from ?? "?"} → ${c.to ?? "?"}`;
       return `${e.action} site ${t}`;

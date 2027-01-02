@@ -94,12 +94,14 @@ export const TIMELINE_KINDS: Record<string, string> = {
   maintenance: "Maintenance",
   project: "Project",
   document: "Document",
+  opportunity: "Opportunity",
 };
 /** Filter chips on the timeline: which kinds each shows. */
 export const TIMELINE_FILTERS: { key: string; label: string; kinds: string[] }[] = [
   { key: "all", label: "All", kinds: [] },
   { key: "notes", label: "Notes & calls", kinds: ["note", "call", "email", "meeting", "site_visit"] },
   { key: "follow_ups", label: "Follow-ups", kinds: ["follow_up"] },
+  { key: "opportunities", label: "Opportunities", kinds: ["opportunity"] },
   { key: "messages", label: "Messages", kinds: ["email_in", "portal", "reply"] },
   { key: "work", label: "Tickets & visits", kinds: ["ticket", "visit", "booking", "maintenance"] },
   { key: "projects", label: "Projects & files", kinds: ["project", "document"] },

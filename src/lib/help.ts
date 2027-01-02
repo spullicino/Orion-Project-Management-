@@ -39,6 +39,70 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "pipeline",
+    title: "Pipeline: opportunities from lead to won",
+    icon: "ChartNoAxesColumn",
+    summary: "Add an opportunity, move it through the stages, price it, mark it won or lost, and turn a won one into a client, site, project and ticket.",
+    where: "Menu → CRM → Pipeline",
+    minRole: "manager",
+    guides: [
+      {
+        title: "Add an opportunity",
+        steps: [
+          "Press **New opportunity** on the Pipeline (or **+ Create → Opportunity**, or **Opportunity** on a client's page). Write what the work is, then choose **A client** — or **New prospect** and type the company, contact, phone and email. Site and contact are optional at the start.",
+          "Choose the **category**, where it **came from**, the **owner** (you, unless you choose someone else — they're told) and, if you like, a **team**: the team's members see and work on it.",
+          "**Published estimate** is the public figure in a tender notice. It is not Orion's price — that goes in Pricing.",
+        ],
+      },
+      {
+        title: "Move it through the stages",
+        steps: [
+          "The stages are **Lead → Enquiry → Survey → Quote → Negotiation**, then **Won** or **Lost**. On a card, press the next stage's button; on its page, tap any stage.",
+          "The probability follows the stage (10% for a Lead … 80% in Negotiation) unless you change it.",
+          "**Won** and **Lost** ask **why** (price, lost to a competitor, no decision…) and an optional note. Changed your mind? **Reopen** it at any stage — unless it has been converted.",
+          "Every change is in the opportunity's **History** and the audit log.",
+        ],
+      },
+      {
+        title: "Next action",
+        steps: [
+          "Set the **next action** and when (Malta time). It shows on **Today** when due, in **My Work**, and in **Needs attention** when late — or when the expected close date has passed.",
+          "Press **Done** when it's done, then set the next one.",
+        ],
+      },
+      {
+        title: "Pricing and the forecast",
+        steps: [
+          "Value (euro, **excluding VAT**), cost, margin and discount are only shown to people with a **pricing grant** (Admin → Access rights: See pricing / Change pricing, for all opportunities, a category or a client — optionally up to a value). Without one you see **Value hidden**.",
+          "A discount can be sent for approval: the category's approver is told, and someone with **Approve discounts** approves or rejects it. It shows in their **Inbox** and **My Work**. Changing the discount asks again.",
+          "The forecast at the top adds up **only the values you may see**: Open pipeline, Weighted (value × probability) and Won. It says how many have no value you can see.",
+        ],
+      },
+      {
+        title: "Who sees an opportunity",
+        steps: [
+          "Administrators see all. Otherwise you see the ones you own or added, your team's, your categories' (owner, backup, approver or the category's team), and any an administrator gave you in Access rights (**See opportunities** for all, a category, a client or a team).",
+          "Tender-only and external accounts never see opportunities.",
+          "**Export** (CSV) needs an **Export opportunities** grant; it only has what you may see, and every download is in the audit log.",
+        ],
+      },
+      {
+        title: "Won: make the client, site, project and ticket",
+        steps: [
+          "On a won opportunity, **Won — make the work** fills everything in from it: a prospect becomes a client (with its contact), and you can tick **A site**, **A project** (managers) and **A ticket** (Aftersales).",
+          "Each is made **once** and linked on the opportunity. Pressing Convert again only makes what's still missing; a second project or ticket is refused.",
+        ],
+      },
+      {
+        title: "Filters and the list",
+        steps: [
+          "Filter by owner (**Mine**), team, category, stage (or **Open** / **Won or lost**), expected close date, or search the title, client or **OPP-12**. The filters stay in the address, so you can bookmark or share a view.",
+          "On a phone the board shows one stage at a time — tap a stage chip. **List** shows everything in rows.",
+        ],
+      },
+    ],
+  },
+  {
     id: "crm",
     title: "CRM: clients, notes and follow-ups",
     icon: "Handshake",

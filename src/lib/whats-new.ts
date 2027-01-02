@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-04-pipeline",
+    date: "2027-01-04",
+    title: "📈 CRM: the Pipeline",
+    body: "CRM → Pipeline now has opportunities: a board from Lead, Enquiry, Survey and Quote to Negotiation (one stage at a time on a phone) and a list, with filters for owner, team, category, stage and close date. Add one for a client or a new prospect, set the next action (it shows on Today, My Work and Needs attention), move it along and mark it won or lost with the reason. Value, cost, margin and discounts are in Pricing, only for people with a pricing grant — and the forecast only adds up values you may see. A won opportunity becomes the client, site, project and ticket in one go, without typing it twice.",
+    help: "/help#pipeline",
+    minRole: "manager",
+  },
+  {
     id: "2027-01-03-crm-base",
     date: "2027-01-03",
     title: "🤝 CRM: clients, notes and follow-ups",
