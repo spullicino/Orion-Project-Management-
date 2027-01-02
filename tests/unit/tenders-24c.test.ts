@@ -250,7 +250,7 @@ describe("Prompt 24C — the app", () => {
     const sw = src("public/sw.js");
     expect(sw).toContain(`const SKIP_OFFLINE = 'name="orion-offline" content="skip"';`);
     expect(sw).toMatch(/if \(html\.includes\(SKIP_OFFLINE\)[^\n]*\) return \(await caches\.open\(PAGES\)\)\.delete\(pageKey\(url\)\);/);
-    expect(sw).toContain("const SKIP_PATHS = /^\\/(tenders|crm)(\\/|$)/;");
+    expect(sw).toContain("const SKIP_PATHS = /^\\/(tenders|crm|q)(\\/|$)/;");
     for (const p of ["src/app/(app)/tenders/page.tsx", "src/app/(app)/tenders/[id]/page.tsx", "src/app/(app)/tenders/import/page.tsx", "src/app/(app)/crm/page.tsx", "src/app/(app)/crm/opportunities/[id]/page.tsx"]) {
       expect(src(p), p).toContain("<meta name={SKIP_OFFLINE_META.name} content={SKIP_OFFLINE_META.content} />");
     }
@@ -270,7 +270,7 @@ describe("Prompt 24C — the app", () => {
     expect(CATEGORIES.some((c) => c.key === "tenders")).toBe(true);
     for (const e of ["tender", "tender person", "tender file", "tender pricing", "tender import"]) expect(AUDIT_ENTITIES.some((x) => x.value === e), e).toBe(true);
     expect(describeAudit({ action: "downloaded", entity: "tender file", title: "spec.pdf · TND-3", changes: {} })).toBe("downloaded “spec.pdf · TND-3”");
-    expect(WHATS_NEW.findIndex((w) => w.id === "2027-01-05-tender-inbox")).toBeLessThan(4);
+    expect(WHATS_NEW.findIndex((w) => w.id === "2027-01-05-tender-inbox")).toBeLessThan(5);
     expect(WHATS_NEW.find((w) => w.id === "2027-01-05-tender-inbox")).toMatchObject({ help: "/help#tenders" });
     expect(HELP_TOPICS.find((t) => t.id === "tenders")?.guides.map((g) => g.title).slice(0, 5)).toEqual(["Bring tenders in", "Who gets it", "Decide: Accept, Reject or Watch", "Deadlines and reminders", "Files, contacts, notes and pricing"]);
     expect(HELP_TOPICS.find((t) => t.id === "tender-account")?.guides.some((g) => g.title === "Working on a tender")).toBe(true);

@@ -1343,9 +1343,46 @@ export type Database = {
       quote_totals: { Args: { p_revision: string }; Returns: unknown };
       quote_summaries: {
         Args: { p_ids: string[] };
-        Returns: { id: string; edit: boolean; pricing_view: boolean; pricing_edit: boolean; cost_view: boolean; sell_excl: number | null; sell_incl: number | null }[];
+        Returns: { id: string; edit: boolean; pricing_view: boolean; pricing_edit: boolean; cost_view: boolean; sell_excl: number | null; sell_incl: number | null; manage?: boolean }[];
       };
       search_quotes: { Args: { p_q: string; p_limit?: number }; Returns: { kind: string; id: string; title: string; subtitle: string | null; link: string; score: number }[] };
+      // 25B (database update 0081)
+      quote_workflow: { Args: { p_revision: string }; Returns: unknown };
+      quote_request_approval: { Args: { p_revision: string; p_version: number; p_note?: string | null }; Returns: string };
+      quote_decide_approval: { Args: { p_approval: string; p_decision: string; p_note?: string | null }; Returns: undefined };
+      quote_back_to_draft: { Args: { p_revision: string; p_note?: string | null }; Returns: undefined };
+      quote_approvals_waiting: { Args: Record<string, never>; Returns: string[] };
+      quote_pdf_doc: { Args: { p_revision: string }; Returns: unknown };
+      quote_send_prepare: { Args: { p_revision: string }; Returns: unknown };
+      quote_send_commit: {
+        Args: {
+          p_revision: string;
+          p_hash: string;
+          p_pdf_path: string;
+          p_pdf_sha256: string;
+          p_pdf_bytes: number;
+          p_channel: string;
+          p_name?: string | null;
+          p_email?: string | null;
+          p_message?: string | null;
+          p_follow_up?: string | null;
+        };
+        Returns: unknown;
+      };
+      quote_share: { Args: { p_revision: string; p_channel: string; p_name?: string | null; p_email?: string | null; p_message?: string | null }; Returns: unknown };
+      quote_send_email_result: { Args: { p_send: string; p_ok: boolean; p_error?: string | null }; Returns: undefined };
+      quote_link_token: { Args: { p_revision: string }; Returns: string | null };
+      quote_link_revoke: { Args: { p_revision: string }; Returns: undefined };
+      quote_link_open: { Args: { p_token: string; p_count?: boolean }; Returns: unknown };
+      quote_link_file: { Args: { p_token: string; p_file?: string | null }; Returns: { storage_path: string; file_name: string }[] };
+      quote_attachment_add: {
+        Args: { p_revision: string; p_path: string; p_name: string; p_kind?: string; p_size?: number | null; p_visible?: boolean };
+        Returns: string;
+      };
+      quote_attachment_update: { Args: { p_file: string; p_visible: boolean; p_kind?: string | null }; Returns: undefined };
+      quote_attachment_remove: { Args: { p_file: string }; Returns: string | null };
+      quote_attachment_download: { Args: { p_file: string }; Returns: { storage_path: string; file_name: string }[] };
+      quote_record_reminder: { Args: { p_quote: string; p_channel: string; p_note?: string | null }; Returns: undefined };
       client_contacts: {
         Args: { p_ids?: string[] | null };
         Returns: { id: string; contact_name: string | null; contact_email: string | null; contact_phone: string | null; notes: string | null }[];

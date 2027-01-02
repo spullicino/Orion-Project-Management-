@@ -21,8 +21,8 @@ export function revLetter(seq: number): string {
   return String.fromCharCode(64 + Math.floor((seq - 1) / 26)) + String.fromCharCode(65 + ((seq - 1) % 26));
 }
 
-export type QuoteStatus = "draft" | "withdrawn";
-export const QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = { draft: "Draft", withdrawn: "Withdrawn" };
+export type QuoteStatus = "draft" | "sent" | "withdrawn";
+export const QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = { draft: "Draft", sent: "Sent", withdrawn: "Withdrawn" };
 
 export const LINE_KINDS = ["material", "labour", "subcontract", "equipment", "provisional_sum", "note"] as const;
 export type LineKind = (typeof LINE_KINDS)[number];

@@ -13,6 +13,7 @@ const PUBLIC_PATHS = [
   "/forgot-password",
   "/auth", // callback, confirm, sign-out, set-password (which checks its own session)
   "/share", // client read-only Gantt links (phase 3)
+  "/q", // a client's quote link (25B): the 48-character token is checked by the database
   "/offline",
   "/api/cron", // checks its own secret (CRON_SECRET)
   "/api/tenders/import", // the write-only tender feed: checks its own token (Authorization: Bearer)

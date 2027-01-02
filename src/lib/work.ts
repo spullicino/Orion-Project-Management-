@@ -20,7 +20,7 @@ export const OVERDUE = "overdue";
 // ---------------------------------------------------------------------------
 // My Work
 // ---------------------------------------------------------------------------
-export type WorkType = "task" | "general" | "ticket" | "visit" | "maintenance" | "material" | "approval" | "todo" | "daily" | "follow_up" | "opportunity" | "tender";
+export type WorkType = "task" | "general" | "ticket" | "visit" | "maintenance" | "material" | "approval" | "todo" | "daily" | "follow_up" | "opportunity" | "tender" | "quote";
 export const WORK_TYPE_LABEL: Record<WorkType, string> = {
   task: "Task",
   general: "Task",
@@ -34,6 +34,7 @@ export const WORK_TYPE_LABEL: Record<WorkType, string> = {
   follow_up: "Follow-up",
   opportunity: "Opportunity",
   tender: "Tender",
+  quote: "Quote",
 };
 
 export type WorkItem = {

@@ -208,7 +208,7 @@ describe("Prompt 25A — in the app", () => {
     expect(src("src/components/layout/search.tsx")).toContain('supabase.rpc("search_quotes"');
   });
   it("help and What's new", () => {
-    expect(WHATS_NEW[0]).toMatchObject({ id: "2027-01-08-quotes-builder", help: "/help#quotes", minRole: "manager" });
+    expect(WHATS_NEW.find((w) => w.id === "2027-01-08-quotes-builder")).toMatchObject({ id: "2027-01-08-quotes-builder", help: "/help#quotes", minRole: "manager" });
     expect(HELP_TOPICS.some((t) => t.id === "quotes")).toBe(true);
   });
 });

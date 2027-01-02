@@ -1,11 +1,11 @@
-import { BellRing, Building2, ChartNoAxesColumn, ChevronRight, Gavel, type LucideIcon } from "lucide-react";
+import { BellRing, Building2, ChartNoAxesColumn, ChevronRight, FileText, Gavel, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import type { HubTile } from "@/lib/data/crm-hub";
 import { maltaWhen } from "@/lib/crm";
 import { cn } from "@/lib/utils";
 
-const ICON: Record<HubTile["key"], LucideIcon> = { tenders: Gavel, follow_ups: BellRing, opportunities: ChartNoAxesColumn, no_owner: Building2 };
+const ICON: Record<HubTile["key"], LucideIcon> = { tenders: Gavel, follow_ups: BellRing, opportunities: ChartNoAxesColumn, quotes: FileText, no_owner: Building2 };
 
 /**
  * CRM next actions (24E), on Today and My Work: one card per thing waiting for you — a count that opens

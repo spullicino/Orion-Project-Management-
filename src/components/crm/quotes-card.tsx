@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { QuoteListItem } from "@/lib/data/quotes";
-import { QUOTE_STATUS_LABEL, money, quoteRef } from "@/lib/quotes";
+import { DISPLAY_STATUS_LABEL } from "@/lib/quote-send";
+import { money, quoteRef } from "@/lib/quotes";
 import { cn } from "@/lib/utils";
 
 /** The quotes of an opportunity or a client (database update 0080), with New quote for people who may add one. */
@@ -34,7 +35,7 @@ export function QuotesCard({ quotes, newHref, className }: { quotes: QuoteListIt
                   {q.rev && <span className="text-sm text-muted-foreground">rev {q.rev}</span>}
                   <span className="min-w-0 flex-1 truncate text-sm">{q.title}</span>
                   {q.summary?.pricing_view && <span className="text-sm tabular-nums">{money(q.summary.sell_excl)}</span>}
-                  <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", q.status === "draft" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>{QUOTE_STATUS_LABEL[q.status]}</span>
+                  <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", q.display === "withdrawn" ? "bg-muted text-muted-foreground" : q.display === "expired" ? "bg-amber-100 text-amber-900" : "bg-primary/10 text-primary")}>{DISPLAY_STATUS_LABEL[q.display]}</span>
                 </Link>
               </li>
             ))}

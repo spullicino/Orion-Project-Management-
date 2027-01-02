@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-09-quotes-sending",
+    date: "2027-01-09",
+    title: "📨 Quotes: approval, PDF and sending to the client",
+    body: "A quote with a discount over the limit, a margin under it or a value over €50,000 excl. VAT (provisional limits) now needs approval before it is sent: Ask for approval, and approvers see it in their Inbox and My Work to Approve, Ask for changes or Reject with a reason — nobody approves their own quote. Preview PDF shows the customer's version (marked DRAFT): options, sections, totals excl. VAT / VAT / incl. VAT, milestones, terms and the documents listed — never costs or margin. Send to client emails the PDF with a secure link, or shares it by WhatsApp, a copied link or a download; the sent revision is locked and stored exactly as sent, the opportunity moves to Quoted with a follow-up, and you see when the client opens it. Expiring quotes appear in Today and My Work to remind the client. Files can be added with a Customer can see switch, and CRM → Quote terms keeps standard wording to insert. Sending stays off until an administrator enters and confirms the company details in Admin → Company & PDF and the accountant has signed off the VAT rates.",
+    help: "/help#quotes",
+    minRole: "manager",
+  },
+  {
     id: "2027-01-08-quotes-builder",
     date: "2027-01-08",
     title: "🧾 Quotes: build a quote for an opportunity",

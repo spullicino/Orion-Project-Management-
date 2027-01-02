@@ -106,7 +106,7 @@ export const PREF_GROUPS: PrefGroup[] = [
 // Categories: the Type filter on the Inbox and Notifications (the same words as Profile's groups)
 // ---------------------------------------------------------------------------
 
-export type Category = "tickets" | "tasks" | "materials" | "attendance" | "chats" | "daily" | "people" | "tenders" | "system";
+export type Category = "tickets" | "tasks" | "materials" | "attendance" | "chats" | "daily" | "people" | "tenders" | "quotes" | "system";
 export const CATEGORIES: { key: Category; label: string }[] = [
   { key: "tickets", label: "Tickets & visits" },
   { key: "tasks", label: "Tasks" },
@@ -116,6 +116,7 @@ export const CATEGORIES: { key: Category; label: string }[] = [
   { key: "daily", label: "Daily updates" },
   { key: "people", label: "New users" },
   { key: "tenders", label: "Tenders" },
+  { key: "quotes", label: "Quotes" },
   { key: "system", label: "System" },
 ];
 export const pickCategory = (v: string | undefined | null) => CATEGORIES.find((c) => c.key === v)?.key ?? null;
@@ -140,6 +141,8 @@ export function categoryOf(type: string, link?: string | null): Category {
   if (head === "daily") return "daily";
   // Tender Inbox (database update 0078): tender_new, tender_updated, tender_deadline…
   if (type.startsWith("tender")) return "tenders";
+  // Quotes (database update 0081): quote_approval, quote_decision, quote_viewed, quote_status.
+  if (type.startsWith("quote")) return "quotes";
   return "system";
 }
 

@@ -3,13 +3,14 @@ import { endOfMaltaDay } from "@/lib/tenders";
 import { tenderRef } from "@/lib/tenders";
 import { oppRef, OPEN_STAGES } from "@/lib/opportunities";
 import type { ModuleLevel } from "@/lib/modules";
+import { expiryState, needsChasing } from "@/lib/quote-send";
 import type { createClient } from "@/lib/supabase/server";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
 
 /** One tile of the CRM next actions (Today and My Work). `top` is the most urgent thing in it. */
 export type HubTile = {
-  key: "tenders" | "follow_ups" | "opportunities" | "no_owner";
+  key: "tenders" | "follow_ups" | "opportunities" | "quotes" | "no_owner";
   label: string;
   count: number;
   href: string;
@@ -71,9 +72,47 @@ export async function loadCrmHub(supabase: Db, me: string, level: ModuleLevel | 
     const o = opps.data?.[0];
     tiles.push({ key: "opportunities", label: "Opportunities to chase", count: opps.count ?? 0, href: "/crm?owner=me", top: o ? { title: `${oppRef(o.number)} · ${o.title}`, detail: o.next_action, href: `/crm/opportunities/${o.id}`, due: o.next_action_at } : null });
   }
+  const quotes = await quoteTile(supabase, me, nowMs).catch(() => null);
+  if (quotes) tiles.push(quotes);
   if (noOwner && !noOwner.error && (noOwner.count ?? 0) > 0) {
     const c = noOwner.data?.[0];
     tiles.push({ key: "no_owner", label: "Clients with no owner", count: noOwner.count ?? 0, href: "/clients?filter=no_owner", top: c ? { title: c.name, detail: "Set an owner", href: `/clients/${c.id}`, due: null } : null });
   }
   return tiles;
+}
+
+/**
+ * Quotes (database update 0081): approvals waiting for me, and my sent quotes that are expiring or expired
+ * (quiet for 3 days after a reminder). null when there's nothing, or before 0081.
+ */
+async function quoteTile(supabase: Db, me: string, nowMs: number): Promise<HubTile | null> {
+  const [waiting, mine] = await Promise.all([
+    supabase.rpc("quote_approvals_waiting"),
+    supabase.from("quotes").select("id, number, title, status, sent_revision_id, last_reminded_at").eq("owner_id", me).eq("status", "sent").limit(200),
+  ]);
+  if (waiting.error && mine.error) return null;
+  const approvals = waiting.error ? [] : ((waiting.data ?? []) as unknown as string[]).map(String);
+  const sent = (mine.error ? [] : (mine.data ?? [])) as { id: string; number: number; title: string; status: string; sent_revision_id: string | null; last_reminded_at: string | null }[];
+  const revIds = sent.map((q) => q.sent_revision_id).filter((x): x is string => !!x);
+  const revs = revIds.length ? await supabase.from("quote_revisions").select("id, rev, valid_until").in("id", revIds) : { data: [] };
+  const rm = new Map(((revs.data ?? []) as { id: string; rev: string; valid_until: string | null }[]).map((r) => [r.id, r]));
+  const chase = sent
+    .map((q) => ({ q, r: q.sent_revision_id ? rm.get(q.sent_revision_id) : undefined }))
+    .filter((x) => x.r && needsChasing({ status: x.q.status, valid_until: x.r.valid_until, last_reminded_at: x.q.last_reminded_at }, nowMs))
+    .sort((a, b) => (a.r!.valid_until ?? "").localeCompare(b.r!.valid_until ?? ""));
+  const count = approvals.length + chase.length;
+  if (!count) return null;
+  let top: HubTile["top"] = null;
+  if (approvals.length) {
+    const res = await supabase.from("quote_approvals").select("quote_id, requested_at, quotes(number, title)").eq("id", approvals[0]).maybeSingle();
+    const data = res.data as unknown as { quote_id: string; quotes: { number: number; title: string } | null } | null;
+    const q = data?.quotes ?? null;
+    if (data) top = { title: `Approve QUO-${q?.number ?? "?"}${q ? ` · ${q.title}` : ""}`, detail: "Waiting for your approval", href: `/crm/quotes/${data.quote_id}`, due: null };
+  } else {
+    const c = chase[0];
+    const until = c.r!.valid_until ? new Date(`${c.r!.valid_until}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/Malta" }) : "";
+    const expired = expiryState(c.r!.valid_until, nowMs) === "expired";
+    top = { title: `QUO-${c.q.number} · ${c.q.title}`, detail: expired ? `Expired ${until} — remind the client or revise it` : `Valid until ${until} — remind the client`, href: `/crm/quotes/${c.q.id}`, due: null };
+  }
+  return { key: "quotes", label: approvals.length && chase.length ? "Quotes to approve or chase" : approvals.length ? "Quotes to approve" : "Quotes to chase", count, href: approvals.length ? "/inbox" : "/crm/quotes", top };
 }

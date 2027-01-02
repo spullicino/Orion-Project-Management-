@@ -21,11 +21,11 @@ describe("Prompt 24E — CRM menu (computers and phones)", () => {
     }
   });
 
-  it("CRM setup: Data quality only for CRM managers; Work categories for everyone with CRM", () => {
-    expect(sidebarGroups(CRM_MGR).find((g) => g.key === "crmsetup")?.items.map((i) => i.label)).toEqual(["Data quality", "Work categories"]);
-    expect(sidebarGroups(MGR).find((g) => g.key === "crmsetup")?.items.map((i) => i.label)).toEqual(["Work categories"]);
-    expect(labels(CRM_MGR, "crmsetup")).toEqual(["Data quality", "Work categories"]);
-    expect(labels(MGR, "crmsetup")).toEqual(["Work categories"]);
+  it("CRM setup: Data quality only for CRM managers; Work categories and Quote terms (25B) for everyone with CRM", () => {
+    expect(sidebarGroups(CRM_MGR).find((g) => g.key === "crmsetup")?.items.map((i) => i.label)).toEqual(["Data quality", "Work categories", "Quote terms"]);
+    expect(sidebarGroups(MGR).find((g) => g.key === "crmsetup")?.items.map((i) => i.label)).toEqual(["Work categories", "Quote terms"]);
+    expect(labels(CRM_MGR, "crmsetup")).toEqual(["Data quality", "Work categories", "Quote terms"]);
+    expect(labels(MGR, "crmsetup")).toEqual(["Work categories", "Quote terms"]);
   });
 
   it("their pages light their own item (not Pipeline)", () => {

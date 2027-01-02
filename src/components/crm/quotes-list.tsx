@@ -10,24 +10,27 @@ import { FilterChips } from "@/components/ui/filter-chips";
 import { Input } from "@/components/ui/input";
 import type { QuoteListItem } from "@/lib/data/quotes";
 import { oppRef } from "@/lib/opportunities";
-import { QUOTE_STATUS_LABEL, money, quoteMatches, quoteRef } from "@/lib/quotes";
+import { DISPLAY_STATUS_LABEL, type DisplayStatus } from "@/lib/quote-send";
+import { money, quoteMatches, quoteRef } from "@/lib/quotes";
 import { cn } from "@/lib/utils";
 
-type Show = "draft" | "withdrawn" | "all";
+type Show = "open" | "pending_approval" | "sent" | "expired" | "withdrawn" | "all";
 
 export function QuotesList({ quotes, me, canAdd }: { quotes: QuoteListItem[]; me: string; canAdd: boolean }) {
-  const [show, setShow] = useState<Show>("draft");
+  const [show, setShow] = useState<Show>("open");
   const [mine, setMine] = useState(false);
   const [q, setQ] = useState("");
-  const counts = useMemo(() => ({ draft: quotes.filter((x) => x.status === "draft").length, withdrawn: quotes.filter((x) => x.status === "withdrawn").length }), [quotes]);
-  const shown = quotes.filter((x) => (show === "all" || x.status === show) && (!mine || x.owner_id === me) && quoteMatches(x, q));
+  const inShow = (x: QuoteListItem, s: Show) =>
+    s === "all" || (s === "open" ? x.display !== "withdrawn" : s === "sent" ? x.display === "sent" || x.display === "expired" : x.display === s);
+  const counts = useMemo(() => Object.fromEntries((["open", "pending_approval", "sent", "expired", "withdrawn"] as const).map((s) => [s, quotes.filter((x) => inShow(x, s)).length])) as Record<Exclude<Show, "all">, number>, [quotes]);
+  const shown = quotes.filter((x) => inShow(x, show) && (!mine || x.owner_id === me) && quoteMatches(x, q));
   const anyPrice = quotes.some((x) => x.summary?.pricing_view);
 
   return (
     <>
       <PageHeader
         title="Quotes"
-        description="Draft quotes for your opportunities. Sending, approval and the customer's answer come later."
+        description="Quotes for your opportunities: build, get approval where needed, and send the client a PDF and link."
         actions={
           canAdd ? (
             <Button asChild className="h-11">
@@ -47,9 +50,12 @@ export function QuotesList({ quotes, me, canAdd }: { quotes: QuoteListItem[]; me
           <FilterChips<Show>
             label="Quote status"
             value={show}
-            onChange={(v) => setShow(v ?? "draft")}
+            onChange={(v) => setShow(v ?? "open")}
             options={[
-              { value: "draft", label: "Draft", count: counts.draft },
+              { value: "open", label: "Open", count: counts.open },
+              { value: "pending_approval", label: "Waiting for approval", count: counts.pending_approval },
+              { value: "sent", label: "Sent", count: counts.sent },
+              { value: "expired", label: "Expired", count: counts.expired },
               { value: "withdrawn", label: "Withdrawn", count: counts.withdrawn },
               { value: "all", label: "All", count: quotes.length },
             ]}
@@ -100,7 +106,7 @@ export function QuotesList({ quotes, me, canAdd }: { quotes: QuoteListItem[]; me
                     <td className="px-3 py-2">{x.valid_until ? new Date(`${x.valid_until}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—"}</td>
                     {anyPrice && <td className="px-3 py-2 text-right tabular-nums">{x.summary?.pricing_view ? money(x.summary.sell_excl) : ""}</td>}
                     <td className="px-3 py-2">
-                      <StatusPill status={x.status} />
+                      <StatusPill status={x.display} />
                     </td>
                   </tr>
                 ))}
@@ -121,7 +127,7 @@ export function QuotesList({ quotes, me, canAdd }: { quotes: QuoteListItem[]; me
                       <div className="break-words font-medium">{x.title}</div>
                       <div className="text-sm text-muted-foreground">{[x.customerName, x.oppNumber ? oppRef(x.oppNumber) : null].filter(Boolean).join(" · ")}</div>
                     </div>
-                    <StatusPill status={x.status} />
+                    <StatusPill status={x.display} />
                   </div>
                   {x.summary?.pricing_view && <div className="mt-2 text-sm tabular-nums">{money(x.summary.sell_excl)} excl. VAT</div>}
                 </Link>
@@ -134,10 +140,18 @@ export function QuotesList({ quotes, me, canAdd }: { quotes: QuoteListItem[]; me
   );
 }
 
-function StatusPill({ status }: { status: QuoteListItem["status"] }) {
+const PILL: Record<DisplayStatus, string> = {
+  draft: "bg-primary/10 text-primary",
+  pending_approval: "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200",
+  approved: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
+  sent: "bg-emerald-600 text-white",
+  expired: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+  withdrawn: "bg-muted text-muted-foreground",
+};
+function StatusPill({ status }: { status: DisplayStatus }) {
   return (
-    <span className={cn("inline-flex shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", status === "draft" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>
-      {QUOTE_STATUS_LABEL[status]}
+    <span className={cn("inline-flex shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", PILL[status])} data-status={status}>
+      {DISPLAY_STATUS_LABEL[status]}
     </span>
   );
 }

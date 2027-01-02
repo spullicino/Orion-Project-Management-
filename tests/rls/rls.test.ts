@@ -2884,7 +2884,8 @@ describe("Time & Attendance: leave", () => {
       const b = (await db.query<Row>(`select public.ta_leave_balance('${USERS.tech1}', 2026) as b`))[0].b as Row;
       expect(b).toMatchObject({ allowance: 192, adjustments: 0, remaining: 184 });
       await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.tech1}","role":"authenticated"}', true)`);
-      expect((await db.query<Row>("select title from public.notifications where type = 'leave.decision' order by created_at"))[0].title).toMatch(/approved for 1 of 2 days/);
+      // One transaction: every notification has the same created_at, so no order — look for it among them.
+      expect((await db.query<Row>("select title from public.notifications where type = 'leave.decision'")).map((r) => r.title)).toContainEqual(expect.stringMatching(/approved for 1 of 2 days/));
     });
     await withSetup(setup, USERS.tech1, async (db) => {
       const [{ id }] = await db.query<Row>(ask(USERS.tech1));
@@ -3734,8 +3735,9 @@ describe("Leave: managers add, approve at once and change leave (0058)", () => {
       expect(await db.fails(`select public.ta_cancel_leave_days('${id}', array['2027-01-15']::date[])`)).toMatch(/Choose the days/);
       expect(await db.query<Row>(`select public.ta_cancel_leave_days('${id}', array['2027-01-11','2027-01-12','2027-01-13']::date[]) as s`)).toEqual([{ s: "cancelled" }]);
       await db.query(as(USERS.tech1));
-      const titles = (await db.query<Row>("select title from public.notifications where type = 'leave.decision' order by created_at")).map((r) => r.title);
-      expect(titles.slice(1)).toEqual(["2 days of your annual leave cancelled", "Your annual leave was cancelled"]);
+      // One transaction: the same created_at for all three, so compare them as a set.
+      const titles = (await db.query<Row>("select title from public.notifications where type = 'leave.decision'")).map((r) => r.title as string);
+      expect(titles.sort()).toEqual(["2 days of your annual leave cancelled", "Mark Borg added your annual leave (approved)", "Your annual leave was cancelled"]);
     });
     await withSetup(setup, USERS.basic, async (db) => {
       expect(await db.fails(`select public.ta_cancel_leave_days(gen_random_uuid(), '{}')`)).toMatch(/Only Time & Attendance managers/);
@@ -6237,5 +6239,255 @@ describe("Quotes, step 1: quotes, revisions and the builder (0080)", () => {
       expect(audit).not.toMatch(/250|12300|180|8960/);
       expect(JSON.stringify(await db.query("select * from public.quote_events"))).not.toMatch(/250|12300|180/);
     });
+  });
+});
+
+describe("Quotes, step 2: approval, company details, sending and the client's link (0081)", () => {
+  type Row = Record<string, unknown>;
+  type Q = { query: <T = Row>(s: string, p?: unknown[]) => Promise<T[]>; fails: (s: string, p?: unknown[]) => Promise<string | null> };
+  const TO = "00000000-0000-4000-8000-0000000000e1";
+  const ACME = "81000000-0000-4000-8000-0000000000a1";
+  const O1 = "81000000-0000-4000-8000-000000000001"; // admin's CCTV lead at Acme
+  const claims = (u: string) => `select set_config('request.jwt.claims', '{"sub":"${u}","role":"authenticated"}', true);`;
+  const grant = (u: string, perm: string, type = "category", id = "cctv") =>
+    `insert into public.access_grants (user_id, permission, scope_type, scope_id, reason) values ('${u}', '${perm}', '${type}', '${id}', 'Quotes 2');`;
+  const rev = `(select current_revision_id from public.quotes where number = 8201)`;
+  const world = `
+    insert into auth.users (id, email, raw_user_meta_data) values ('${TO}', 'tara@specialist.test', '{"full_name":"Tara Tender"}');
+    update public.profiles set status = 'active', account_kind = 'tender_only' where id = '${TO}';
+    insert into public.as_customers (id, name, address, created_by) values ('${ACME}', 'Acme Hotels', 'Sliema', '${USERS.admin}');
+    insert into public.crm_opportunities (id, number, title, category_id, customer_id, owner_id, stage, created_by) values
+      ('${O1}', 8201, 'CCTV upgrade 40 cameras', 'cctv', '${ACME}', '${USERS.admin}', 'enquiry', '${USERS.admin}');
+    select setval('public.quote_number_seq', 8200, true);
+    ${claims(USERS.admin)}
+    select public.quote_create('${O1}');
+    do $$ declare r uuid; s uuid; begin
+      select q.current_revision_id into r from public.quotes q where q.number = 8201;
+      select id into s from public.quote_sections where revision_id = r;
+      perform public.quote_save(r, 1, jsonb_build_object('lines', jsonb_build_array(
+        jsonb_build_object('id', gen_random_uuid(), 'section_id', s, 'position', 0, 'kind', 'material', 'description', 'Camera 4MP', 'qty', 40, 'unit', 'pcs',
+                           'unit_sell', 250, 'discount_pct', 5, 'unit_cost', 180, 'supplier', 'Hikvision'),
+        jsonb_build_object('id', gen_random_uuid(), 'section_id', s, 'position', 1, 'kind', 'labour', 'description', 'Install', 'qty', 80, 'unit', 'h',
+                           'unit_sell', 35, 'vat_code', 'R7', 'unit_cost', 22))));
+    end $$;
+    -- Provisional thresholds tightened so this quote needs approving (its 5% discount is over 4%).
+    update public.quote_thresholds set max_discount_pct = 4 where category_id is null;`;
+  const seesCctv = `${grant(USERS.manager, "opportunity.view")} ${grant(USERS.manager, "pricing.view")}`;
+  const approver = `${seesCctv} ${grant(USERS.manager, "quote.approve")}`;
+  const ready = `
+    update public.company_settings set registered_name = 'Test Company Ltd', vat_number = 'MT-TEST', address = 'Test address', details_confirmed_at = now(), vat_signed_off_at = now();
+    update public.company_settings set sending_enabled = true;`;
+  const version = async (db: Q) => Number((await db.query<Row>(`select version from public.quote_revisions where id = ${rev}`))[0].version);
+  const wf = async (db: Q) => (await db.query<Row>(`select public.quote_workflow(${rev}) as w`))[0].w as Row;
+  // Sent by the admin (the server makes and stores the PDF between the two steps).
+  const send = `
+    ${claims(USERS.admin)}
+    do $$ declare p jsonb; begin
+      p := public.quote_send_prepare(${rev});
+      perform public.quote_send_commit(${rev}, p ->> 'hash', (p ->> 'quote_id') || '/sent/A.pdf', repeat('a', 64), 1000, 'email', 'Jo', 'jo@acme.test', 'Hello', current_date + 3);
+    end $$;`;
+  const approved = `${world} ${approver}
+    ${claims(USERS.admin)}
+    select public.quote_request_approval(${rev}, (select version from public.quote_revisions where id = ${rev}), 'Please check');
+    ${claims(USERS.manager)}
+    select public.quote_decide_approval((select id from public.quote_approvals where status = 'pending'), 'approved', null);`;
+
+  it("approval: the rules decide, nobody approves their own, approvers are told without amounts, and it's locked while waiting", async () => {
+    await withSetup(world, USERS.admin, async (db) => {
+      expect((await wf(db)).reasons).toEqual(["discount"]);
+      // Only the admin could approve — and they're asking.
+      expect(await db.fails(`select public.quote_request_approval(${rev}, ${await version(db)}, null)`)).toMatch(/Nobody else may approve/);
+    });
+    // quote.approve without seeing the prices isn't enough.
+    await withSetup(`${world} ${grant(USERS.manager, "opportunity.view")} ${grant(USERS.manager, "quote.approve")}`, USERS.admin, async (db) => {
+      expect(await db.fails(`select public.quote_request_approval(${rev}, ${await version(db)}, null)`)).toMatch(/Nobody else may approve/);
+    });
+    await withSetup(`${world} ${approver}`, USERS.admin, async (db) => {
+      expect(await db.fails(`select public.quote_request_approval(${rev}, ${(await version(db)) - 1}, null)`)).toMatch(/Someone else changed/);
+      await db.query(`select public.quote_request_approval(${rev}, ${await version(db)}, 'Please check')`);
+      expect((await db.query<Row>(`select status from public.quote_revisions where id = ${rev}`))[0].status).toBe("pending_approval");
+      // Locked while waiting: the builder, and direct changes.
+      expect(await db.fails(`select public.quote_save(${rev}, ${await version(db)}, '{"revision":{"intro":"x"}}')`)).toMatch(/waiting for approval/);
+      expect(await db.fails(`select public.quote_decide_approval((select id from public.quote_approvals), 'approved', null)`)).toMatch(/someone else must decide/);
+      expect((await wf(db)).self_approval).toBe(true);
+      await db.query("reset role");
+      const n = await db.query<Row>("select user_id, title, body from public.notifications where type = 'quote_approval'");
+      expect(n).toEqual([{ user_id: USERS.manager, title: "Ada Azzopardi asks you to approve QUO-8201 rev A", body: "CCTV upgrade 40 cameras · discount over the limit" }]);
+      expect(`${n[0].title} ${n[0].body}`.replace("QUO-8201", "")).not.toMatch(/€|\d{3,}/);
+      expect(await db.fails(`update public.quote_revisions set intro = 'sneaky' where id = ${rev}`)).toMatch(/waiting for approval/);
+      expect(await db.fails(`update public.quote_lines set description = 'sneaky' where revision_id = ${rev}`)).toMatch(/locked/);
+    });
+    const waiting = `${world} ${approver} ${claims(USERS.admin)} select public.quote_request_approval(${rev}, (select version from public.quote_revisions where id = ${rev}), null);`;
+    await withSetup(waiting, USERS.manager, async (db) => {
+      expect(await count(db, "select 1 from public.quote_approvals_waiting()")).toBe(1);
+      const a = "(select id from public.quote_approvals where status = 'pending')";
+      expect(await db.fails(`select public.quote_decide_approval(${a}, 'rejected', ' ')`)).toMatch(/Say why/);
+      await db.query(`select public.quote_decide_approval(${a}, 'changes_requested', 'Discount too high')`);
+      expect((await db.query<Row>(`select status from public.quote_revisions where id = ${rev}`))[0].status).toBe("draft");
+      expect(await count(db, "select 1 from public.quote_approvals_waiting()")).toBe(0);
+    });
+    // Whoever changed the revision can't approve it, even with the right: they aren't asked, and it isn't in their Inbox.
+    await withSetup(`${world} ${approver} ${grant(USERS.manager, "quote.edit")} ${grant(USERS.manager, "pricing.edit")}
+      ${claims(USERS.manager)} select public.quote_save(${rev}, (select version from public.quote_revisions where id = ${rev}), '{"revision":{"intro":"Hello"}}');`, USERS.admin, async (db) => {
+      expect(await db.fails(`select public.quote_request_approval(${rev}, ${await version(db)}, null)`)).toMatch(/Nobody else may approve/);
+    });
+    // Approved → still locked; back to draft needs approving again.
+    await withSetup(approved, USERS.admin, async (db) => {
+      expect((await wf(db)).status).toBe("approved");
+      await db.query("reset role");
+      expect((await db.query<Row>("select user_id, title from public.notifications where type = 'quote_decision'"))).toEqual([{ user_id: USERS.admin, title: "Mark Borg approved QUO-8201 rev A" }]);
+      await db.query("set local role authenticated");
+      await db.query(`select public.quote_back_to_draft(${rev}, 'One more line')`);
+      expect((await wf(db)).blockers).toContain("It needs approving first");
+    });
+  });
+
+  it("company details: administrators only; sending stays off until confirmed and the VAT is signed off; changes turn it off", async () => {
+    await withSetup(`${world} ${seesCctv}`, USERS.manager, async (db) => {
+      expect(await count(db, "select 1 from public.company_settings")).toBe(1); // CRM reads them (they're on the PDF)
+      expect(await db.query("update public.company_settings set registered_name = 'Mine' returning id")).toEqual([]);
+    });
+    await withSetup(world, USERS.tech2, async (db) => expect(await count(db, "select 1 from public.company_settings")).toBe(0));
+    await withSetup(world, USERS.admin, async (db) => {
+      // Not confirmed yet: it stays off.
+      await db.query("update public.company_settings set sending_enabled = true");
+      expect((await db.query<Row>("select sending_enabled from public.company_settings"))[0].sending_enabled).toBe(false);
+      await db.query("reset role");
+      expect(await db.fails("update public.company_settings set sending_enabled = true, details_confirmed_at = now(), vat_signed_off_at = now()")).toMatch(/company_settings_sending/);
+      await db.query("set local role authenticated");
+      await db.query(ready);
+      expect((await db.query<Row>("select sending_enabled, details_confirmed_by, vat_signed_off_by from public.company_settings"))[0]).toEqual({ sending_enabled: true, details_confirmed_by: USERS.admin, vat_signed_off_by: USERS.admin });
+      await db.query("update public.company_settings set bank_iban = 'MT00TEST'");
+      expect((await db.query<Row>("select sending_enabled, details_confirmed_at from public.company_settings"))[0]).toEqual({ sending_enabled: false, details_confirmed_at: null });
+      await db.query(ready);
+      await db.query("update public.vat_rates set label = label || ' ' where code = 'R7'");
+      expect((await db.query<Row>("select sending_enabled, vat_signed_off_at from public.company_settings"))[0]).toEqual({ sending_enabled: false, vat_signed_off_at: null });
+      await db.query("reset role");
+      expect(await count(db, "select 1 from public.audit_log where entity = 'company settings'")).toBeGreaterThan(2);
+    });
+  });
+
+  it("sending: quote.send and the prices; a sent revision is locked for good; the pipeline follows; the link token stays secret", async () => {
+    await withSetup(`${approved} ${ready}`, USERS.manager, async (db) => {
+      expect((await wf(db)).blockers).toContain("You don't have permission to send quotes (Send quotes)");
+      expect(await db.fails(`select public.quote_send_prepare(${rev})`)).toMatch(/permission to send/);
+    });
+    await withSetup(approved, USERS.admin, async (db) => {
+      expect(await db.fails(`select public.quote_send_prepare(${rev})`)).toMatch(/Sending is turned off/);
+    });
+    await withSetup(`${approved} ${ready}`, USERS.admin, async (db) => {
+      const p = (await db.query<Row>(`select public.quote_send_prepare(${rev}) as p`))[0].p as { hash: string; quote_id: string; doc: Row };
+      expect(JSON.stringify(p.doc)).not.toMatch(/cost|supplier|Hikvision|margin/i);
+      expect(await db.fails(`select public.quote_send_commit(${rev}, $1, $2, $3, 10, 'link')`, [p.hash.replace(/./, "0"), `${p.quote_id}/sent/A.pdf`, "a".repeat(64)])).toMatch(/changed while the PDF/);
+      expect(await db.fails(`select public.quote_send_commit(${rev}, $1, $2, $3, 10, 'link')`, [p.hash, `${p.quote_id}/files/A.pdf`, "a".repeat(64)])).toMatch(/right place/);
+      expect(await db.fails(`select public.quote_send_commit(${rev}, $1, $2, $3, 10, 'email', 'Jo', 'not-an-email')`, [p.hash, `${p.quote_id}/sent/A.pdf`, "a".repeat(64)])).toMatch(/email address/);
+    });
+    await withSetup(`${approved} ${ready} ${send}`, USERS.admin, async (db) => {
+      expect((await db.query<Row>(`select status, frozen_at is not null as locked from public.quote_revisions where id = ${rev}`))[0]).toEqual({ status: "sent", locked: true });
+      expect((await db.query<Row>("select status from public.quotes where number = 8201"))[0].status).toBe("sent");
+      // Pipeline: Enquiry → Quoted, value from the Base option, next action to chase it.
+      expect((await db.query<Row>(`select o.stage, o.next_action, p.value::float, p.cost::float from public.crm_opportunities o join public.crm_opportunity_pricing p on p.opportunity_id = o.id where o.id = '${O1}'`))[0])
+        .toEqual({ stage: "quote", next_action: "Chase QUO-8201 rev A with the client", value: 12300, cost: 8960 });
+      expect(await db.fails(`select public.quote_save(${rev}, ${await version(db)}, '{"revision":{"intro":"x"}}')`)).toMatch(/locked/);
+      expect(await db.fails(`select public.quote_send_prepare(${rev})`)).toMatch(/already sent/);
+      expect(await db.fails("select token from public.quote_links")).toMatch(/permission denied/);
+      expect((await db.query<Row>(`select public.quote_link_token(${rev}) as t`))[0].t).toMatch(/^[0-9a-f]{48}$/);
+      await db.query("reset role");
+      for (const sql of [`update public.quote_revisions set intro = 'x' where id = ${rev}`, "update public.quote_sent_docs set pdf_sha256 = repeat('b', 64)", "delete from public.quote_sent_docs", "update public.quote_links set token = repeat('c', 48)", "delete from public.quotes where number = 8201"]) {
+        expect(await db.fails(sql), sql).toMatch(/locked|can't be changed|only be turned off|withdraw it instead/);
+      }
+      expect(await count(db, "select 1 from public.audit_log where entity = 'quote' and action = 'sent'")).toBe(1);
+      // A new revision starts from the sent one, which stays as sent.
+      await db.query(`${claims(USERS.admin)} select public.quote_new_revision((select id from public.quotes where number = 8201), 'Client asked')`);
+      expect(await db.query<Row>("select r.rev, r.status from public.quote_revisions r join public.quotes q on q.id = r.quote_id where q.number = 8201 order by r.seq")).toEqual([{ rev: "A", status: "sent" }, { rev: "B", status: "draft" }]);
+    });
+    // What was sent carries prices: pricing.view. The token: only people who may send.
+    await withSetup(`${approved} ${ready} ${send}`, USERS.manager, async (db) => {
+      expect(await count(db, "select 1 from public.quote_sent_docs")).toBe(1);
+      expect(await count(db, "select 1 from public.quote_links")).toBe(1);
+      expect((await db.query<Row>(`select public.quote_link_token(${rev}) as t`))[0].t).toBeNull();
+      expect(await db.fails(`select public.quote_share(${rev}, 'link')`)).toMatch(/permission to send/);
+    });
+    await withSetup(`${approved} ${ready} ${send} ${grant(USERS.manager, "opportunity.view")}`, USERS.manager, async (db) => {
+      await db.query("reset role");
+      await db.query(`delete from public.access_grants where user_id = '${USERS.manager}' and permission = 'pricing.view'`);
+      await db.query("set local role authenticated");
+      expect(await count(db, "select 1 from public.quote_sent_docs")).toBe(0);
+      expect(await count(db, "select 1 from public.quote_line_prices")).toBe(0);
+    });
+  });
+
+  it("the client's link: exactly what was sent, never a cost; views counted, the owner told once; withdrawn or turned off shows nothing", async () => {
+    const token = async (db: Q) => {
+      await db.query("reset role");
+      const t = (await db.query<Row>("select token from public.quote_links"))[0].token as string;
+      return t;
+    };
+    await withSetup(`${approved} ${ready} ${send}`, USERS.admin, async (db) => {
+      const t = await token(db);
+      await db.query("set local role anon");
+      await db.query(`select set_config('request.jwt.claims', '{"role":"anon"}', true)`);
+      for (const tbl of ["quotes", "quote_lines", "quote_line_prices", "quote_sent_docs", "company_settings"]) {
+        expect(await db.fails(`select 1 from public.${tbl}`), tbl).toMatch(/permission denied/);
+      }
+      const open = (await db.query<Row>("select public.quote_link_open($1, true) as o", [t]))[0].o as Row;
+      expect(JSON.stringify(open)).not.toMatch(/cost|supplier|Hikvision|margin/i);
+      expect(open).toMatchObject({ expired: false, replaced_by: null, files: [] });
+      expect((open.doc as Row).options).toHaveLength(1);
+      await db.query("select public.quote_link_open($1, true)", [t]);
+      expect((await db.query<Row>("select public.quote_link_open($1, true) as o", ["0".repeat(48)]))[0].o).toBeNull();
+      expect((await db.query<Row>("select public.quote_link_open($1, true) as o", ["not-a-token"]))[0].o).toBeNull();
+      expect(await db.query<Row>("select file_name from public.quote_link_file($1, null)", [t])).toEqual([{ file_name: "QUO-8201-A.pdf" }]);
+      await db.query("reset role");
+      expect((await db.query<Row>("select view_count, first_viewed_at is not null as seen from public.quote_links"))[0]).toEqual({ view_count: 2, seen: true });
+      expect(await db.query<Row>("select user_id, title from public.notifications where type = 'quote_viewed'")).toEqual([{ user_id: USERS.admin, title: "The client opened QUO-8201 rev A" }]);
+      // Withdrawn: nothing. Reopened: back. Turned off: nothing.
+      await db.query(`${claims(USERS.admin)} set local role authenticated`);
+      await db.query("select public.quote_set_status((select id from public.quotes where number = 8201), 'withdrawn', null)");
+      expect((await db.query<Row>("select public.quote_link_open($1, false) as o", [t]))[0].o).toBeNull();
+      expect((await db.query<Row>(`select next_action from public.crm_opportunities where id = '${O1}'`))[0].next_action).toBe("QUO-8201 was withdrawn — decide the next step");
+      await db.query("select public.quote_set_status((select id from public.quotes where number = 8201), 'draft', null)");
+      expect((await db.query<Row>("select status from public.quotes where number = 8201"))[0].status).toBe("sent");
+      expect((await db.query<Row>("select public.quote_link_open($1, false) as o", [t]))[0].o).not.toBeNull();
+      await db.query(`select public.quote_link_revoke(${rev})`);
+      expect((await db.query<Row>("select public.quote_link_open($1, false) as o", [t]))[0].o).toBeNull();
+    });
+  });
+
+  it("attachments: editors add them to a draft; only customer-visible ones reach the link; downloads are logged", async () => {
+    await withSetup(`${world} ${seesCctv}`, USERS.manager, async (db) => {
+      expect(await db.fails(`insert into storage.objects (bucket_id, name) values ('quotes', (select id from public.quotes where number = 8201) || '/files/x.pdf')`)).toMatch(/row-level security/);
+      expect(await db.fails(`select public.quote_attachment_add(${rev}, (select id from public.quotes where number = 8201) || '/files/x.pdf', 'x.pdf')`)).toMatch(/can't change/);
+    });
+    await withSetup(world, USERS.admin, async (db) => {
+      const q = (await db.query<Row>("select id from public.quotes where number = 8201"))[0].id as string;
+      await db.query(`insert into storage.objects (bucket_id, name) values ('quotes', '${q}/files/plan.pdf')`);
+      expect(await db.fails(`select public.quote_attachment_add(${rev}, 'elsewhere/files/plan.pdf', 'plan.pdf')`)).toMatch(/isn't this quote's/);
+      await db.query(`select public.quote_attachment_add(${rev}, '${q}/files/plan.pdf', 'Drawing.pdf', 'drawing', 1000, true)`);
+      await db.query(`select public.quote_attachment_add(${rev}, '${q}/files/internal.pdf', 'Supplier quote.pdf', 'other', 1000, false)`);
+      expect(await db.query<Row>(`select file_name from public.quote_attachment_download((select id from public.quote_attachments where name = 'Drawing.pdf'))`)).toEqual([{ file_name: "Drawing.pdf" }]);
+      await db.query("reset role");
+      expect(await count(db, "select 1 from public.audit_log where entity = 'quote file' and action = 'downloaded'")).toBe(1);
+      expect(((await db.query<Row>(`select app.quote_customer_doc(${rev}) as d`))[0].d as { attachments: Row[] }).attachments).toEqual([{ name: "Drawing.pdf", kind: "drawing", size: 1000 }]);
+    });
+    await withSetup(world, USERS.tech2, async (db) => {
+      expect(await count(db, "select 1 from public.quote_attachments")).toBe(0);
+      expect(await db.query("select * from public.quote_attachment_download(gen_random_uuid())")).toEqual([]);
+    });
+  });
+
+  it("tender-only / external and staff without CRM: no quote, workflow, PDF, approval or link — even with every grant", async () => {
+    const all = ["opportunity.view", "pricing.view", "cost.view", "quote.edit", "quote.approve", "quote.send", "quote.export"]
+      .map((p) => grant(TO, p, "module", p === "opportunity.view" ? "opportunities" : "quotes")).join(" ");
+    for (const u of [TO, USERS.tech2]) {
+      await withSetup(`${approved} ${ready} ${send} ${all}`, u, async (db) => {
+        expect((await wf(db)), u).toBeNull();
+        expect(await count(db, "select 1 from public.quote_approvals_waiting()")).toBe(0);
+        expect((await db.query<Row>(`select public.quote_link_token(${rev}) as t`))[0].t).toBeNull();
+        expect(await db.fails(`select public.quote_pdf_doc(${rev})`)).toMatch(/doesn't exist/);
+        expect(await db.fails(`select public.quote_share(${rev}, 'link')`)).toMatch(/doesn't exist/);
+        for (const t of ["quote_approvals", "quote_sent_docs", "quote_links", "quote_sends", "quote_terms_library"]) expect(await count(db, `select 1 from public.${t}`), t).toBe(0);
+      });
+    }
   });
 });

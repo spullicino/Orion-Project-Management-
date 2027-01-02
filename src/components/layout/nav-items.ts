@@ -1,4 +1,4 @@
-import { Activity, Bell, BellRing, ChartNoAxesColumn, ShieldAlert, Tags, FileText, Gavel, Inbox, ListTodo, TriangleAlert, Boxes, CalendarDays, CalendarPlus, Clock, Headset, History, KeyRound, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, FolderPlus, House, ListChecks, MessagesSquare, ShieldCheck, SquareCheckBig, Ticket, UserRound, Wrench, type LucideIcon } from "lucide-react";
+import { Activity, Bell, BellRing, ChartNoAxesColumn, ShieldAlert, ScrollText, Tags, FileText, Gavel, Inbox, ListTodo, TriangleAlert, Boxes, CalendarDays, CalendarPlus, Clock, Headset, History, KeyRound, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, FolderPlus, House, ListChecks, MessagesSquare, ShieldCheck, SquareCheckBig, Ticket, UserRound, Wrench, type LucideIcon } from "lucide-react";
 import { hasRole } from "@/lib/auth/roles";
 import type { AppRole } from "@/types/database";
 
@@ -79,7 +79,9 @@ export const CRM_ITEMS: NavItem[] = [
 /** CRM setup: Data quality (CRM managers) and Work categories (everyone with CRM; administrators edit). */
 export const DATA_QUALITY_ITEM: NavItem = { href: "/crm/data-quality", label: "Data quality", icon: ShieldAlert, description: "Duplicates and gaps to fix, client by client" };
 export const CATEGORIES_ITEM: NavItem = { href: "/crm/categories", label: "Work categories", icon: Tags, description: "ELV, CCTV, fire… and who owns each" };
-const crmSetupItems = (a: Access): NavItem[] => (a.crm ? [...(a.crmManager ? [DATA_QUALITY_ITEM] : []), CATEGORIES_ITEM] : []);
+/** The quote terms library (25B): everyone with CRM reads it; CRM managers and administrators edit. */
+export const QUOTE_TERMS_ITEM: NavItem = { href: "/crm/quotes/terms", label: "Quote terms", icon: ScrollText, description: "Standard wording to insert into quotes" };
+const crmSetupItems = (a: Access): NavItem[] => (a.crm ? [...(a.crmManager ? [DATA_QUALITY_ITEM] : []), CATEGORIES_ITEM, QUOTE_TERMS_ITEM] : []);
 
 /** Modules — only for people an administrator gave access to (Admin → Modules). */
 export const AFTERSALES_ITEM: NavItem = { href: "/aftersales", label: "Aftersales", icon: Headset, description: "Support tickets" };
@@ -109,7 +111,7 @@ const SIDEBAR_LAYOUT: { key: SidebarGroup["key"]; label: string; hrefs: string[]
   { key: "operations", label: "Operations", hrefs: ["/attendance", "/materials", "/aftersales/maintenance", "/products"] },
   // With CRM, Clients & sites moves into the CRM group (same page and address).
   { key: "crm", label: "CRM", hrefs: ["/clients", "/crm", "/tenders", "/crm/follow-ups", "/crm/quotes"] },
-  { key: "crmsetup", label: "CRM setup", hrefs: ["/crm/data-quality", "/crm/categories"] },
+  { key: "crmsetup", label: "CRM setup", hrefs: ["/crm/data-quality", "/crm/categories", "/crm/quotes/terms"] },
   { key: "people", label: "People & clients", hrefs: ["/clients", "/personal"] },
   // Profile isn't listed: it's the card with your name at the bottom of the menu.
   { key: "admin", label: "Admin", hrefs: ["/admin", "/admin/activity", "/admin/audit", "/help"] },

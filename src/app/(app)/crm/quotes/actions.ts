@@ -84,8 +84,8 @@ export async function saveQuote(input: unknown): Promise<Result<{ version: numbe
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("quote_save", { p_revision: v.revision_id, p_version: v.version, p_doc: v.doc });
   if (error) return fail(error);
-  // The list shows titles and totals; the builder keeps its own state (no refresh of the page itself).
-  revalidatePath("/crm/quotes");
+  // No revalidatePath: in a server action it refreshes the page being viewed (Next docs), which remounted the
+  // builder after every autosave (tab and cursor lost). The Quotes list is a dynamic page: fresh when opened.
   return { ok: true, data: { version: data as number } };
 }
 

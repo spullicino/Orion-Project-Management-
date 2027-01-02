@@ -208,10 +208,10 @@ export const HELP_TOPICS: HelpTopic[] = [
   },
   {
     id: "quotes",
-    title: "Quotes: lines, options and revisions",
+    title: "Quotes: build, approve and send",
     icon: "FileText",
-    summary: "Start a quote for an opportunity, build its sections and lines, add options, VAT and payment milestones, and lock a revision before changing it.",
-    where: "Menu → CRM → Quotes",
+    summary: "Start a quote for an opportunity, build its sections and lines, add options, VAT and payment milestones, get approval where needed, and send the client a PDF and a secure link.",
+    where: "Menu → CRM → Quotes (CRM setup: Quote terms; Admin → Company & PDF)",
     minRole: "manager",
     guides: [
       {
@@ -243,7 +243,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "The tabs above the sections are the **options**: the **Base**, **alternatives** (instead of the Base) and **optional add-ons** (on top of it). **+ Option** adds one; change its name and kind above its sections.",
           "VAT is **18% by default**. Change the quote's default under **Details & terms**, or a line's VAT in its VAT column: 7%, 5%, 0%, exempt or reverse charge. VAT is worked out per rate on the total at that rate, to the cent. The rates and rounding are provisional until the accountant signs them off.",
-          "The totals panel shows excl. VAT, VAT by rate and incl. VAT, and — with cost access — cost and margin. It warns about a discount over 10%, a margin under 20% and a value over €50,000 excl. VAT (provisional; approval comes with sending).",
+          "The totals panel shows excl. VAT, VAT by rate and incl. VAT, and — with cost access — cost and margin. It warns about a discount over 10%, a margin under 20% and a value over €50,000 excl. VAT (provisional limits) — those need approval before sending.",
         ],
       },
       {
@@ -251,6 +251,50 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "**Details & terms** holds the title, owner, site, contact, valid-until date, how prices appear on the quote, the introduction, scope, exclusions, assumptions and terms.",
           "Add **payment milestones** as percentages (deposit, on delivery, on completion…); it shows when they add up to 100%.",
+          "**Insert from library…** under a text box adds standard wording from **CRM → Quote terms** on a new paragraph — it never replaces what you wrote. CRM managers and administrators keep the library.",
+        ],
+      },
+      {
+        title: "Approval",
+        steps: [
+          "The panel above the tabs says whether the revision needs approval: **a discount over the limit**, **a margin under it** (or lines without a cost, so it can't be checked) or **a value over the limit**. The limits are provisional.",
+          "Press **Ask for approval** (with a note if you like). The revision is locked while it waits. People with **Approve quotes** and **See pricing** are told in their notifications, **Inbox** and **My Work** — never with amounts.",
+          "The approver checks the lines and **Preview PDF**, then **Approve**, **Ask for changes** or **Reject** — the last two need a reason, which the person who asked sees. Nobody can approve a quote they asked for or edited.",
+          "**Take back** / **Back to draft** unlocks it again; an approval then has to be asked for again.",
+        ],
+      },
+      {
+        title: "The PDF",
+        steps: [
+          "**Preview PDF** makes the customer's version now, marked **DRAFT — NOT SENT**: your company details and logo, QUO-n rev, client and site, the options with their sections and lines (as set under *How prices appear*), totals excl. VAT, VAT by rate and incl. VAT, payment milestones, exclusions and terms, the documents the client can see and the bank details.",
+          "It never holds a cost, margin or supplier. Lines switched off with *Show this line on the customer's quote* aren't listed.",
+          "Company or bank details not entered yet print as a red **[… — to be supplied]** — nothing is made up.",
+          "Once sent, **PDF as sent** gives exactly the stored file (its SHA-256 is kept with it).",
+        ],
+      },
+      {
+        title: "Send it to the client",
+        steps: [
+          "**Send to client** (with the **Send quotes** right and See pricing, when no approval is needed or it is approved): choose **Email** (the PDF attached with the link), **WhatsApp** (opens WhatsApp with the message and link), **Copy link** or **Download PDF**; pick the contact, edit the message (**{link}** is replaced by the link) and the **follow-up date** (3 working days by default).",
+          "Sending stores the PDF and locks the revision for good; the opportunity moves to **Quoted** with its value from the Base option (if you may change pricing) and a next action to chase the client.",
+          "**Share again**, **Copy link** and **Turn off link** are on the panel afterwards; **Sent and shared** lists every time. To change a sent quote, make a **New revision** and send that — once it is sent, the client's old link says a newer version exists.",
+          "The client's link needs no sign-in, isn't indexed, and shows only the sent version with its PDF and the files marked *Customer can see*. You see when they first open it (and the owner is told).",
+          "Sending stays **off** until an administrator enters the real company details in **Admin → Company & PDF**, confirms them, and records the accountant's sign-off of the VAT rates. The app does not check VAT law.",
+        ],
+      },
+      {
+        title: "Reminders, expiry and withdrawing",
+        steps: [
+          "A sent quote that expires within 7 days, or has expired, shows in **Today** and **My Work**. Remind the client yourself, then press **I reminded the client** (phone, email, WhatsApp…) — it goes quiet for 3 days.",
+          "The Quotes list has **Open**, **Waiting for approval**, **Sent**, **Expired** and **Withdrawn**.",
+          "**Withdraw** turns the client's link off, cancels any approval and sets the opportunity's next action to decide the next step.",
+        ],
+      },
+      {
+        title: "Files",
+        steps: [
+          "The **Files** tab holds drawings, specifications and datasheets for a draft revision (up to 25 MB each). **Customer can see** lists the file on the PDF and lets the client download it from their link; switch it off for internal files.",
+          "Every download — yours or the client's — is recorded in the quote's History.",
         ],
       },
       {
@@ -267,7 +311,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "You see a quote if you see its opportunity. Tender-only and external accounts never see quotes.",
           "Customer prices and totals need **See pricing** (and **Change pricing** to change them); **cost, margin and supplier** need **See costs & margin** — Admin → Access rights, for all quotes, all opportunities, a category, a client or a team. Without them the columns aren't there at all.",
           "Changing a quote is for CRM agents and managers who may change its opportunity, the quote's owner, or people with **Change quotes**. History and the audit log never hold amounts.",
-          "Sending to the customer, PDFs, approval and the customer's answer come in the next steps.",
+          "Approving needs **Approve quotes** and **See pricing**; sending, sharing and the link need **Send quotes** and See pricing; the PDF needs See pricing and the right to change, export or send the quote. The customer's answer (accepted / declined) comes in a later step.",
         ],
       },
     ],

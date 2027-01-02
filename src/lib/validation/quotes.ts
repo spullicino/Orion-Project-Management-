@@ -101,3 +101,83 @@ export const saveQuoteSchema = z.object({
 
 export const newRevisionSchema = z.object({ quote_id: uuid, note: z.string().trim().max(500).optional() });
 export const quoteStatusSchema = z.object({ quote_id: uuid, status: z.enum(["draft", "withdrawn"]), note: z.string().trim().max(1000).optional() });
+
+// ------------------------------------------------------------------ 25B: approval, sending, files, settings
+const note = (max: number) => z.string().trim().max(max).optional();
+const email = z.string().trim().toLowerCase().email("Enter the client's email address").max(254);
+
+export const requestApprovalSchema = z.object({ revision_id: uuid, version: z.number().int().min(1), note: note(1000) });
+export const decideApprovalSchema = z
+  .object({ approval_id: uuid, decision: z.enum(["approved", "rejected", "changes_requested"]), note: note(1000) })
+  .refine((v) => v.decision === "approved" || (v.note ?? "").length >= 3, { message: "Say why", path: ["note"] });
+export const backToDraftSchema = z.object({ revision_id: uuid, note: note(1000) });
+
+export const sendQuoteSchema = z
+  .object({
+    revision_id: uuid,
+    channel: z.enum(["email", "whatsapp", "link", "download"]),
+    name: z.string().trim().max(160).optional(),
+    email: z.union([z.literal(""), email]).optional(),
+    message: z.string().trim().max(4000).optional(),
+    follow_up: optDate.optional(),
+  })
+  .refine((v) => v.channel !== "email" || !!v.email, { message: "Enter the client's email address", path: ["email"] });
+export const shareQuoteSchema = z
+  .object({
+    revision_id: uuid,
+    channel: z.enum(["email", "whatsapp", "link", "download"]),
+    name: z.string().trim().max(160).optional(),
+    email: z.union([z.literal(""), email]).optional(),
+    message: z.string().trim().max(4000).optional(),
+  })
+  .refine((v) => v.channel !== "email" || !!v.email, { message: "Enter the client's email address", path: ["email"] });
+export const revokeLinkSchema = z.object({ revision_id: uuid });
+export const reminderSchema = z.object({ quote_id: uuid, channel: z.enum(["phone", "email", "whatsapp", "meeting", "other"]), note: note(1000) });
+
+export const attachmentTicketSchema = z.object({
+  revision_id: uuid,
+  name: z.string().trim().min(1, "Choose a file").max(200),
+  size: z.number().int().min(1).max(25 * 1024 * 1024, "A file can be at most 25 MB"),
+});
+export const attachmentAddSchema = z.object({
+  revision_id: uuid,
+  path: z.string().min(1).max(500),
+  name: z.string().trim().min(1).max(200),
+  kind: z.enum(["drawing", "spec", "datasheet", "other"]).default("other"),
+  size: z.number().int().min(0).max(25 * 1024 * 1024).nullable().optional(),
+  visible: z.boolean().default(true),
+});
+export const attachmentUpdateSchema = z.object({ id: uuid, visible: z.boolean(), kind: z.enum(["drawing", "spec", "datasheet", "other"]).optional() });
+export const attachmentRemoveSchema = z.object({ id: uuid });
+
+const opt = (max: number) => z.union([z.literal("").transform(() => null), z.null(), z.string().trim().max(max)]).optional();
+export const companySettingsSchema = z.object({
+  registered_name: opt(200),
+  trading_name: opt(200),
+  company_number: opt(40),
+  vat_number: opt(40),
+  address: opt(500),
+  phone: opt(40),
+  email: z.union([z.literal("").transform(() => null), z.null(), z.string().trim().email("Check the email address").max(254)]).optional(),
+  website: opt(200),
+  bank_name: opt(120),
+  bank_account_name: opt(200),
+  bank_iban: z.union([z.literal("").transform(() => null), z.null(), z.string().trim().toUpperCase().regex(/^[A-Z]{2}\d{2}[A-Z0-9 ]{8,36}$/, "Check the IBAN")]).optional(),
+  bank_bic: z.union([z.literal("").transform(() => null), z.null(), z.string().trim().toUpperCase().regex(/^[A-Z0-9]{8}([A-Z0-9]{3})?$/, "Check the BIC (8 or 11 letters and numbers)")]).optional(),
+  default_validity_days: z.number().int().min(1, "At least 1 day").max(365, "At most 365 days"),
+  default_payment_terms: opt(4000),
+  pdf_footer: opt(1000),
+  confirm_details: z.boolean().default(false),
+  vat_signed_off: z.boolean().default(false),
+  vat_signoff_note: opt(500),
+  sending_enabled: z.boolean().default(false),
+});
+export const logoTicketSchema = z.object({ name: z.string().trim().min(1).max(200), size: z.number().int().min(1).max(2 * 1024 * 1024, "The logo can be at most 2 MB"), type: z.enum(["image/png", "image/jpeg"], { message: "Use a PNG or JPEG logo" }) });
+
+export const termsSchema = z.object({
+  id: optUuid.optional(),
+  kind: z.enum(["intro", "scope", "terms", "exclusions", "assumptions", "payment_terms"]),
+  title: z.string().trim().min(1, "Give it a title").max(120),
+  body: z.string().trim().min(1, "Write the text").max(8000),
+  archived: z.boolean().default(false),
+});

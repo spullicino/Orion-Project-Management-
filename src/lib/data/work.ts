@@ -1,5 +1,6 @@
 import "server-only";
 import { followUpSeverity } from "@/lib/crm";
+import { expiryState, needsChasing, reasonText } from "@/lib/quote-send";
 import { addDays, isOpenTask, todayISO } from "@/lib/board";
 import { can, hasRole } from "@/lib/auth/roles";
 import { OPEN_SHIFT_LIMIT_H } from "@/lib/attendance";
@@ -54,7 +55,7 @@ const collect = <T,>(parts: Part<T>[]) => ({ rows: parts.flatMap((p) => p.rows),
 // ---------------------------------------------------------------------------
 // Approvals waiting for me (My Work and Inbox share them)
 // ---------------------------------------------------------------------------
-type Approval = { key: string; kind: "people" | "leave" | "fix" | "order" | "discount" | "tender" | "tender-signoff"; title: string; detail: string | null; since: string; day: string | null; href: string };
+type Approval = { key: string; kind: "people" | "leave" | "fix" | "order" | "discount" | "tender" | "tender-signoff" | "quote"; title: string; detail: string | null; since: string; day: string | null; href: string };
 
 async function loadApprovals(supabase: Db, me: Me, access: WorkAccess): Promise<Part<Approval>[]> {
   const parts: Promise<Part<Approval>>[] = [];
@@ -162,6 +163,34 @@ async function loadApprovals(supabase: Db, me: Me, access: WorkAccess): Promise<
       }));
     }),
   );
+  // Quotes waiting for my approval (database update 0081): I may approve and see prices, and I neither asked
+  // nor edited it. The reasons are rule names, never amounts.
+  if (access.crm)
+    parts.push(
+      part("quotes to approve", async () => {
+        const r = await supabase.rpc("quote_approvals_waiting");
+        if (r.error) return notYet(r.error) ? [] : need(r);
+        const ids = ((r.data ?? []) as unknown as string[]).map(String);
+        if (!ids.length) return [];
+        const a = await supabase.from("quote_approvals").select("id, quote_id, revision_id, reasons, requested_at").in("id", ids.slice(0, 100));
+        const rows = need(a) as { id: string; quote_id: string; revision_id: string; reasons: string[]; requested_at: string }[];
+        const [qs, rs] = await Promise.all([
+          supabase.from("quotes").select("id, number, title").in("id", rows.map((x) => x.quote_id)),
+          supabase.from("quote_revisions").select("id, rev").in("id", rows.map((x) => x.revision_id)),
+        ]);
+        const qm = new Map(((qs.data ?? []) as { id: string; number: number; title: string }[]).map((q) => [q.id, q]));
+        const rm = new Map(((rs.data ?? []) as { id: string; rev: string }[]).map((x) => [x.id, x.rev]));
+        return rows.map((x) => ({
+          key: `quote-approval:${x.id}`,
+          kind: "quote" as const,
+          title: `Approve QUO-${qm.get(x.quote_id)?.number ?? "?"} rev ${rm.get(x.revision_id) ?? "?"}`,
+          detail: [qm.get(x.quote_id)?.title, x.reasons.length ? `because ${reasonText(x.reasons)}` : null].filter(Boolean).join(" — "),
+          since: x.requested_at,
+          day: null,
+          href: `/crm/quotes/${x.quote_id}`,
+        }));
+      }),
+    );
   // Bids ready for my sign-off (database update 0079): I'm the approver, every required checklist item is ticked.
   parts.push(
     part("bids to sign off", async () => {
@@ -326,6 +355,57 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
           ownerName: null,
           action: { label: "Open", href: `/crm/opportunities/${o.id}` },
         }));
+      }),
+    );
+
+  // Quotes (database update 0081): sent ones to chase (expiring or expired, quiet for 3 days after a reminder),
+  // approved ones not sent yet, and ones an approver sent back. Mine, or every visible one for My crew / All.
+  if (access.crm)
+    parts.push(
+      part("quotes", async () => {
+        let q = supabase.from("quotes").select("id, number, title, owner_id, status, current_revision_id, sent_revision_id, last_reminded_at, last_sent_at").in("status", ["draft", "sent"]).limit(300);
+        if (mine) q = q.eq("owner_id", me.id);
+        const r = await q;
+        if (r.error) return notYet(r.error) ? [] : need(r);
+        const rows = need(r) as { id: string; number: number; title: string; owner_id: string | null; status: string; current_revision_id: string | null; sent_revision_id: string | null; last_reminded_at: string | null; last_sent_at: string | null }[];
+        if (!rows.length) return [];
+        const revIds = [...new Set(rows.flatMap((x) => [x.current_revision_id, x.sent_revision_id]).filter((x): x is string => !!x))];
+        const [revs, appr] = await Promise.all([
+          supabase.from("quote_revisions").select("id, rev, status, valid_until").in("id", revIds),
+          supabase.from("quote_approvals").select("revision_id, status, decided_at").in("revision_id", revIds).in("status", ["rejected", "changes_requested", "approved"]).order("decided_at", { ascending: false }),
+        ]);
+        const rm = new Map(((revs.data ?? []) as { id: string; rev: string; status: string; valid_until: string | null }[]).map((x) => [x.id, x]));
+        const lastDecision = new Map<string, { status: string; decided_at: string }>();
+        for (const a of (appr.data ?? []) as { revision_id: string; status: string; decided_at: string }[]) if (!lastDecision.has(a.revision_id)) lastDecision.set(a.revision_id, a);
+        const out: WorkItem[] = [];
+        for (const x of rows) {
+          const ref = `QUO-${x.number}`;
+          const cur = x.current_revision_id ? rm.get(x.current_revision_id) : undefined;
+          const sent = x.sent_revision_id ? rm.get(x.sent_revision_id) : undefined;
+          const base = { context: x.title, owner: x.owner_id, ownerName: null, action: { label: "Open", href: `/crm/quotes/${x.id}` } };
+          if (cur?.status === "approved") {
+            const d = lastDecision.get(cur.id);
+            out.push({ ...base, key: `quote-send:${x.id}`, type: "quote", title: `Send ${ref} rev ${cur.rev} — it's approved`, due: d?.decided_at ?? null, timed: !!d, overdue: false, status: "Approved", action: { label: "Send", href: `/crm/quotes/${x.id}` } });
+          } else if (cur?.status === "draft") {
+            const d = lastDecision.get(cur.id);
+            if (d && d.status !== "approved")
+              out.push({ ...base, key: `quote-changes:${x.id}`, type: "quote", title: `${d.status === "rejected" ? "Rejected" : "Changes asked for"}: ${ref} rev ${cur.rev}`, due: d.decided_at, timed: true, overdue: false, status: "To do" });
+          }
+          if (x.status === "sent" && sent && needsChasing({ status: x.status, valid_until: sent.valid_until, last_reminded_at: x.last_reminded_at }, nowMs)) {
+            const exp = expiryState(sent.valid_until, nowMs);
+            out.push({
+              ...base,
+              key: `quote-chase:${x.id}`,
+              type: "quote",
+              title: exp === "expired" ? `${ref} rev ${sent.rev} has expired — remind the client or revise it` : `${ref} rev ${sent.rev} expires soon — remind the client`,
+              due: sent.valid_until,
+              overdue: exp === "expired",
+              status: exp === "expired" ? "Expired" : "Sent",
+              action: { label: "Remind", href: `/crm/quotes/${x.id}` },
+            });
+          }
+        }
+        return out;
       }),
     );
 
@@ -615,13 +695,32 @@ export async function loadInboxActions(supabase: Db, me: Me, access: WorkAccess)
     ...p,
     rows: p.rows.map((a) => ({
       key: a.key,
-      type: a.kind === "people" ? ("people" as const) : a.kind === "order" ? ("materials" as const) : a.kind === "tender" || a.kind === "tender-signoff" ? ("tenders" as const) : ("attendance" as const),
+      type:
+        a.kind === "people"
+          ? ("people" as const)
+          : a.kind === "order"
+            ? ("materials" as const)
+            : a.kind === "tender" || a.kind === "tender-signoff"
+              ? ("tenders" as const)
+              : a.kind === "quote"
+                ? ("quotes" as const)
+                : ("attendance" as const),
       title: a.title,
       detail: a.detail,
       since: a.since,
       href: a.href,
       action:
-        a.kind === "people" ? "Approve or decline" : a.kind === "order" ? "Order or reject" : a.kind === "tender" ? "Accept, reject or watch" : a.kind === "tender-signoff" ? "Sign off" : "Approve or decline",
+        a.kind === "people"
+          ? "Approve or decline"
+          : a.kind === "order"
+            ? "Order or reject"
+            : a.kind === "tender"
+              ? "Accept, reject or watch"
+              : a.kind === "tender-signoff"
+                ? "Sign off"
+                : a.kind === "quote"
+                  ? "Approve, ask for changes or reject"
+                  : "Approve or decline",
       clears:
         a.kind === "order"
           ? "Clears when it's ordered or rejected"

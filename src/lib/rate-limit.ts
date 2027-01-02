@@ -13,6 +13,8 @@ export const LIMITS = {
   chatMessage: { max: 60, windowSeconds: 60 },
   portalLink: { max: 5, windowSeconds: 3600 },
   portalWrite: { max: 30, windowSeconds: 3600 },
+  quoteLink: { max: 60, windowSeconds: 600 }, // a client opening their quote link (per IP)
+  quoteSend: { max: 30, windowSeconds: 3600 }, // sending / sharing quotes (per person)
 } as const;
 
 export async function clientIp() {

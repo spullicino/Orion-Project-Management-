@@ -12,6 +12,7 @@ import {
   type Thresholds,
   type VatRate,
 } from "@/lib/quotes";
+import { displayStatus, type DisplayStatus, type Workflow } from "@/lib/quote-send";
 import { createClient } from "@/lib/supabase/server";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
@@ -20,6 +21,13 @@ type Db = Awaited<ReturnType<typeof createClient>>;
 export const quotesReady = cache(async (): Promise<boolean> => {
   const supabase = await createClient();
   const { error } = await supabase.from("quotes").select("id").limit(1);
+  return !error;
+});
+
+/** Is database update 0081 (approval, sending, the client's link) in? Until it is, the builder says so. */
+export const quotesSendReady = cache(async (): Promise<boolean> => {
+  const supabase = await createClient();
+  const { error } = await supabase.from("quote_approvals").select("id").limit(1);
   return !error;
 });
 
@@ -42,9 +50,28 @@ export type QuoteRow = {
 };
 const QUOTE_COLS = "id, number, title, opportunity_id, tender_id, ticket_id, customer_id, site_id, contact_id, owner_id, status, current_revision_id, created_by, created_at, updated_at";
 
-export type QuoteSummary = { id: string; edit: boolean; pricing_view: boolean; pricing_edit: boolean; cost_view: boolean; sell_excl: number | null; sell_incl: number | null };
+export type QuoteSummary = {
+  id: string;
+  edit: boolean;
+  pricing_view: boolean;
+  pricing_edit: boolean;
+  cost_view: boolean;
+  sell_excl: number | null;
+  sell_incl: number | null;
+  /** 0081: may change the quote at all (New revision, Withdraw, Reopen). Before 0081: not there — edit is used. */
+  manage?: boolean;
+};
 
-export type QuoteListItem = QuoteRow & { rev: string | null; valid_until: string | null; customerName: string | null; oppNumber: number | null; oppTitle: string | null; summary: QuoteSummary | null };
+export type QuoteListItem = QuoteRow & {
+  rev: string | null;
+  valid_until: string | null;
+  customerName: string | null;
+  oppNumber: number | null;
+  oppTitle: string | null;
+  summary: QuoteSummary | null;
+  /** Draft / Waiting for approval / Approved / Sent / Expired / Withdrawn (25B). */
+  display: DisplayStatus;
+};
 
 /** The quotes this person may see (the database decides), newest change first, with value only where they may see prices. */
 export async function loadQuotes(supabase: Db, filter: { opportunity?: string; customer?: string; limit?: number } = {}): Promise<QuoteListItem[]> {
@@ -55,16 +82,21 @@ export async function loadQuotes(supabase: Db, filter: { opportunity?: string; c
   if (error) return [];
   const rows = (data ?? []) as QuoteRow[];
   if (!rows.length) return [];
-  const revIds = rows.map((r) => r.current_revision_id).filter((x): x is string => !!x);
   const custIds = [...new Set(rows.map((r) => r.customer_id).filter((x): x is string => !!x))];
   const oppIds = [...new Set(rows.map((r) => r.opportunity_id))];
   const [revs, custs, opps, sums] = await Promise.all([
-    supabase.from("quote_revisions").select("id, rev, valid_until").in("id", revIds),
+    supabase.from("quote_revisions").select("id, quote_id, rev, valid_until, status").in("quote_id", rows.map((r) => r.id)).in("status", ["draft", "pending_approval", "approved", "sent"]),
     custIds.length ? supabase.from("as_customers").select("id, name").in("id", custIds) : Promise.resolve({ data: [] }),
     supabase.from("crm_opportunities").select("id, number, title").in("id", oppIds),
     supabase.rpc("quote_summaries", { p_ids: rows.map((r) => r.id) }),
   ]);
-  const rev = new Map(((revs.data ?? []) as { id: string; rev: string; valid_until: string | null }[]).map((r) => [r.id, r]));
+  type RevRow = { id: string; quote_id: string; rev: string; valid_until: string | null; status: string };
+  const revRows = (revs.data ?? []) as RevRow[];
+  const rev = new Map(revRows.map((r) => [r.id, r]));
+  // The latest sent revision of each quote: its date decides "Expired".
+  const sentRev = new Map<string, RevRow>();
+  for (const r of revRows) if (r.status === "sent" && (!sentRev.get(r.quote_id) || sentRev.get(r.quote_id)!.rev < r.rev)) sentRev.set(r.quote_id, r);
+  const now = Date.now();
   const cust = new Map(((custs.data ?? []) as { id: string; name: string }[]).map((c) => [c.id, c.name]));
   const opp = new Map(((opps.data ?? []) as { id: string; number: number; title: string }[]).map((o) => [o.id, o]));
   const sum = new Map(((sums.data ?? []) as QuoteSummary[]).map((s) => [s.id, s]));
@@ -76,6 +108,7 @@ export async function loadQuotes(supabase: Db, filter: { opportunity?: string; c
     oppNumber: opp.get(r.opportunity_id)?.number ?? null,
     oppTitle: opp.get(r.opportunity_id)?.title ?? null,
     summary: sum.get(r.id) ?? null,
+    display: displayStatus({ status: r.status, revStatus: r.current_revision_id ? rev.get(r.current_revision_id)?.status : null, sentValidUntil: sentRev.get(r.id)?.valid_until ?? null }, now),
   }));
 }
 
@@ -83,7 +116,7 @@ export type Revision = {
   id: string;
   seq: number;
   rev: string;
-  status: "draft" | "superseded";
+  status: "draft" | "pending_approval" | "approved" | "sent" | "superseded";
   valid_until: string | null;
   price_display: "lump_sum" | "by_section" | "itemised";
   intro: string | null;
@@ -169,7 +202,7 @@ export async function loadQuote(supabase: Db, id: string, revId?: string | null)
     if (s.cost_view) Object.assign(line, { unit_cost: c ? n(c.unit_cost) : null, supplier: c?.supplier ?? null });
     return line;
   });
-  const editable = s.edit && quote.status === "draft" && revision.status === "draft";
+  const editable = s.edit && quote.status !== "withdrawn" && revision.status === "draft";
   return {
     quote,
     revision,
@@ -182,7 +215,7 @@ export async function loadQuote(supabase: Db, id: string, revId?: string | null)
     rights: {
       edit: editable,
       /** May change the quote at all (not withdrawn, has edit rights) — for New revision / Reopen. */
-      manage: s.edit,
+      manage: s.manage ?? s.edit,
       pricing_view: s.pricing_view,
       pricing_edit: editable && s.pricing_edit,
       cost_view: s.cost_view,
@@ -201,3 +234,91 @@ export async function loadQuote(supabase: Db, id: string, revId?: string | null)
 }
 export type QuoteData = NonNullable<Awaited<ReturnType<typeof loadQuote>>>;
 export { DEFAULT_VAT };
+
+export type QuoteFile = { id: string; name: string; kind: string; size_bytes: number | null; include_in_pack: boolean; created_at: string };
+export type QuoteSend = {
+  id: string;
+  revision_id: string;
+  channel: string;
+  first: boolean;
+  recipient_name: string | null;
+  recipient_email: string | null;
+  email_status: string;
+  email_error: string | null;
+  sent_by: string | null;
+  sent_at: string;
+};
+
+/**
+ * The approval / sending side of one revision (database update 0081): what the database says may happen
+ * next, the revision's files, and how it was sent. Empty before 0081.
+ */
+export async function loadQuoteSending(supabase: Db, quoteId: string, revisionId: string, customerId: string | null) {
+  if (!(await quotesSendReady())) return null;
+  const [wf, files, sends, contacts, company] = await Promise.all([
+    supabase.rpc("quote_workflow", { p_revision: revisionId }),
+    supabase.from("quote_attachments").select("id, name, kind, size_bytes, include_in_pack, created_at").eq("revision_id", revisionId).order("created_at"),
+    supabase.from("quote_sends").select("id, revision_id, channel, first, recipient_name, recipient_email, email_status, email_error, sent_by, sent_at").eq("quote_id", quoteId).order("sent_at", { ascending: false }).limit(50),
+    customerId ? supabase.from("as_contacts").select("id, name, email, phone").eq("customer_id", customerId).order("name") : Promise.resolve({ data: [] }),
+    supabase.from("quotes").select("last_sent_at, last_reminded_at, sent_revision_id").eq("id", quoteId).maybeSingle(),
+  ]);
+  const c = (company.data ?? null) as { last_sent_at: string | null; last_reminded_at: string | null; sent_revision_id: string | null } | null;
+  return {
+    workflow: (wf.data ?? null) as Workflow | null,
+    files: (files.data ?? []) as QuoteFile[],
+    sends: (sends.data ?? []) as QuoteSend[],
+    /** Who to send to: the client's contacts with an email or phone. */
+    recipients: ((contacts.data ?? []) as { id: string; name: string | null; email: string | null; phone: string | null }[]).filter((k) => k.email || k.phone),
+    lastSentAt: c?.last_sent_at ?? null,
+    lastRemindedAt: c?.last_reminded_at ?? null,
+    sentRevisionId: c?.sent_revision_id ?? null,
+  };
+}
+export type QuoteSending = NonNullable<Awaited<ReturnType<typeof loadQuoteSending>>>;
+
+export type CompanySettings = {
+  registered_name: string | null;
+  trading_name: string | null;
+  company_number: string | null;
+  vat_number: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  bank_name: string | null;
+  bank_account_name: string | null;
+  bank_iban: string | null;
+  bank_bic: string | null;
+  logo_path: string | null;
+  default_validity_days: number;
+  default_payment_terms: string | null;
+  pdf_footer: string | null;
+  details_confirmed_at: string | null;
+  details_confirmed_by: string | null;
+  vat_signed_off_at: string | null;
+  vat_signed_off_by: string | null;
+  vat_signoff_note: string | null;
+  sending_enabled: boolean;
+  updated_at: string;
+};
+const COMPANY_COLS =
+  "registered_name, trading_name, company_number, vat_number, address, phone, email, website, bank_name, bank_account_name, bank_iban, bank_bic, logo_path, default_validity_days, default_payment_terms, pdf_footer, details_confirmed_at, details_confirmed_by, vat_signed_off_at, vat_signed_off_by, vat_signoff_note, sending_enabled, updated_at";
+
+/** Admin → Company & PDF (0081). null before 0081 or if this person can't read it. */
+export async function loadCompanySettings(supabase: Db): Promise<CompanySettings | null> {
+  const { data, error } = await supabase.from("company_settings").select(COMPANY_COLS).eq("id", true).maybeSingle();
+  if (error) return null;
+  return (data as CompanySettings | null) ?? null;
+}
+
+export type TermKind = "intro" | "scope" | "terms" | "exclusions" | "assumptions" | "payment_terms";
+export type TermsEntry = { id: string; kind: TermKind; title: string; body: string; position: number; archived_at: string | null; updated_at: string };
+
+/** The terms library (0081): standard wording to insert into a quote. [] before 0081. */
+export async function loadTermsLibrary(supabase: Db, opts: { archived?: boolean } = {}): Promise<TermsEntry[]> {
+  let q = supabase.from("quote_terms_library").select("id, kind, title, body, position, archived_at, updated_at").order("kind").order("position").order("title");
+  if (!opts.archived) q = q.is("archived_at", null);
+  const { data, error } = await q;
+  if (error) return [];
+  return (data ?? []) as TermsEntry[];
+}

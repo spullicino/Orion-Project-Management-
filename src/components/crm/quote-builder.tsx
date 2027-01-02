@@ -24,6 +24,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { newRevision, saveQuote, setQuoteStatus } from "@/app/(app)/crm/quotes/actions";
+import { QuoteFiles } from "@/components/crm/quote-files";
+import { QuoteWorkflow } from "@/components/crm/quote-workflow";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,7 +37,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { maltaWhen } from "@/lib/crm";
-import type { QuoteData } from "@/lib/data/quotes";
+import type { QuoteData, QuoteSending, TermsEntry } from "@/lib/data/quotes";
+import { REVISION_STATUS_LABEL } from "@/lib/quote-send";
+import { insertTerms, TERM_KIND_LABEL } from "@/lib/quote-terms";
 import { oppRef } from "@/lib/opportunities";
 import {
   LINE_KIND_LABEL,
@@ -83,7 +87,7 @@ type RevisionFields = {
 type QuoteFields = { title: string; owner_id: string | null; site_id: string | null; contact_id: string | null };
 type Doc = { quote: QuoteFields; revision: RevisionFields; options: QuoteOption[]; sections: QuoteSection[]; lines: QuoteLine[]; milestones: QuoteMilestone[] };
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
-type Tab = "lines" | "terms" | "history";
+type Tab = "lines" | "terms" | "files" | "history";
 
 const newId = () => crypto.randomUUID();
 const dateLabel = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
@@ -94,7 +98,7 @@ const dateLabel = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleD
  * the total pinned at the bottom. Saves by itself a moment after each change; if someone else saved first,
  * it stops and asks to reload. Prices and costs appear only when the database returned them.
  */
-export function QuoteBuilder({ data, nowMs }: { data: QuoteData; nowMs: number }) {
+export function QuoteBuilder({ data, nowMs, sending = null, library = [] }: { data: QuoteData; nowMs: number; sending?: QuoteSending | null; library?: TermsEntry[] }) {
   const router = useRouter();
   const { quote, revision, rights } = data;
   const canEdit = rights.edit;
@@ -119,6 +123,7 @@ export function QuoteBuilder({ data, nowMs }: { data: QuoteData; nowMs: number }
     milestones: data.milestones,
   }));
   const [save, setSave] = useState<SaveState>("saved");
+  const [savedTick, setSavedTick] = useState(0);
   const [tab, setTab] = useState<Tab>("lines");
   const [optionId, setOptionId] = useState(() => data.options.find((o) => o.kind === "base")?.id ?? data.options[0]?.id ?? "");
   const [editLine, setEditLine] = useState<string | null>(null);
@@ -181,7 +186,18 @@ export function QuoteBuilder({ data, nowMs }: { data: QuoteData; nowMs: number }
     if (again.current) {
       again.current = false;
       void flush();
-    } else setSave("saved");
+    } else {
+      setSave("saved");
+      setSavedTick((t) => t + 1);
+    }
+  }
+
+  /** Save anything pending and wait for it (before asking for approval). Returns the saved version. */
+  async function saveNow(): Promise<number> {
+    if (timer.current) clearTimeout(timer.current);
+    if (save === "dirty") void flush();
+    for (let i = 0; i < 100 && (inflight.current || again.current); i++) await new Promise((r) => setTimeout(r, 100));
+    return versionRef.current;
   }
 
   const change = (fn: (x: Doc) => Doc) => {
@@ -312,7 +328,9 @@ export function QuoteBuilder({ data, nowMs }: { data: QuoteData; nowMs: number }
             <span className="font-medium text-foreground">
               {quoteRef(quote.number)} · rev {revision.rev}
             </span>
-            <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", quote.status === "draft" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>{QUOTE_STATUS_LABEL[quote.status]}</span>
+            <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", quote.status === "withdrawn" ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary")}>
+              {quote.status === "withdrawn" ? QUOTE_STATUS_LABEL.withdrawn : (REVISION_STATUS_LABEL[revision.status] ?? QUOTE_STATUS_LABEL[quote.status])}
+            </span>
             {data.customerName && <span>{data.customerName}</span>}
             {data.opportunity && (
               <Link href={`/crm/opportunities/${data.opportunity.id}`} className="text-primary hover:underline">
@@ -329,12 +347,12 @@ export function QuoteBuilder({ data, nowMs }: { data: QuoteData; nowMs: number }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {canEdit && <SaveBadge state={save} onRetry={() => void flush()} />}
-            {rights.manage && quote.status === "draft" && isCurrent && (
+            {rights.manage && quote.status !== "withdrawn" && isCurrent && (
               <Button variant="outline" className="h-11" onClick={() => setRevDialog(true)} disabled={!!busy || save === "conflict"} data-new-revision>
                 <Copy className="size-4" aria-hidden /> New revision
               </Button>
             )}
-            {rights.manage && quote.status === "draft" && (
+            {rights.manage && quote.status !== "withdrawn" && (
               <Button variant="outline" className="h-11" onClick={() => changeStatus("withdrawn")} disabled={!!busy}>
                 <Ban className="size-4" aria-hidden /> Withdraw
               </Button>
@@ -356,7 +374,7 @@ export function QuoteBuilder({ data, nowMs }: { data: QuoteData; nowMs: number }
           </Button>
         </Banner>
       )}
-      {locked && (
+      {locked && !isCurrent && (
         <Banner tone="muted" icon={Lock}>
           Revision {revision.rev} is locked{revision.frozen_at ? ` (since ${maltaWhen(revision.frozen_at)})` : ""} and can&apos;t change.{" "}
           <Link href={`/crm/quotes/${quote.id}`} className="font-medium text-primary hover:underline">
@@ -369,7 +387,7 @@ export function QuoteBuilder({ data, nowMs }: { data: QuoteData; nowMs: number }
           This quote is withdrawn. Reopen it to change it.
         </Banner>
       )}
-      {!locked && quote.status === "draft" && !canEdit && (
+      {revision.status === "draft" && quote.status !== "withdrawn" && !canEdit && (
         <Banner tone="muted" icon={Lock}>
           You can see this quote but not change it.
         </Banner>
@@ -385,11 +403,25 @@ export function QuoteBuilder({ data, nowMs }: { data: QuoteData; nowMs: number }
         </Banner>
       )}
 
+      {quote.status !== "withdrawn" && (isCurrent || revision.status === "sent") && (
+        <QuoteWorkflow
+          quote={{ id: quote.id, number: quote.number, title: d.quote.title, status: quote.status }}
+          revision={{ id: revision.id, rev: revision.rev, valid_until: d.revision.valid_until }}
+          ref_={quoteRef(quote.number)}
+          sending={sending}
+          flush={saveNow}
+          dirty={save === "dirty" || save === "saving"}
+          nowMs={nowMs}
+          savedTick={savedTick}
+        />
+      )}
+
       <div role="tablist" aria-label="Quote" className="mb-4 flex gap-1 overflow-x-auto border-b [scrollbar-width:none]">
         {(
           [
             ["lines", "Lines"],
             ["terms", "Details & terms"],
+            ["files", sending?.files.length ? `Files (${sending.files.length})` : "Files"],
             ["history", "History"],
           ] as const
         ).map(([v, label]) => (
@@ -622,8 +654,11 @@ export function QuoteBuilder({ data, nowMs }: { data: QuoteData; nowMs: number }
           contacts={data.contacts}
           seePrice={seePrice}
           total={totals?.sell_incl ?? null}
+          library={library}
         />
       )}
+
+      {tab === "files" && <QuoteFiles revisionId={revision.id} files={sending?.files ?? []} canEdit={canEdit} ready={!!sending} />}
 
       {tab === "history" && <HistoryTab data={data} names={names} />}
 
@@ -1095,7 +1130,9 @@ function TermsTab({
   contacts,
   seePrice,
   total,
+  library,
 }: {
+  library: TermsEntry[];
   d: Doc;
   canEdit: boolean;
   change: (fn: (x: Doc) => Doc) => void;
@@ -1112,9 +1149,32 @@ function TermsTab({
   const sum = Math.round(d.milestones.reduce((t, m) => t + (m.pct || 0), 0) * 100) / 100;
   const inp = "h-11 text-base md:text-sm";
   const text = (key: "intro" | "scope" | "exclusions" | "assumptions" | "terms" | "payment_terms", label: string, rows: number, max: number, hint?: string) => (
-    <FormField id={`t-${key}`} label={label} hint={hint}>
-      <Textarea value={d.revision[key] ?? ""} onChange={(e) => setR({ [key]: e.target.value.slice(0, max) || null })} disabled={!canEdit} rows={rows} className="text-base md:text-sm" />
-    </FormField>
+    <div className="grid gap-2">
+      <FormField id={`t-${key}`} label={label} hint={hint}>
+        <Textarea value={d.revision[key] ?? ""} onChange={(e) => setR({ [key]: e.target.value.slice(0, max) || null })} disabled={!canEdit} rows={rows} className="text-base md:text-sm" />
+      </FormField>
+      {canEdit && library.some((t) => t.kind === key) && (
+        <NativeSelect
+          aria-label={`Insert ${TERM_KIND_LABEL[key].toLowerCase()} from the library`}
+          value=""
+          onChange={(e) => {
+            const t = library.find((x) => x.id === e.target.value);
+            if (t) setR({ [key]: insertTerms(d.revision[key], t.body).slice(0, max) });
+          }}
+          className="h-11 text-base md:text-sm"
+          data-library={key}
+        >
+          <option value="">Insert from library…</option>
+          {library
+            .filter((t) => t.kind === key)
+            .map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.title}
+              </option>
+            ))}
+        </NativeSelect>
+      )}
+    </div>
   );
   return (
     <div className="grid gap-5 lg:grid-cols-2" data-terms>
@@ -1268,6 +1328,38 @@ function eventText(e: QuoteData["events"][number]) {
       return "Reopened the quote";
     case "owner":
       return `Made ${d.to ?? "someone"} the owner`;
+    case "approval_requested":
+      return "Asked for approval";
+    case "approved":
+      return "Approved it";
+    case "rejected":
+      return "Rejected it";
+    case "changes_requested":
+      return "Asked for changes";
+    case "approval_cancelled":
+      return "Cancelled the approval";
+    case "back_to_draft":
+      return "Put it back to draft";
+    case "sent":
+      return `Sent revision ${d.rev ?? ""}${d.to ? ` to ${d.to}` : ""}${d.channel && d.channel !== "email" ? ` (${d.channel === "whatsapp" ? "WhatsApp" : d.channel === "link" ? "link" : "download"})` : ""}`;
+    case "shared":
+      return `Shared revision ${d.rev ?? ""} again${d.to ? ` with ${d.to}` : ""}`;
+    case "viewed":
+      return "The client opened the link";
+    case "link_revoked":
+      return "Turned off the client's link";
+    case "reminded":
+      return `Reminded the client${d.channel ? ` (${d.channel})` : ""}`;
+    case "exported":
+      return d.sent ? "Downloaded the PDF as sent" : "Previewed the PDF";
+    case "downloaded":
+      return d.by === "client" ? `The client downloaded ${d.file ?? "a file"}` : `Downloaded ${d.file ?? "a file"}`;
+    case "file_added":
+      return `Added ${d.file ?? "a file"}`;
+    case "file_changed":
+      return `Changed ${d.file ?? "a file"}`;
+    case "file_removed":
+      return `Removed ${d.file ?? "a file"}`;
     default:
       return e.kind;
   }
@@ -1290,7 +1382,7 @@ function HistoryTab({ data, names }: { data: QuoteData; names: Record<string, st
               {data.events.map((e) => (
                 <li key={e.id} className="text-sm">
                   <p>
-                    <span className="font-medium">{(e.created_by && names[e.created_by]) || "Someone"}</span> · {eventText(e)}
+                    <span className="font-medium">{e.created_by ? names[e.created_by] || "Someone" : e.kind === "viewed" || e.kind === "downloaded" ? "Client" : "Someone"}</span> · {eventText(e)}
                   </p>
                   {e.note && <p className="text-muted-foreground">“{e.note}”</p>}
                   <p className="text-xs text-muted-foreground">{maltaWhen(e.created_at)}</p>

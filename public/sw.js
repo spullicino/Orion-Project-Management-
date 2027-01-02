@@ -36,7 +36,7 @@ const NETWORK_TIMEOUT_MS = 4000;
 const NO_OFFLINE = 'name="orion-offline" content="off"';
 const SKIP_OFFLINE = 'name="orion-offline" content="skip"';
 /** Tenders and the CRM pipeline (pricing): never kept on the device, even if a page forgets its marker. */
-const SKIP_PATHS = /^\/(tenders|crm)(\/|$)/;
+const SKIP_PATHS = /^\/(tenders|crm|q)(\/|$)/;
 
 /** Save a page for offline use — unless it says it must never be kept on the device. */
 async function keepPage(url, res) {

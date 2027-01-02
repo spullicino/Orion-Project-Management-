@@ -33,9 +33,10 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   if (canonicalOf("/inbox", sp) !== q({})) redirect(q({}));
 
   const nowMs = now();
-  const [aftersales, attendance] = await Promise.all([getModuleLevel(profile, "aftersales"), getModuleLevel(profile, "attendance")]);
+  const [aftersales, attendance, crm] = await Promise.all([getModuleLevel(profile, "aftersales"), getModuleLevel(profile, "attendance"), getModuleLevel(profile, "crm")]);
   const [actions, notes, chat, total] = await Promise.all([
-    loadInboxActions(supabase, profile, { aftersales, attendance }),
+    // CRM too: discount and quote approvals (24B, 25B).
+    loadInboxActions(supabase, profile, { aftersales, attendance, crm }),
     // The last 7 days, plus every unread one however old.
     loadInboxNotifications(nowMs),
     // The same number as the Chats badge (get_unread_total).
