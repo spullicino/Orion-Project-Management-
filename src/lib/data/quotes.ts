@@ -11,8 +11,10 @@ import {
   type QuoteStatus,
   type Thresholds,
   type VatRate,
+  quoteRef,
 } from "@/lib/quotes";
 import type { QuoteAnswer } from "@/lib/quote-answer";
+import type { QuoteContract } from "@/lib/quote-contract";
 import { displayStatus, type ClientResponse, type DisplayStatus, type Workflow } from "@/lib/quote-send";
 import { createClient } from "@/lib/supabase/server";
 
@@ -72,6 +74,8 @@ export type QuoteListItem = QuoteRow & {
   summary: QuoteSummary | null;
   /** Draft / Waiting for approval / Approved / Sent / Expired / Withdrawn (25B). */
   display: DisplayStatus;
+  /** 0083: this quote is variation VO-n (null before 0083 or for an ordinary quote). */
+  variationNo?: number | null;
 };
 
 /** The quotes this person may see (the database decides), newest change first, with value only where they may see prices. */
@@ -85,14 +89,17 @@ export async function loadQuotes(supabase: Db, filter: { opportunity?: string; c
   if (!rows.length) return [];
   const custIds = [...new Set(rows.map((r) => r.customer_id).filter((x): x is string => !!x))];
   const oppIds = [...new Set(rows.map((r) => r.opportunity_id))];
-  const [revs, custs, opps, sums, answers] = await Promise.all([
+  const [revs, custs, opps, sums, answers, variations] = await Promise.all([
     supabase.from("quote_revisions").select("id, quote_id, rev, valid_until, status").in("quote_id", rows.map((r) => r.id)).in("status", ["draft", "pending_approval", "approved", "sent"]),
     custIds.length ? supabase.from("as_customers").select("id, name").in("id", custIds) : Promise.resolve({ data: [] }),
     supabase.from("crm_opportunities").select("id, number, title").in("id", oppIds),
     supabase.rpc("quote_summaries", { p_ids: rows.map((r) => r.id) }),
     // 0082: the client's answer. Before 0082 the column isn't there: the query fails and nothing is shown.
     supabase.from("quotes").select("id, client_response").in("id", rows.map((r) => r.id)),
+    // 0083: variations (fails quietly before it).
+    supabase.from("quotes").select("id, variation_no").in("id", rows.map((r) => r.id)).not("variation_no", "is", null),
   ]);
+  const vo = new Map(((variations.error ? [] : variations.data) ?? []).map((v) => [(v as { id: string }).id, (v as { variation_no: number }).variation_no]));
   const answer = new Map(((answers.error ? [] : answers.data) ?? []).map((a) => [(a as { id: string }).id, (a as { client_response: ClientResponse | null }).client_response]));
   type RevRow = { id: string; quote_id: string; rev: string; valid_until: string | null; status: string };
   const revRows = (revs.data ?? []) as RevRow[];
@@ -112,6 +119,7 @@ export async function loadQuotes(supabase: Db, filter: { opportunity?: string; c
     oppNumber: opp.get(r.opportunity_id)?.number ?? null,
     oppTitle: opp.get(r.opportunity_id)?.title ?? null,
     summary: sum.get(r.id) ?? null,
+    variationNo: vo.get(r.id) ?? null,
     display: displayStatus(
       { status: r.status, revStatus: r.current_revision_id ? rev.get(r.current_revision_id)?.status : null, sentValidUntil: sentRev.get(r.id)?.valid_until ?? null, answer: answer.get(r.id) ?? null },
       now,
@@ -173,7 +181,7 @@ export async function loadQuote(supabase: Db, id: string, revId?: string | null)
     supabase.rpc("quote_summaries", { p_ids: [id] }),
     supabase.from("vat_rates").select("code, label, rate, kind").eq("active", true).order("position"),
     supabase.from("quote_thresholds").select("category_id, max_discount_pct, min_margin_pct, approval_above_value"),
-    supabase.from("crm_opportunities").select("id, number, title, stage, category_id").eq("id", quote.opportunity_id).maybeSingle(),
+    supabase.from("crm_opportunities").select("id, number, title, stage, category_id, customer_id, site_id, project_id, ticket_id, prospect_name").eq("id", quote.opportunity_id).maybeSingle(),
     quote.customer_id ? supabase.from("as_customers").select("id, name").eq("id", quote.customer_id).maybeSingle() : Promise.resolve({ data: null }),
     quote.customer_id ? supabase.from("as_sites").select("id, name").eq("customer_id", quote.customer_id).order("name") : Promise.resolve({ data: [] }),
     quote.customer_id ? supabase.from("as_contacts").select("id, name, email").eq("customer_id", quote.customer_id).order("name") : Promise.resolve({ data: [] }),
@@ -183,7 +191,18 @@ export async function loadQuote(supabase: Db, id: string, revId?: string | null)
   const price = new Map(((prices.data ?? []) as { line_id: string; unit_sell: unknown; discount_pct: unknown }[]).map((p) => [p.line_id, p]));
   const cost = new Map(((costs.data ?? []) as { line_id: string; unit_cost: unknown; supplier: string | null }[]).map((c) => [c.line_id, c]));
   const s = ((sums.data ?? []) as QuoteSummary[])[0] ?? { id, edit: false, pricing_view: false, pricing_edit: false, cost_view: false, sell_excl: null, sell_incl: null };
-  const o = opp.data as { id: string; number: number; title: string; stage: string; category_id: string | null } | null;
+  const o = opp.data as {
+    id: string;
+    number: number;
+    title: string;
+    stage: string;
+    category_id: string | null;
+    customer_id: string | null;
+    site_id: string | null;
+    project_id: string | null;
+    ticket_id: string | null;
+    prospect_name: string | null;
+  } | null;
   const thRows = (th.data ?? []) as { category_id: string | null; max_discount_pct: unknown; min_margin_pct: unknown; approval_above_value: unknown }[];
   const thRow = thRows.find((t) => o?.category_id && t.category_id === o.category_id) ?? thRows.find((t) => !t.category_id);
   const thresholds: Thresholds = thRow
@@ -262,7 +281,7 @@ export type QuoteSend = {
  */
 export async function loadQuoteSending(supabase: Db, quoteId: string, revisionId: string, customerId: string | null) {
   if (!(await quotesSendReady())) return null;
-  const [wf, files, sends, contacts, company, answers, answer] = await Promise.all([
+  const [wf, files, sends, contacts, company, answers, answer, contract, variation] = await Promise.all([
     supabase.rpc("quote_workflow", { p_revision: revisionId }),
     supabase.from("quote_attachments").select("id, name, kind, size_bytes, include_in_pack, created_at").eq("revision_id", revisionId).order("created_at"),
     supabase.from("quote_sends").select("id, revision_id, channel, first, recipient_name, recipient_email, email_status, email_error, sent_by, sent_at").eq("quote_id", quoteId).order("sent_at", { ascending: false }).limit(50),
@@ -271,6 +290,9 @@ export async function loadQuoteSending(supabase: Db, quoteId: string, revisionId
     // 0082 (both fail quietly before it: no answers, nothing to show).
     supabase.rpc("quote_responses_for", { p_quote: quoteId }),
     supabase.from("quotes").select("client_response").eq("id", quoteId).maybeSingle(),
+    // 0083 (both fail quietly before it: no contract, no variations).
+    supabase.rpc("quote_contract_for", { p_quote: quoteId }),
+    supabase.from("quotes").select("variation_of, variation_no").eq("id", quoteId).maybeSingle(),
   ]);
   const c = (company.data ?? null) as { last_sent_at: string | null; last_reminded_at: string | null; sent_revision_id: string | null } | null;
   return {
@@ -286,9 +308,22 @@ export async function loadQuoteSending(supabase: Db, quoteId: string, revisionId
     answers: answers.error ? null : ((answers.data ?? []) as QuoteAnswer[]),
     /** The quote's current answer (the sent revision's). */
     answer: answer.error ? null : (((answer.data as { client_response: ClientResponse | null } | null)?.client_response ?? null) as ClientResponse | null),
+    /** 0083 is in: Confirm win & convert, milestones and variations can be used. */
+    contractsReady: !contract.error,
+    /** The contract this quote (or the quote it varies) became, once won; null until then. */
+    contract: contract.error ? null : ((contract.data ?? null) as QuoteContract | null),
+    /** This quote is variation VO-n of another quote. */
+    variation: await variationOf(supabase, variation.error ? null : (variation.data as { variation_of: string | null; variation_no: number | null } | null)),
   };
 }
 export type QuoteSending = NonNullable<Awaited<ReturnType<typeof loadQuoteSending>>>;
+
+async function variationOf(supabase: Db, v: { variation_of: string | null; variation_no: number | null } | null) {
+  if (!v?.variation_of || !v.variation_no) return null;
+  const { data } = await supabase.from("quotes").select("number, title").eq("id", v.variation_of).maybeSingle();
+  const o = data as { number: number; title: string } | null;
+  return { no: v.variation_no, of: v.variation_of, ofRef: o ? quoteRef(o.number) : null, ofTitle: o?.title ?? null };
+}
 
 export type CompanySettings = {
   registered_name: string | null;

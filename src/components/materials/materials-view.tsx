@@ -18,6 +18,8 @@ import { noMatch } from "@/lib/empty-copy";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { loadMaterialRequests } from "@/app/(app)/materials/actions";
+import { QuoteMaterialDrafts } from "@/components/materials/quote-material-drafts";
+import type { MaterialDraft } from "@/lib/quote-contract";
 import { Button } from "@/components/ui/button";
 import { shortDate, todayISO } from "@/lib/board";
 import { ActiveFilters, ExportButton, FilterBar, FilterSelect, sortChip, SortSelect, useUrlState, ViewTabs, type FilterChip } from "@/components/lists/list-controls";
@@ -71,7 +73,10 @@ export function MaterialsView({
   products = [],
   projectName,
   reportLoader,
+  drafts = [],
 }: {
+  /** Material lines from won quotes waiting to be requested (0083). */
+  drafts?: MaterialDraft[];
   projectName?: string;
   /** Development preview only. */
   reportLoader?: Parameters<typeof MaterialReport>[0]["loader"];
@@ -262,6 +267,23 @@ export function MaterialsView({
 
   return (
     <div className="@container grid gap-4">
+      {projectId && editable.some((p) => p.id === projectId) && drafts.length > 0 && (
+        <QuoteMaterialDrafts
+          drafts={drafts}
+          onReview={(d) =>
+            setForm({
+              projectId,
+              key: Date.now(),
+              start: {
+                mode: "new",
+                quoteDraftId: d.id,
+                delivery_note: `From ${d.quote} (won quote)`,
+                items: d.items.map((it) => ({ name: it.name, quantity: String(it.quantity), unit: it.unit, note: "", product_id: it.product_id ?? null, suggested_source: "", suggested_supplier: "" })),
+              },
+            })
+          }
+        />
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {projectId && (
           <div
@@ -492,6 +514,7 @@ export function MaterialsView({
           start={form.start}
           onSaved={() => {
             setTimeout(() => void reload(), 1500); // give the outbox a moment to send it
+            if (form.start.quoteDraftId) setTimeout(() => router.refresh(), 2500); // the draft banner goes once it's used
             if (form.start.mode === "edit") void reload();
           }}
         />

@@ -66,11 +66,12 @@ export function OpportunityView({
   me: string;
   isAdmin: boolean;
   nowMs: number;
-  openClose: boolean;
+  /** Opened from a link: the close dialog starts on Won ("1" / true) or on Lost (a declined quote). */
+  openClose: boolean | "lost";
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
-  const [closing, setClosing] = useState<"won" | "lost" | null>(openClose && rights.edit && isOpen(opp.stage) ? "won" : null);
+  const [closing, setClosing] = useState<"won" | "lost" | null>(openClose && rights.edit && isOpen(opp.stage) ? (openClose === "lost" ? "lost" : "won") : null);
   const [busy, setBusy] = useState<string | null>(null);
   const names = Object.fromEntries(lists.people.map((p) => [p.id, p.name]));
   const who = (id: string | null) => (id ? (names[id] ?? "Someone") : "—");

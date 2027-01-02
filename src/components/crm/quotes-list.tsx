@@ -102,6 +102,7 @@ export function QuotesList({ quotes, me, canAdd }: { quotes: QuoteListItem[]; me
                     <td className="px-3 py-2">
                       <Link href={`/crm/quotes/${x.id}`} className="font-medium text-primary hover:underline">
                         {quoteRef(x.number)}
+                        {x.variationNo ? <span className="ml-1 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary" data-vo>VO-{x.variationNo}</span> : null}
                       </Link>
                       <div className="max-w-xs truncate">{x.title}</div>
                     </td>
@@ -131,6 +132,7 @@ export function QuotesList({ quotes, me, canAdd }: { quotes: QuoteListItem[]; me
                     <div className="min-w-0">
                       <div className="text-sm font-medium text-primary">
                         {quoteRef(x.number)}
+                        {x.variationNo ? <span className="ml-1 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary" data-vo>VO-{x.variationNo}</span> : null}
                         {x.rev ? ` · rev ${x.rev}` : ""}
                       </div>
                       <div className="break-words font-medium">{x.title}</div>

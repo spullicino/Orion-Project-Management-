@@ -51,6 +51,8 @@ export const createMaterialSchema = z.object({
   copied_from: uuid.nullable().optional(),
   /** Made from this daily update's "Materials needed" (migration 0073). */
   daily_update_id: uuid.nullable().optional(),
+  /** Made from a won quote's material draft (0083). */
+  quote_draft_id: uuid.nullable().optional(),
 });
 
 export const editMaterialSchema = createMaterialSchema.pick({ needed_by: true, urgent: true, delivery_note: true, items: true });

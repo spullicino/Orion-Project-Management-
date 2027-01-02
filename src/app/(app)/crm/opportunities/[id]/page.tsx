@@ -51,7 +51,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
         me={profile.id}
         isAdmin={profile.role === "admin"}
         nowMs={nowMs()}
-        openClose={sp.close === "1"}
+        openClose={sp.close === "lost" ? "lost" : sp.close === "1"}
       />
       {quotes && <QuotesCard className="mt-5" quotes={quotes} newHref={data.rights.edit && open ? `/crm/quotes/new?opportunity=${opp.id}` : null} />}
     </>

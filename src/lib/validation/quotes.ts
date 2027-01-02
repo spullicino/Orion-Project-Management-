@@ -199,3 +199,31 @@ export const answerConfirmSchema = z.object({
   codeId: z.string().uuid(),
   code: z.string().trim().regex(/^\d{6}$/, "Type the 6-digit code from the email"),
 });
+
+// 25D: confirm win & convert, milestones, variations, material drafts.
+const shortText = (max: number) => z.union([z.literal("").transform(() => null), z.null(), z.string().trim().max(max)]).optional();
+export const winConvertSchema = z
+  .object({
+    quote_id: uuid,
+    reason: z.enum(["price", "relationship", "quality", "speed", "technical", "other"], { message: "Choose why we won" }),
+    note: shortText(1000),
+    site: z.object({ name: z.string().trim().min(1, "Give the site a name").max(160), address: shortText(300) }).nullable().default(null),
+    project: z
+      .object({ name: z.string().trim().min(1, "Give the project a name").max(160), code: shortText(40), start_date: optDate.optional() })
+      .nullable()
+      .default(null),
+    link_project: optUuid.optional().default(null),
+    ticket: z.object({ subject: z.string().trim().min(1, "Give the ticket a subject").max(300) }).nullable().default(null),
+    maintenance: z
+      .object({ title: z.string().trim().min(1, "Give the plan a title").max(200), every_months: z.number().int().min(1).max(120).nullable(), next_due: optDate.optional() })
+      .nullable()
+      .default(null),
+    materials: z.array(uuid).max(100, "A request can have up to 100 items").default([]),
+  })
+  .refine((v) => !(v.project && v.link_project), { message: "Make a new project or link one, not both", path: ["project"] })
+  .refine((v) => v.materials.length === 0 || !!v.project || !!v.link_project, { message: "Make or link a project for the materials", path: ["materials"] });
+export const milestoneSetSchema = z
+  .object({ id: uuid, status: z.enum(["pending", "ready", "invoiced"]), invoice_ref: shortText(60), note: shortText(500) })
+  .refine((v) => v.status !== "invoiced" || !!v.invoice_ref, { message: "Add the invoice number from the accounts system", path: ["invoice_ref"] });
+export const variationSchema = z.object({ quote_id: uuid, title: shortText(200) });
+export const draftCloseSchema = z.object({ id: uuid, request_id: optUuid.optional().default(null) });

@@ -1382,6 +1382,27 @@ export type Database = {
       quote_response_confirm: { Args: { p_token: string; p_code_id: string; p_code: string; p_ip?: string | null; p_user_agent?: string | null }; Returns: unknown };
       quote_response_void: { Args: { p_code: string }; Returns: undefined };
       quote_responses_for: { Args: { p_quote: string }; Returns: unknown };
+      // 0083: win, convert, milestones, variations.
+      quote_win_convert: {
+        Args: {
+          p_quote: string;
+          p_reason: string;
+          p_note?: string | null;
+          p_site?: unknown;
+          p_project?: unknown;
+          p_ticket?: unknown;
+          p_link_project?: string | null;
+          p_maintenance?: unknown;
+          p_materials?: string[] | null;
+        };
+        Returns: unknown;
+      };
+      quote_contract_for: { Args: { p_quote: string }; Returns: unknown };
+      quote_milestone_set: { Args: { p_milestone: string; p_status: string; p_invoice_ref?: string | null; p_note?: string | null }; Returns: undefined };
+      quote_milestones_export: { Args: { p_contract: string }; Returns: unknown };
+      quote_variation_create: { Args: { p_quote: string; p_title?: string | null }; Returns: string };
+      project_material_drafts: { Args: { p_project: string }; Returns: unknown };
+      material_draft_close: { Args: { p_draft: string; p_request?: string | null }; Returns: undefined };
       quote_link_file: { Args: { p_token: string; p_file?: string | null }; Returns: { storage_path: string; file_name: string }[] };
       quote_attachment_add: {
         Args: { p_revision: string; p_path: string; p_name: string; p_kind?: string; p_size?: number | null; p_visible?: boolean };

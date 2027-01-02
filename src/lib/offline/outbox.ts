@@ -66,6 +66,8 @@ export type MaterialOutboxItem = {
   delivery_note: string | null;
   items: { name: string; quantity: number; unit: string; note: string | null; product_id?: string | null; suggested_source?: "stores" | "supplier"; suggested_supplier?: string }[];
   copied_from: string | null;
+  /** Made from a won quote's material draft (0083): marked as used once the request exists. */
+  quote_draft_id?: string | null;
   photos: OutboxPhoto[];
   created?: boolean;
   number?: number;

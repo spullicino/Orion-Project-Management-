@@ -144,6 +144,7 @@ async function sendMaterial(item: MaterialOutboxItem, onProgress: (p: SyncProgre
         delivery_note: item.delivery_note,
         items: item.items,
         copied_from: item.copied_from,
+        ...(item.quote_draft_id ? { quote_draft_id: item.quote_draft_id } : {}),
       }),
     );
     item.number = check(res).number;

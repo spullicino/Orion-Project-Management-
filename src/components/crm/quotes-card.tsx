@@ -31,7 +31,7 @@ export function QuotesCard({ quotes, newHref, className }: { quotes: QuoteListIt
             {quotes.map((q) => (
               <li key={q.id}>
                 <Link href={`/crm/quotes/${q.id}`} className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg px-2 py-1 hover:bg-accent">
-                  <span className="font-medium text-primary">{quoteRef(q.number)}</span>
+                  <span className="font-medium text-primary">{quoteRef(q.number)}{q.variationNo ? ` · VO-${q.variationNo}` : ""}</span>
                   {q.rev && <span className="text-sm text-muted-foreground">rev {q.rev}</span>}
                   <span className="min-w-0 flex-1 truncate text-sm">{q.title}</span>
                   {q.summary?.pricing_view && <span className="text-sm tabular-nums">{money(q.summary.sell_excl)}</span>}

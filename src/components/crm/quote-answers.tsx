@@ -10,12 +10,26 @@ import { cn } from "@/lib/utils";
  * What the client answered on their link (Prompt 25C), newest first. The amounts show only for people who may
  * see prices, and the IP address / browser only for people who may change the quote (the database decides).
  */
-export function QuoteAnswers({ answers, quoteId, oppId }: { answers: QuoteAnswer[] | null; quoteId: string; oppId: string }) {
+export function QuoteAnswers({
+  answers,
+  quoteId,
+  oppId,
+  winSlot,
+  won = false,
+}: {
+  answers: QuoteAnswer[] | null;
+  quoteId: string;
+  oppId: string;
+  /** 25D: Confirm win & convert (when it can be used here). */
+  winSlot?: React.ReactNode;
+  /** 25D: already converted — the contract is shown below. */
+  won?: boolean;
+}) {
   if (!answers || answers.length === 0) return null;
   const [latest, ...older] = answers;
   return (
     <section aria-label="The client's answer" className="mb-4 grid gap-2" data-answers={latest.kind}>
-      <Answer a={latest} first oppId={oppId} quoteId={quoteId} />
+      <Answer a={latest} first oppId={oppId} quoteId={quoteId} winSlot={winSlot} won={won} />
       {older.length > 0 && (
         <details className="group rounded-xl border bg-card px-3 text-sm">
           <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-medium">
@@ -32,7 +46,7 @@ export function QuoteAnswers({ answers, quoteId, oppId }: { answers: QuoteAnswer
   );
 }
 
-function Answer({ a, first, oppId }: { a: QuoteAnswer; first?: boolean; oppId: string; quoteId: string }) {
+function Answer({ a, first, oppId, winSlot, won }: { a: QuoteAnswer; first?: boolean; oppId: string; quoteId: string; winSlot?: React.ReactNode; won?: boolean }) {
   const Icon = a.kind === "accepted" ? CheckCircle2 : a.kind === "declined" ? ThumbsDown : MessageSquareText;
   return (
     <div
@@ -63,7 +77,14 @@ function Answer({ a, first, oppId }: { a: QuoteAnswer; first?: boolean; oppId: s
       {a.message && <p className="mt-2 whitespace-pre-line rounded-lg bg-background/70 p-2">“{a.message}”</p>}
       {first && (
         <p className="mt-2 text-muted-foreground">
-          {a.kind === "accepted" && (
+          {a.kind === "accepted" && won && "Won and converted — the contract, milestones and variations are below."}
+          {a.kind === "accepted" && !won && winSlot && (
+            <span className="flex flex-wrap items-center gap-2">
+              <span>Next: confirm with the client, then</span>
+              {winSlot}
+            </span>
+          )}
+          {a.kind === "accepted" && !won && !winSlot && (
             <>
               Next: confirm with the client, then{" "}
               <a className="font-medium text-primary underline" href={`/crm/opportunities/${oppId}`}>
@@ -76,7 +97,7 @@ function Answer({ a, first, oppId }: { a: QuoteAnswer; first?: boolean; oppId: s
           {a.kind === "declined" && (
             <>
               Next: ask why, revise it, or{" "}
-              <a className="font-medium text-primary underline" href={`/crm/opportunities/${oppId}`}>
+              <a className="font-medium text-primary underline" href={`/crm/opportunities/${oppId}?close=lost`} data-mark-lost>
                 mark the opportunity lost
               </a>
               .

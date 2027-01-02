@@ -98,6 +98,8 @@ export type MaterialFormStart = {
   needed_by?: string | null;
   urgent?: boolean;
   delivery_note?: string | null;
+  /** From a won quote's material draft (0083). */
+  quoteDraftId?: string | null;
 };
 type Project = { id: string; name: string };
 
@@ -220,6 +222,7 @@ export function MaterialForm({
           delivery_note: note.trim() || null,
           items: clean,
           copied_from: start.copiedFrom ?? null,
+          ...(start.quoteDraftId ? { quote_draft_id: start.quoteDraftId } : {}),
           photos: photos.map((p) => ({ id: p.id, full: p.full, thumb: p.thumb, width: p.width, height: p.height, uploaded: false, ...(p.markedOf ? { marked: true } : {}) })),
         });
         photos.forEach((p) => URL.revokeObjectURL(p.previewUrl));

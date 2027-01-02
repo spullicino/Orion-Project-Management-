@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { newRevision, saveQuote, setQuoteStatus } from "@/app/(app)/crm/quotes/actions";
 import { QuoteFiles } from "@/components/crm/quote-files";
 import { QuoteAnswers } from "@/components/crm/quote-answers";
+import { ContractCard, VariationBanner, WinConvertButton } from "@/components/crm/quote-contract";
 import { QuoteWorkflow } from "@/components/crm/quote-workflow";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
@@ -404,7 +405,35 @@ export function QuoteBuilder({ data, nowMs, sending = null, library = [] }: { da
         </Banner>
       )}
 
-      {data.opportunity && <QuoteAnswers answers={sending?.answers ?? null} quoteId={quote.id} oppId={data.opportunity.id} />}
+      {sending?.variation && <VariationBanner {...sending.variation} />}
+      {data.opportunity && (
+        <QuoteAnswers
+          answers={sending?.answers ?? null}
+          quoteId={quote.id}
+          oppId={data.opportunity.id}
+          won={!sending?.variation && !!sending?.contract}
+          winSlot={
+            sending?.contractsReady && !sending.variation && !sending.contract && sending.answer === "accepted" && rights.manage && quote.status === "sent" && data.opportunity.stage !== "lost" ? (
+              <WinConvertButton
+                quoteId={quote.id}
+                quoteNumber={quote.number}
+                opp={data.opportunity}
+                customerName={data.customerName}
+                accepted={(sending.answers?.find((x) => x.kind === "accepted")?.options ?? []).map((o) => o.label)}
+                lines={data.lines.map((l) => ({
+                  id: l.id,
+                  kind: l.kind,
+                  qty: l.qty,
+                  unit: l.unit,
+                  description: l.description,
+                  option: data.options.find((o) => o.id === data.sections.find((x) => x.id === l.section_id)?.option_id)?.label ?? "",
+                }))}
+              />
+            ) : undefined
+          }
+        />
+      )}
+      {sending?.contract && <ContractCard contract={sending.contract} isVariation={!!sending.variation} />}
       {quote.status !== "withdrawn" && (isCurrent || revision.status === "sent") && (
         <QuoteWorkflow
           quote={{ id: quote.id, number: quote.number, title: d.quote.title, status: quote.status }}

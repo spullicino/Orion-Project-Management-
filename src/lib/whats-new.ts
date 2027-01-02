@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-11-quotes-contracts",
+    date: "2027-01-11",
+    title: "🏆 Quotes: confirm the win, convert, milestones and variations",
+    body: "When the client accepts a quote online, press Confirm win & convert: choose why we won and, in one step, make or link the client, site, project, Aftersales ticket and maintenance plan — nothing typed twice, nothing made twice. The opportunity becomes Won at the accepted total and the contract keeps exactly what was agreed. The accepted material lines can go to the project as a draft material request to review and send (no prices). Payment milestones show when they're due; mark them Ready to invoice and Invoiced with the accounts system's invoice number, and download them as CSV — the app doesn't make invoices. Extra work goes in a variation (VO-1, VO-2 …) that is approved, sent and accepted like a quote and added to the contract value. A lost opportunity closes its quote links.",
+    help: "/help#quotes",
+    minRole: "manager",
+  },
+  {
     id: "2027-01-10-quotes-answers",
     date: "2027-01-10",
     title: "✅ Quotes: the client accepts, declines or asks for changes online",

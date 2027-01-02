@@ -92,6 +92,8 @@ export async function createMaterialRequest(input: unknown): Promise<Result<{ id
   const { data, error } = res;
   if (error) return fail(friendly(error.message));
   const created = data as unknown as { id: string; number: number; project_id: string; daily_update_id?: string | null };
+  // From a won quote's draft (0083): the draft is used. Quietly skipped if that fails (the request is what matters).
+  if (v.quote_draft_id) await supabase.rpc("material_draft_close", { p_draft: v.quote_draft_id, p_request: created.id }).then(() => undefined, () => undefined);
   refresh(created.project_id);
   if (v.daily_update_id) {
     revalidatePath(`/projects/${created.project_id}/diary`);

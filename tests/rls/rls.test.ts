@@ -30,7 +30,7 @@ describe("table privileges", () => {
       await asUser(USERS.admin, async (db) => {
         names = (
           await db.query<{ tablename: string }>(
-            "select tablename from pg_tables where schemaname = 'public' and tablename not in ('rate_limits', 'push_outbox', 'job_secrets', 'user_activity', 'audit_log', 'deleted_tasks', 'as_mail_settings', 'quote_responses', 'quote_response_codes') order by 1",
+            "select tablename from pg_tables where schemaname = 'public' and tablename not in ('rate_limits', 'push_outbox', 'job_secrets', 'user_activity', 'audit_log', 'deleted_tasks', 'as_mail_settings', 'quote_responses', 'quote_response_codes', 'quote_contracts', 'quote_contract_changes', 'quote_contract_milestones', 'quote_material_drafts') order by 1",
           )
         ).map((r) => r.tablename);
       });
@@ -6680,6 +6680,249 @@ describe("Quotes, step 3: the client answers on their link (0082)", () => {
       expect(o).toEqual({ withdrawn: true, ref: "QUO-8301", rev: "A", title: "CCTV upgrade 40 cameras" });
       await asServer(db);
       expect(await db.fails(`select public.quote_response_start(${token}, 'accepted', '{0}', 'Jo Client', 0)`)).toMatch(/withdrawn/);
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("Quotes, step 4: win, convert, milestones and variations (0083)", () => {
+  type Row = Record<string, unknown>;
+  type Q = { query: <T = Row>(s: string, p?: unknown[]) => Promise<T[]>; fails: (s: string, p?: unknown[]) => Promise<string | null> };
+  const TO = "00000000-0000-4000-8000-0000000000e1";
+  const ACME = "83000000-0000-4000-8000-0000000000a1";
+  const O1 = "83000000-0000-4000-8000-000000000001";
+  const O2 = "83000000-0000-4000-8000-000000000002";
+  const claims = (u: string) => `select set_config('request.jwt.claims', '{"sub":"${u}","role":"authenticated"}', true);`;
+  const grant = (u: string, perm: string) =>
+    `insert into public.access_grants (user_id, permission, scope_type, scope_id, reason) values ('${u}', '${perm}', 'category', 'cctv', 'Quotes 4');`;
+  const Q1 = `(select id from public.quotes where number = 8401)`;
+  const tokenOf = (n: number) =>
+    `(select l.token from public.quote_links l join public.quotes q on q.id = l.quote_id where q.number = ${n} and l.revoked_at is null order by l.created_at desc limit 1)`;
+  // Build, then send by email: a base (40 cameras) and an add-on (4 disks), 3 milestones splitting 100 %.
+  const build = (n: number, extra = true) => `
+    do $$ declare r uuid; s uuid; o1 uuid; o2 uuid := gen_random_uuid(); s2 uuid := gen_random_uuid(); begin
+      select q.current_revision_id into r from public.quotes q where q.number = ${n};
+      select id, option_id into s, o1 from public.quote_sections where revision_id = r;
+      perform public.quote_save(r, 1, jsonb_build_object(
+        'options', jsonb_build_array(jsonb_build_object('id', o1, 'label', 'Base', 'kind', 'base', 'position', 0)${extra ? ", jsonb_build_object('id', o2, 'label', 'Extra storage', 'kind', 'optional', 'position', 1)" : ""}),
+        'sections', jsonb_build_array(jsonb_build_object('id', s, 'option_id', o1, 'title', 'Cameras', 'position', 0)${extra ? ", jsonb_build_object('id', s2, 'option_id', o2, 'title', 'Storage', 'position', 0)" : ""}),
+        'lines', jsonb_build_array(
+          jsonb_build_object('id', gen_random_uuid(), 'section_id', s, 'position', 0, 'kind', 'material', 'description', 'Camera 4MP', 'qty', ${extra ? 40 : 4}, 'unit', 'pcs',
+                             'unit_sell', 250, 'unit_cost', 180, 'supplier', 'Hikvision'),
+          jsonb_build_object('id', gen_random_uuid(), 'section_id', s, 'position', 1, 'kind', 'labour', 'description', 'Installation', 'qty', 10, 'unit', 'h',
+                             'unit_sell', 0, 'unit_cost', 0)${extra ? ", jsonb_build_object('id', gen_random_uuid(), 'section_id', s2, 'position', 0, 'kind', 'material', 'description', 'Disk 16 TB', 'qty', 4, 'unit', 'pcs', 'unit_sell', 500, 'unit_cost', 300)" : ""}),
+        'milestones', jsonb_build_array(
+          jsonb_build_object('id', gen_random_uuid(), 'position', 0, 'label', 'Deposit', 'pct', 33.33, 'trigger', 'on_acceptance'),
+          jsonb_build_object('id', gen_random_uuid(), 'position', 1, 'label', 'Delivery', 'pct', 33.33, 'trigger', 'on_date', 'due_date', '2027-01-01'),
+          jsonb_build_object('id', gen_random_uuid(), 'position', 2, 'label', 'Completion', 'pct', 33.34, 'trigger', 'on_completion'))));
+    end $$;
+    do $$ declare p jsonb; r uuid := (select current_revision_id from public.quotes where number = ${n}); begin
+      p := public.quote_send_prepare(r);
+      perform public.quote_send_commit(r, p ->> 'hash', (p ->> 'quote_id') || '/sent/' || r || '.pdf', repeat('a', 64), 1000, 'email', 'Jo', 'jo@acme.test', 'Hello', current_date + 3);
+    end $$;`;
+  const world = `
+    insert into auth.users (id, email, raw_user_meta_data) values ('${TO}', 'tara@specialist.test', '{"full_name":"Tara Tender"}');
+    update public.profiles set status = 'active', account_kind = 'tender_only' where id = '${TO}';
+    insert into public.as_customers (id, name, address, created_by) values ('${ACME}', 'Acme Hotels', 'Sliema', '${USERS.admin}');
+    insert into public.crm_opportunities (id, number, title, category_id, customer_id, owner_id, stage, created_by) values
+      ('${O1}', 8401, 'CCTV upgrade 40 cameras', 'cctv', '${ACME}', '${USERS.admin}', 'enquiry', '${USERS.admin}'),
+      ('${O2}', 8402, 'Access control', 'cctv', '${ACME}', '${USERS.admin}', 'enquiry', '${USERS.admin}');
+    select setval('public.quote_number_seq', 8400, true);
+    update public.company_settings set registered_name = 'Test Company Ltd', vat_number = 'MT-TEST', address = 'Test address', details_confirmed_at = now(), vat_signed_off_at = now();
+    update public.company_settings set sending_enabled = true;
+    ${claims(USERS.admin)}
+    select public.quote_create('${O1}');
+    ${build(8401)}
+    select public.quote_create('${O1}', 'Second try');
+    ${build(8402, false)}
+    select public.quote_create('${O2}');
+    ${build(8403, false)}
+    ${grant(USERS.manager, "opportunity.view")}`;
+  const asServer = async (db: Q) => {
+    await db.query("reset role");
+    await db.query(`select set_config('request.jwt.claims', '{"role":"service_role"}', true)`);
+    await db.query("set local role service_role");
+  };
+  const as = async (db: Q, u: string) => {
+    await db.query("reset role");
+    await db.query(claims(u));
+    await db.query("set local role authenticated");
+  };
+  const accept = async (db: Q, n: number, options: string) => {
+    await asServer(db);
+    const s = (await db.query<Row>(`select public.quote_response_start(${tokenOf(n)}, 'accepted', '${options}', 'Jo Client', 0, null, '10.0.0.1', 'Test') as s`))[0].s as Row;
+    const c = (await db.query<Row>(`select public.quote_response_confirm(${tokenOf(n)}, '${s.code_id}', '${s.code}', '10.0.0.2', 'Test') as c`))[0].c as Row;
+    expect(c).toMatchObject({ ok: true });
+  };
+  const linkOpen = async (db: Q, n: number) => {
+    await db.query("reset role");
+    const tok = (await db.query<Row>(`select ${tokenOf(n)} as t`))[0].t;
+    await db.query("set local role anon");
+    return (await db.query<Row>("select public.quote_link_open($1, false) as o", [tok]))[0].o as Row;
+  };
+  const contract = async (db: Q, n = 8401) =>
+    (await db.query<Row>(`select public.quote_contract_for((select id from public.quotes where number = ${n})) as c`))[0].c as Row & {
+      milestones: Row[];
+      variations: Row[];
+      drafts: Row[];
+      money?: { original: Row; current: Row };
+      rights: Row;
+    };
+  const materials = `(select array_agg(l.id order by l.position) from public.quote_lines l join public.quotes q on q.sent_revision_id = l.revision_id where q.number = 8401 and l.kind = 'material')`;
+
+  it("confirm win & convert: only an accepted quote, with a reason, by people who may change it — once; the project gets a draft without money", async () => {
+    await withSetup(world, USERS.admin, async (db) => {
+      expect(await db.fails(`select public.quote_win_convert(${Q1}, 'price')`)).toMatch(/Only a quote the client accepted/);
+      await accept(db, 8401, "{0,1}");
+      // Not the people who can't change it.
+      for (const u of [USERS.manager, USERS.tech1, TO]) {
+        await as(db, u);
+        expect(await db.fails(`select public.quote_win_convert(${Q1}, 'price')`), u).toMatch(/can't confirm the win|doesn't exist/);
+        expect(await db.fails(`select public.quote_contract_make(${Q1}, 'price')`), u).toMatch(/can't confirm the win|doesn't exist/);
+      }
+      await as(db, USERS.admin);
+      expect(await db.fails(`select public.quote_win_convert(${Q1}, null)`)).toMatch(/Choose why we won/);
+      expect(await db.fails(`select public.quote_win_convert(${Q1}, 'price', null, null, '{"name":"X"}'::jsonb, null, '${PROJECTS.valletta}')`)).toMatch(/not both/);
+      const r = (await db.query<Row>(
+        `select public.quote_win_convert(${Q1}, 'relationship', 'Signed order', '{"name":"Main building"}'::jsonb, null, null, '${PROJECTS.valletta}',
+           '{"title":"CCTV service","every_months":12}'::jsonb, ${materials}) as r`,
+      ))[0].r as Row;
+      expect(r).toMatchObject({ project_id: PROJECTS.valletta, customer_id: ACME });
+      expect(r.maint_plan_id).toBeTruthy();
+      expect(r.draft_id).toBeTruthy();
+      expect((await db.query<Row>(`select stage, outcome_reason, outcome_note, project_id, site_id is not null as site, converted_at is not null as conv from public.crm_opportunities where id = '${O1}'`))[0])
+        .toEqual({ stage: "won", outcome_reason: "relationship", outcome_note: "Signed order", project_id: PROJECTS.valletta, site: true, conv: true });
+      expect((await db.query<Row>(`select value from public.crm_opportunity_pricing where opportunity_id = '${O1}'`))[0].value).toBe("12000.00");
+      expect((await db.query<Row>(`select every_unit, every_count, project_id from public.as_maint_plans where id = '${r.maint_plan_id}'`))[0])
+        .toEqual({ every_unit: "months", every_count: 12, project_id: PROJECTS.valletta });
+      // Once.
+      expect(await db.fails(`select public.quote_win_convert(${Q1}, 'price')`)).toMatch(/already converted/);
+      expect(await db.fails(`select public.quote_contract_finish('${(await contract(db)).id}', ${materials})`)).toMatch(/already put in a draft/);
+      // Another quote of the same opportunity can't be won too, and its link stops taking answers.
+      expect(await linkOpen(db, 8402)).toMatchObject({ respond: { open: false, why: "This quotation is no longer open — please contact us" } });
+      await asServer(db);
+      expect(await db.fails(`select public.quote_response_start(${tokenOf(8402)}, 'accepted', '{0}', 'Jo Client', 0)`)).toMatch(/no longer open/);
+      // Nobody reads the tables directly.
+      await as(db, USERS.admin);
+      for (const t of ["quote_contracts", "quote_contract_changes", "quote_contract_milestones", "quote_material_drafts"]) {
+        expect(await db.fails(`select 1 from public.${t}`), t).toMatch(/permission denied/);
+      }
+      // The draft: names and quantities of the accepted options' materials — no labour, prices, costs or suppliers.
+      await as(db, USERS.tech1);
+      const drafts = (await db.query<Row>(`select public.project_material_drafts('${PROJECTS.valletta}') as d`))[0].d as Row[];
+      expect(drafts).toHaveLength(1);
+      expect(drafts[0].items).toEqual([
+        { name: "Camera 4MP", quantity: 40, unit: "pcs" },
+        { name: "Disk 16 TB", quantity: 4, unit: "pcs" },
+      ]);
+      expect(JSON.stringify(drafts)).not.toMatch(/250|180|500|300|Hikvision|cost|sell|price/i);
+      expect((await db.query<Row>(`select public.quote_contract_for(${Q1}) as c`))[0].c).toBeNull();
+      await db.query(`select public.material_draft_close('${r.draft_id}')`);
+      expect((await db.query<Row>(`select public.project_material_drafts('${PROJECTS.valletta}') as d`))[0].d).toEqual([]);
+      await as(db, USERS.tech2);
+      expect((await db.query<Row>(`select public.project_material_drafts('${PROJECTS.valletta}') as d`))[0].d).toEqual([]);
+      expect(await db.fails(`select public.material_draft_close('${r.draft_id}')`)).toMatch(/doesn't exist/);
+      // A manager who sees the opportunity but not prices: the contract without amounts, and no changes.
+      await as(db, USERS.manager);
+      const c = await contract(db);
+      expect(c).toMatchObject({ ref: "QUO-8401", rev: "A", options: ["Base", "Extra storage"], rights: { manage: false, export: false } });
+      expect(c.money).toBeUndefined();
+      expect(JSON.stringify(c)).not.toMatch(/"excl"|"incl"|"vat"|12000|14160/);
+      await as(db, TO);
+      expect((await db.query<Row>(`select public.quote_contract_for(${Q1}) as c`))[0].c).toBeNull();
+      expect((await db.query<Row>(`select public.project_material_drafts('${PROJECTS.valletta}') as d`))[0].d).toEqual([]);
+    });
+  });
+
+  it("milestones: the accepted total split to the cent; Ready / Invoiced need the rights and an invoice number; export needs prices and is recorded", async () => {
+    await withSetup(world, USERS.admin, async (db) => {
+      await accept(db, 8401, "{0,1}");
+      await as(db, USERS.admin);
+      await db.query(`select public.quote_win_convert(${Q1}, 'price', null, null, null, null, '${PROJECTS.valletta}')`);
+      const c = await contract(db);
+      expect(c.money).toEqual({ original: { excl: 12000, vat: 2160, incl: 14160 }, current: { excl: 12000, vat: 2160, incl: 14160 } });
+      expect(c.milestones.map((m) => [m.label, m.pct, m.excl, m.incl, m.status, m.due ?? false])).toEqual([
+        ["Deposit", 33.33, 3999.6, 4719.53, "ready", false],
+        ["Delivery", 33.33, 3999.6, 4719.53, "pending", true],
+        ["Completion", 33.34, 4000.8, 4720.94, "pending", false],
+      ]);
+      const [m1, m2] = c.milestones.map((m) => String(m.id));
+      expect(await db.fails(`select public.quote_milestone_set('${m1}', 'invoiced')`)).toMatch(/invoice number/);
+      expect(await db.fails(`select public.quote_milestone_set('${m1}', 'paid')`)).toMatch(/Choose/);
+      await db.query(`select public.quote_milestone_set('${m1}', 'invoiced', 'INV-0042')`);
+      await db.query(`select public.quote_milestone_set('${m2}', 'ready')`);
+      expect((await contract(db)).milestones.map((m) => [m.status, m.invoice_ref ?? null])).toEqual([["invoiced", "INV-0042"], ["ready", null], ["pending", null]]);
+      expect(await db.query<Row>(`select kind, detail ->> 'to' as to from public.quote_events where kind = 'milestone' order by created_at`)).toEqual([
+        { kind: "milestone", to: "invoiced" },
+        { kind: "milestone", to: "ready" },
+      ]);
+      const rows = (await db.query<Row>(`select public.quote_milestones_export('${c.id}') as r`))[0].r as Row[];
+      expect(rows).toHaveLength(3);
+      expect(rows[0]).toMatchObject({ quote: "QUO-8401", client: "Acme Hotels", milestone: "Deposit", status: "invoiced", invoice_ref: "INV-0042", excl: 3999.6 });
+      expect(JSON.stringify(rows)).not.toMatch(/cost|Hikvision|margin/i);
+      expect(await db.query<Row>("select action, entity from public.audit_log where entity = 'quote milestones'")).toEqual([{ action: "exported", entity: "quote milestones" }]);
+      // Without prices, or without the right to change it: refused.
+      await as(db, USERS.manager);
+      expect(await db.fails(`select public.quote_milestone_set('${m2}', 'pending')`)).toMatch(/can't change milestones/);
+      expect(await db.fails(`select public.quote_milestones_export('${c.id}')`)).toMatch(/can't export/);
+      await as(db, USERS.tech1);
+      expect(await db.fails(`select public.quote_milestone_set('${m2}', 'pending')`)).toMatch(/doesn't exist/);
+      expect(await db.fails(`select public.quote_milestones_export('${c.id}')`)).toMatch(/doesn't exist/);
+      // What was agreed can't be changed or deleted.
+      await db.query("reset role");
+      expect(await db.fails(`update public.quote_contracts set sell_excl = 1 where id = '${c.id}'`)).toMatch(/can't be changed/);
+      expect(await db.fails(`delete from public.quote_contracts where id = '${c.id}'`)).toMatch(/can't be deleted/);
+    });
+  });
+
+  it("variations: VO-1 goes through the usual quote steps; accepted adds to the contract and the opportunity; a lost opportunity stops answers", async () => {
+    await withSetup(world, USERS.admin, async (db) => {
+      await accept(db, 8401, "{0}");
+      await as(db, USERS.admin);
+      expect(await db.fails(`select public.quote_variation_create(${Q1})`)).toMatch(/Confirm the win first/);
+      await db.query(`select public.quote_win_convert(${Q1}, 'price', null, null, null, null, '${PROJECTS.valletta}')`);
+      expect((await contract(db)).money?.current).toEqual({ excl: 10000, vat: 1800, incl: 11800 });
+      // New quotes on a won opportunity are variations.
+      expect(await db.fails(`select public.quote_create('${O1}')`)).toMatch(/closed/);
+      await as(db, USERS.manager);
+      expect(await db.fails(`select public.quote_variation_create(${Q1})`)).toMatch(/can't add a variation/);
+      await as(db, USERS.admin);
+      const vo = (await db.query<Row>(`select public.quote_variation_create(${Q1}) as v`))[0].v as string;
+      expect((await db.query<Row>(`select number, title, variation_no, opportunity_id, customer_id from public.quotes where id = '${vo}'`))[0])
+        .toEqual({ number: 8404, title: "VO-1 to QUO-8401: CCTV upgrade 40 cameras", variation_no: 1, opportunity_id: O1, customer_id: ACME });
+      // The variation is built and sent like any quote.
+      await db.query("reset role");
+      await db.query(build(8404, false));
+      await db.query(claims(USERS.admin));
+      await accept(db, 8404, "{0}");
+      await as(db, USERS.admin);
+      const c = await contract(db);
+      expect(c.money?.current).toEqual({ excl: 11000, vat: 1980, incl: 12980 });
+      expect(c.variations).toEqual([{ quote_id: vo, vo: "VO-1", ref: "QUO-8404", title: "VO-1 to QUO-8401: CCTV upgrade 40 cameras", status: "sent", sent: true, answer: "accepted", excl: 1000 }]);
+      expect(c.milestones.map((m) => m.label)).toEqual(["Deposit", "Delivery", "Completion", "VO-1 · Deposit", "VO-1 · Delivery", "VO-1 · Completion"]);
+      expect((await db.query<Row>(`select value from public.crm_opportunity_pricing where opportunity_id = '${O1}'`))[0].value).toBe("11000.00");
+      expect((await db.query<Row>(`select next_action from public.crm_opportunities where id = '${O1}'`))[0].next_action).toBe("Client accepted VO-1 (QUO-8404) — plan the extra work");
+      // The variation's own contract view is the original's.
+      expect((await contract(db, 8404)).id).toBe(c.id);
+      // VO-2: the client declines — nothing added.
+      const vo2 = (await db.query<Row>(`select public.quote_variation_create(${Q1}) as v`))[0].v as string;
+      await db.query("reset role");
+      await db.query(build((await db.query<Row>(`select number from public.quotes where id = '${vo2}'`))[0].number as number, false));
+      await asServer(db);
+      const n2 = (await db.query<Row>(`select number from public.quotes where id = '${vo2}'`))[0].number as number;
+      const s = (await db.query<Row>(`select public.quote_response_start(${tokenOf(n2)}, 'declined', '{}', 'Jo Client', 0, 'Not now') as s`))[0].s as Row;
+      await db.query(`select public.quote_response_confirm(${tokenOf(n2)}, '${s.code_id}', '${s.code}')`);
+      await as(db, USERS.admin);
+      expect((await contract(db)).money?.current).toEqual({ excl: 11000, vat: 1980, incl: 12980 });
+      expect((await db.query<Row>(`select next_action from public.crm_opportunities where id = '${O1}'`))[0].next_action).toMatch(/^Client declined VO-2/);
+      // Marked lost: its quote's link stops taking answers and the history says so.
+      await db.query(`update public.crm_opportunities set stage = 'lost', outcome_reason = 'price' where id = '${O2}'`);
+      expect((await db.query<Row>(`select count(*)::int as n from public.quote_events e join public.quotes q on q.id = e.quote_id where q.number = 8403 and e.kind = 'closed'`))[0].n).toBe(1);
+      expect(await linkOpen(db, 8403)).toMatchObject({ respond: { open: false, why: "This quotation is no longer open — please contact us" } });
+      // Reopened: answers again.
+      await as(db, USERS.admin);
+      await db.query(`update public.crm_opportunities set stage = 'quote' where id = '${O2}'`);
+      expect(await linkOpen(db, 8403)).toMatchObject({ respond: { open: true } });
     });
   });
 });

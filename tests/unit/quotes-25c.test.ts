@@ -177,7 +177,7 @@ describe("25C — the app", () => {
   });
   it("staff: the answer card, no new revision after acceptance, My Work / Inbox / Today", () => {
     expect(src("src/components/crm/quote-builder.tsx")).toContain('sending?.answer !== "accepted"');
-    expect(src("src/components/crm/quote-builder.tsx")).toContain("<QuoteAnswers answers={sending?.answers ?? null}");
+    expect(src("src/components/crm/quote-builder.tsx")).toContain("answers={sending?.answers ?? null}");
     const work = src("src/lib/data/work.ts");
     expect(work).toContain('part("client answers"');
     expect(work.match(/await quoteAnswersToAct\(supabase/g)?.length).toBe(2);
@@ -187,7 +187,7 @@ describe("25C — the app", () => {
     expect(src("src/lib/data/quotes.ts")).toContain("answers: answers.error ? null :");
   });
   it("help and What's new", () => {
-    expect(WHATS_NEW[0]).toMatchObject({ id: "2027-01-10-quotes-answers", help: "/help#quotes", minRole: "manager" });
+    expect(WHATS_NEW.find((w) => w.id === "2027-01-10-quotes-answers")).toMatchObject({ id: "2027-01-10-quotes-answers", help: "/help#quotes", minRole: "manager" });
     const g = HELP_TOPICS.find((t) => t.id === "quotes")!.guides.find((x) => x.title === "When the client answers")!;
     expect(g.steps.join(" ")).toMatch(/6-digit code/);
     expect(g.steps.join(" ")).toMatch(/not a qualified electronic signature/);

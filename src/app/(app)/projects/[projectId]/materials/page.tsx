@@ -8,6 +8,8 @@ import { DatabaseUpdateNeeded } from "@/lib/data/db-errors";
 import { getMaterialRequests } from "@/lib/data/materials";
 import { getActiveProducts } from "@/lib/data/products";
 import { getBoard } from "@/lib/data/projects";
+import type { MaterialDraft } from "@/lib/quote-contract";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Material requests" };
 
@@ -27,6 +29,9 @@ export default async function ProjectMaterialsPage({ params }: { params: Promise
   const canManage = hasRole(me.role, "manager");
   const canRequest = canManage || (me.role === "technician" && isMember);
   const project = { id: board.project.id, name: board.project.name };
+  // Material lines from won quotes (0083; none before it, or for people who can't request here).
+  const supabase = await createClient();
+  const drafts = canRequest ? await supabase.rpc("project_material_drafts", { p_project: projectId }).then((r) => (r.error ? [] : ((r.data ?? []) as MaterialDraft[]))) : [];
   return (
     <MaterialsView
       meId={me.id}
@@ -36,6 +41,7 @@ export default async function ProjectMaterialsPage({ params }: { params: Promise
       manageable={canManage ? [projectId] : []}
       products={data[1]}
       projectName={board.project.name}
+      drafts={drafts}
     />
   );
 }
