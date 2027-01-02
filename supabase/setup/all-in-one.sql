@@ -16973,6 +16973,10 @@ revoke all on function public.crm_timeline(uuid, timestamptz, integer) from publ
 grant execute on function public.crm_timeline(uuid, timestamptz, integer) to authenticated;
 
 -- ------------------------------------------------------------------ 7. Search: + opportunities
+-- Load pg_trgm in this session first: Supabase's SQL Editor isn't a superuser, and Postgres only lets
+-- it put "set pg_trgm.word_similarity_threshold" on a function once the extension's settings are known.
+select extensions.similarity('', '');
+
 create or replace function public.search_all(p_q text, p_limit integer default 5)
 returns table (kind text, id text, title text, subtitle text, link text, score real)
 language plpgsql stable security invoker
