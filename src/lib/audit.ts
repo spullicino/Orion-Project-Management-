@@ -13,7 +13,15 @@ export type AuditEntry = {
   changes: Record<string, unknown>;
 };
 
+/** "access": every access-rights change (grants, teams, requests, module access, account type). */
+export const AUDIT_ACCESS_FILTER = "access";
+
 export const AUDIT_ENTITIES: { value: string; label: string }[] = [
+  { value: AUDIT_ACCESS_FILTER, label: "Access rights (all)" },
+  { value: "access grant", label: "Access given or taken away" },
+  { value: "access request", label: "Access requests" },
+  { value: "access team", label: "Access teams" },
+  { value: "module access", label: "Aftersales / Time & Attendance access" },
   { value: "task", label: "Tasks" },
   { value: "group", label: "Groups" },
   { value: "project", label: "Projects" },
@@ -189,6 +197,22 @@ export function describeAudit(e: Pick<AuditEntry, "action" | "entity" | "title" 
       return `changed ${e.title}: ${Object.keys(c).map((k) => k.replace(/_/g, " ")).join(", ")}`;
     case "user":
       return `changed ${e.title}'s details: ${changed}`;
+    case "access grant": {
+      const why = typeof c.reason === "string" ? ` — “${value("reason", c.reason)}”` : "";
+      if (e.action === "created") return `gave access: ${e.title}${why}`;
+      if (e.action === "revoked") return `took away access: ${e.title}${why}`;
+      if (e.action === "expired") return `access ended: ${e.title}`;
+      return `changed access: ${e.title}: ${changed}`;
+    }
+    case "access request":
+      if (e.action === "created") return `asked for access: ${(e.title ?? "").replace(/^Access asked for /, "for ")}`;
+      return `${e.action === "withdrawn" ? "withdrew" : e.action} an access request: ${e.title}${c.note ? ` — “${value("note", c.note)}”` : ""}`;
+    case "access team":
+      return e.action === "updated" ? `changed ${e.title}: ${changed}` : `${e.action} ${e.title}`;
+    case "access team member":
+      return e.action === "created" ? `added ${e.title}` : e.action === "deleted" ? `removed ${e.title}` : `changed ${e.title}: ${changed}`;
+    case "module access":
+      return e.action === "created" ? `gave module access: ${e.title}` : e.action === "deleted" ? `took away module access: ${e.title}` : `changed module access: ${e.title}`;
     default:
       return `${e.action} ${e.entity} ${t}`;
   }

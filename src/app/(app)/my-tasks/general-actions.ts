@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireActiveProfile, requireRole } from "@/lib/auth/session";
+import { getCurrentProfile, requireActiveProfile, requireRole } from "@/lib/auth/session";
 import { queuePush } from "@/lib/notify/queue";
 import { createClient } from "@/lib/supabase/server";
 import { rateLimit } from "@/lib/rate-limit";
@@ -136,10 +136,10 @@ export async function loadGeneralTaskComments(taskId: string): Promise<Result<Ge
 export async function generalTaskCommentPeople(taskId: string): Promise<{ id: string; name: string }[]> {
   if (!/^[0-9a-f-]{36}$/i.test(taskId)) return [];
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return [];
+  const me = await getCurrentProfile(); // staff only (tender-only / external: nobody)
+  if (!me) return [];
   const { data } = await supabase.rpc("general_task_comment_people", { p_task: taskId });
-  return (data ?? []).filter((p) => p.user_id !== auth.user!.id).map((p) => ({ id: p.user_id, name: fullName(p) }));
+  return (data ?? []).filter((p) => p.user_id !== me.id).map((p) => ({ id: p.user_id, name: fullName(p) }));
 }
 
 export async function addGeneralTaskComment(input: unknown): Promise<Result<{ id: string }>> {

@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
+import { PATH_HEADER } from "@/lib/access/account";
 import { env } from "@/lib/env";
 import { cookieOptionsFor, SESSION_ONLY_COOKIE } from "./remember";
 
@@ -32,8 +33,15 @@ export function isPublicPath(pathname: string) {
 const isAuthCookie = (name: string) => /^sb-.+-auth-token(\.\d+)?$/.test(name);
 const RENEWED_COOKIE = "orion-auth-renewed";
 
+
+function next(request: NextRequest) {
+  const headers = new Headers(request.headers);
+  headers.set(PATH_HEADER, request.nextUrl.pathname);
+  return NextResponse.next({ request: { headers } });
+}
+
 export async function updateSession(request: NextRequest) {
-  let response = NextResponse.next({ request });
+  let response = next(request);
   let refreshed = false;
 
   if (!env.supabaseUrl || !env.supabasePublishableKey) return response;
@@ -46,7 +54,7 @@ export async function updateSession(request: NextRequest) {
       setAll(cookiesToSet, headers) {
         refreshed = true;
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
+        response = next(request);
         const sessionOnly = request.cookies.get(SESSION_ONLY_COOKIE)?.value === "1";
         cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, cookieOptionsFor(value, options, sessionOnly)));
         Object.entries(headers ?? {}).forEach(([k, v]) => response.headers.set(k, v));

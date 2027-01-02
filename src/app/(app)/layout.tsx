@@ -18,7 +18,11 @@ import { SIDEBAR_COOKIE } from "@/components/layout/nav-items";
 import { cookies } from "next/headers";
 import { OutboxProvider } from "@/components/diary/outbox-provider";
 import { OutboxPanel } from "@/components/sync/sync-centre";
-import { requireActiveProfile } from "@/lib/auth/session";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { LimitedSidebar, LimitedTabs, NoOfflineSaving } from "@/components/access/limited-nav";
+import { ACCOUNT_KIND_LABEL, accountKind, isStaff, LIMITED_HOME, limitedPathAllowed, NO_OFFLINE_META, PATH_HEADER } from "@/lib/access/account";
+import { requireAccount } from "@/lib/auth/session";
 import { resolveAvatarUrls } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
 
@@ -28,8 +32,33 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const profile = await requireActiveProfile();
+  const profile = await requireAccount();
   const supabase = await createClient();
+  if (!isStaff(profile)) {
+    // Tender-only / external accounts: only Tenders, Notifications, Profile and Help open. Any other address
+    // goes to Tenders (each page also refuses them, and the database gives them nothing of Orion).
+    const path = (await headers()).get(PATH_HEADER);
+    if (path && !limitedPathAllowed(path)) redirect(LIMITED_HOME);
+    const { count } = await supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", profile.id).is("read_at", null);
+    const name = `${profile.first_name} ${profile.last_name}`.trim() || profile.email;
+    return (
+      <NotificationsProvider userId={profile.id} initial={count ?? null}>
+        {/* The service worker never saves these pages on the device. */}
+        <meta name={NO_OFFLINE_META.name} content={NO_OFFLINE_META.content} />
+        <NoOfflineSaving />
+        <div className="flex min-h-dvh" data-limited-shell={accountKind(profile)}>
+          <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-card focus:p-3 focus:shadow">
+            Skip to content
+          </a>
+          <LimitedSidebar name={name} kindLabel={ACCOUNT_KIND_LABEL[accountKind(profile)]} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <AppMain>{children}</AppMain>
+          </div>
+          <LimitedTabs />
+        </div>
+      </NotificationsProvider>
+    );
+  }
   const [[avatarUrl], banner, aftersales, attendance, badges] = await Promise.all([
     resolveAvatarUrls(supabase, [profile.avatar_url]),
     loadMyBanner(supabase),

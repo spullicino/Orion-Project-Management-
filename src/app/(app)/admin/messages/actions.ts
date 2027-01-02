@@ -1,5 +1,6 @@
 "use server";
 
+import { keepStaff } from "@/lib/access/account";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth/session";
 import { queuePush } from "@/lib/notify/queue";
@@ -23,11 +24,12 @@ export async function sendAnnouncement(input: AnnouncementInput): Promise<Result
     if (error) return { ok: false, error: error.message };
     userIds = (data ?? []).map((r) => r.user_id);
   } else {
-    let q = supabase.from("profiles").select("id").eq("status", "active");
+    let q = supabase.from("profiles").select("*").eq("status", "active");
     if (audience.type === "levels") q = q.in("role", audience.roles);
     const { data, error } = await q;
     if (error) return { ok: false, error: error.message };
-    userIds = (data ?? []).map((r) => r.id);
+    // Staff only: important messages never go to tender-only / external accounts.
+    userIds = keepStaff(data).map((r) => r.id);
   }
   userIds = [...new Set(userIds)];
   if (!userIds.length) return { ok: false, error: "Nobody matches — choose who should get it." };

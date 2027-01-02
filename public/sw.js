@@ -8,6 +8,8 @@
  * - Saved pages/photos are wiped on sign-out (the app sends CLEAR_USER_DATA) and
  *   whenever a page turns out to need signing in.
  * - Push notifications; chat messages are grouped per chat, like a messaging app.
+ * - Pages marked <meta name="orion-offline" content="off"> (tender-only / external accounts)
+ *   are never saved, and seeing one wipes what this device had saved.
  * Daily updates written offline are queued by the app itself (IndexedDB), not here.
  */
 const VERSION = "v1";
@@ -29,6 +31,16 @@ const SHELL_URLS = [
 const MAX_PAGES = 40;
 const MAX_IMAGES = 80;
 const NETWORK_TIMEOUT_MS = 4000;
+const NO_OFFLINE = 'name="orion-offline" content="off"';
+
+/** Save a page for offline use — unless it says it must never be kept on the device. */
+async function keepPage(url, res) {
+  const html = await res.text();
+  if (html.includes(NO_OFFLINE)) return clearUserData();
+  const headers = new Headers(res.headers);
+  await (await caches.open(PAGES)).put(pageKey(url), new Response(html, { status: res.status, statusText: res.statusText, headers }));
+  await trim(PAGES, MAX_PAGES);
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -76,10 +88,7 @@ async function handleNavigation(event) {
       // ("/" only answers with a page when signed out — signed-in visits go on to /home.)
       event.waitUntil(clearUserData());
     } else if (network.ok && (network.headers.get("content-type") || "").includes("text/html")) {
-      const copy = network.clone();
-      event.waitUntil(
-        caches.open(PAGES).then((c) => c.put(pageKey(req.url), copy)).then(() => trim(PAGES, MAX_PAGES)),
-      );
+      event.waitUntil(keepPage(req.url, network.clone()));
     }
     return network;
   } catch {
@@ -144,11 +153,10 @@ self.addEventListener("message", (event) => {
     // Save key pages right after sign-in so they open offline even if not visited yet.
     event.waitUntil(
       (async () => {
-        const cache = await caches.open(PAGES);
         for (const u of data.urls.slice(0, 8)) {
           try {
             const res = await fetch(u, { credentials: "include", headers: { accept: "text/html" } });
-            if (res.ok && !res.redirected && (res.headers.get("content-type") || "").includes("text/html")) await cache.put(pageKey(res.url), res);
+            if (res.ok && !res.redirected && (res.headers.get("content-type") || "").includes("text/html")) await keepPage(res.url, res);
           } catch {
             /* offline — skip */
           }

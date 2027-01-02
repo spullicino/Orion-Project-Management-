@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { NotificationsList } from "@/components/notifications/notifications-list";
 import { Button } from "@/components/ui/button";
 import { FilterChips, PartialNotice } from "@/components/work/queue-parts";
-import { requireActiveProfile } from "@/lib/auth/session";
+import { requireAccount } from "@/lib/auth/session";
 import { notificationIndex } from "@/lib/data/notifications";
 import { canonicalOf } from "@/lib/list-url";
 import { CATEGORIES, categoryLabel, chipVisible, KEPT_DAYS, listHref, NOTIFICATION_SHOWS, notificationFacets, notificationsEmpty, pickCategory, pickNotificationShow } from "@/lib/notify-model";
@@ -22,7 +22,7 @@ const now = () => Date.now();
  * index of all of them, so each is exactly what tapping it lists.
  */
 export default async function NotificationsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [sp] = await Promise.all([searchParams, requireActiveProfile()]);
+  const [sp] = await Promise.all([searchParams, requireAccount()]);
   const show = pickNotificationShow(typeof sp.show === "string" ? sp.show : null);
   const type = pickCategory(typeof sp.type === "string" ? sp.type : null);
   const q = (p: { show?: string | null; type?: string | null }) => listHref("/notifications", { show: p.show === undefined ? show : p.show, type: p.type === undefined ? type : p.type });

@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import type { AuditEntry } from "@/lib/audit";
+import { ACCESS_AUDIT_ENTITIES } from "@/lib/access/model";
+import { AUDIT_ACCESS_FILTER, type AuditEntry } from "@/lib/audit";
 
 const filtersSchema = z.object({
   search: z.string().trim().max(100).optional(),
@@ -40,7 +41,8 @@ export async function loadAuditLog(input: AuditFilters): Promise<Result<{ entrie
   if (f.before) q = q.lt("id", f.before);
   if (f.projectId) q = q.eq("project_id", f.projectId);
   if (f.actorId) q = q.eq("actor_id", f.actorId);
-  if (f.entity) q = q.eq("entity", f.entity);
+  if (f.entity === AUDIT_ACCESS_FILTER) q = q.in("entity", ACCESS_AUDIT_ENTITIES);
+  else if (f.entity) q = q.eq("entity", f.entity);
   if (f.from) q = q.gte("created_at", maltaMidnight(f.from).toISOString());
   if (f.to) q = q.lt("created_at", new Date(maltaMidnight(f.to).getTime() + 86_400_000).toISOString());
   if (f.search) {

@@ -36,6 +36,8 @@ export type Profile = {
   approved_at: string | null;
   created_at: string;
   updated_at: string;
+  /** Database update 0075 (missing before it: staff). */
+  account_kind?: "staff" | "tender_only" | "external";
 };
 
 export type Invite = {
@@ -158,6 +160,82 @@ export type Database = {
   public: {
     Tables: {
       profiles: Table<Profile, Partial<Profile> & { id: string; email: string }>;
+      // Access rights (database update 0075).
+      access_teams: Table<
+        { id: string; name: string; description: string | null; created_by: string | null; created_at: string; archived_at: string | null },
+        { id?: string; name: string; description?: string | null; created_by?: string | null; archived_at?: string | null }
+      >;
+      access_team_members: Table<
+        { team_id: string; user_id: string; added_by: string | null; added_at: string; expires_at: string | null },
+        { team_id: string; user_id: string; added_by?: string | null; expires_at?: string | null }
+      >;
+      access_grants: Table<
+        {
+          id: string;
+          user_id: string | null;
+          team_id: string | null;
+          permission: string;
+          scope_type: string;
+          scope_id: string;
+          max_value: number | null;
+          expires_at: string | null;
+          reason: string;
+          request_id: string | null;
+          granted_by: string | null;
+          granted_at: string;
+          revoked_at: string | null;
+          revoked_by: string | null;
+          revoke_reason: string | null;
+          reminded_at: string | null;
+          expired_noted_at: string | null;
+        },
+        {
+          user_id?: string | null;
+          team_id?: string | null;
+          permission: string;
+          scope_type: string;
+          scope_id: string;
+          max_value?: number | null;
+          expires_at?: string | null;
+          reason: string;
+          request_id?: string | null;
+          revoked_at?: string | null;
+          revoked_by?: string | null;
+          revoke_reason?: string | null;
+        }
+      >;
+      access_requests: Table<
+        {
+          id: string;
+          requested_by: string;
+          for_user: string | null;
+          for_team: string | null;
+          permissions: string[];
+          scope_type: string;
+          scope_id: string;
+          max_value: number | null;
+          expires_at: string | null;
+          reason: string;
+          status: "pending" | "approved" | "rejected" | "withdrawn";
+          decided_by: string | null;
+          decided_at: string | null;
+          decision_note: string | null;
+          created_at: string;
+        },
+        {
+          id?: string;
+          requested_by: string;
+          for_user?: string | null;
+          for_team?: string | null;
+          permissions: string[];
+          scope_type: string;
+          scope_id: string;
+          max_value?: number | null;
+          expires_at?: string | null;
+          reason: string;
+          status?: "pending" | "approved" | "rejected" | "withdrawn";
+        }
+      >;
       invites: Table<Invite, Partial<Invite> & { email: string }>;
       app_settings: Table<AppSettings>;
       job_secrets: Table<{ name: string; token: string }>;
@@ -932,6 +1010,17 @@ export type Database = {
       check_rate_limit: {
         Args: { p_key: string; p_max: number; p_window_seconds: number };
         Returns: boolean;
+      };
+      // Access rights (database update 0075).
+      access_decide_request: {
+        Args: { p_request: string; p_approve: boolean; p_note?: string | null; p_expires_at?: string | null; p_max_value?: number | null };
+        Returns: string[];
+      };
+      access_can: { Args: { p_permission: string; p_ctx?: Record<string, unknown> }; Returns: boolean };
+      access_expiry_run: { Args: Record<string, never>; Returns: { reminded: number; ended: number } };
+      client_contacts: {
+        Args: { p_ids?: string[] | null };
+        Returns: { id: string; contact_name: string | null; contact_email: string | null; contact_phone: string | null; notes: string | null }[];
       };
     };
     Enums: {

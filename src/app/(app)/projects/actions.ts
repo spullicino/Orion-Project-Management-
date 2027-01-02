@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { maltaToday, parseBody, resolveRelDate, type ProjectBody } from "@/lib/templates/model";
 import { z } from "zod";
 import { hasRole } from "@/lib/auth/roles";
-import { requireActiveProfile, requireRole } from "@/lib/auth/session";
+import { getCurrentProfile, requireActiveProfile, requireRole } from "@/lib/auth/session";
 import { rateLimit } from "@/lib/rate-limit";
 import { queuePush } from "@/lib/notify/queue";
 import { createClient } from "@/lib/supabase/server";
@@ -646,10 +646,10 @@ export async function editComment(input: unknown): Promise<Result> {
 export async function taskCommentPeople(taskId: string): Promise<{ id: string; name: string }[]> {
   if (!z.string().uuid().safeParse(taskId).success) return [];
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return [];
+  const me = await getCurrentProfile(); // staff only (tender-only / external: nobody)
+  if (!me) return [];
   const { data } = await supabase.rpc("task_comment_people", { p_task: taskId });
-  return (data ?? []).filter((p) => p.user_id !== auth.user!.id).map((p) => ({ id: p.user_id, name: `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || p.email }));
+  return (data ?? []).filter((p) => p.user_id !== me.id).map((p) => ({ id: p.user_id, name: `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || p.email }));
 }
 
 /** Deletes a comment and the files attached to it (database update 0049). */

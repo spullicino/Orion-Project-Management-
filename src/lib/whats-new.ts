@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-02-access-rights",
+    date: "2027-01-02",
+    title: "🔑 Access rights (for tenders, coming next)",
+    body: "The groundwork for tenders: administrators decide who sees which tenders and pricing in Admin → Access rights — by person or team, for all tenders or one client, project or tender, with an optional value limit (€ excl. VAT), an end date and a reason. Managers ask in Access requests and are told when it's decided. Everything is in the audit log. Client contact details (person, email, phone) are now only shown to managers and Aftersales users. Nothing else changes for you.",
+    help: "/help#access-rights",
+    minRole: "manager",
+  },
+  {
     id: "2027-01-01-drag-dispatch",
     date: "2027-01-01",
     title: "🖱️ Drag to move on the Schedule",

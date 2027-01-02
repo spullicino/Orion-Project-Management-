@@ -16,7 +16,59 @@ export type HelpTopic = {
   guides: HelpGuide[];
 };
 
+/** The only guides a tender-only / external account sees. */
+export const LIMITED_HELP_TOPICS = ["tender-account"];
+
 export const HELP_TOPICS: HelpTopic[] = [
+  {
+    id: "tender-account",
+    title: "Your tender account",
+    icon: "ShieldCheck",
+    summary: "For tender-only and external (JV) accounts: what you can open and how your access works.",
+    where: "The menu: Tenders, Notifications, Profile, Help",
+    guides: [
+      {
+        title: "What you can open",
+        steps: [
+          "Your account is for **tenders only**. You see **Tenders**, **Notifications**, your **Profile** and **Help** — nothing else of Orion (projects, chats, staff, clients).",
+          "An Orion administrator gives you each tender you work on. If you need something else, ask the Orion person you work with.",
+          "Your access always has an **end date**. You get a notification 7 days before it ends, and again when it ends.",
+          "For your privacy and Orion's, tender pages are **never saved on your phone** for offline use — you need signal to open them.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "access-rights",
+    title: "Access rights",
+    icon: "ShieldCheck",
+    summary: "Who can see which tenders and pricing: teams, grants with an end date, requests, and the audit log.",
+    where: "Admin → Access rights (administrators) · Profile menu → Access requests (managers)",
+    minRole: "manager",
+    guides: [
+      {
+        title: "Ask for access (managers)",
+        steps: [
+          "Open **Access requests** (in the menu, or Ctrl K), tap **Ask for access**.",
+          "Choose **who** it's for (a person or a team), **what** (for example *See tenders*, *See pricing*), **where** (all tenders, one client, one project, one team or one tender), an optional **value limit** (in euro, excluding VAT) and an **end date**, and write **why**.",
+          "An administrator approves or rejects it — you get a notification either way. You can **withdraw** it while it's waiting.",
+          "Managers can't give access themselves, and can't put tender-only or external people on projects, tasks, visits or chats.",
+        ],
+      },
+      {
+        title: "Give, change or take away access (administrators)",
+        steps: [
+          "**Admin → Access rights → People**: everyone with their account type (**Staff**, **Tender-only**, **External / JV**), level, teams and the next end date. Tap a person to open their **permission grid**.",
+          "**Give access**: tick the permissions, choose the scope (all tenders, a client, project, team or one tender), an optional value limit (€ excl. VAT) and an end date, and write why. Tender-only and external access always ends — **90 days** unless you choose.",
+          "**Revoke** asks why and takes effect immediately. Nothing is ever deleted: the grid and the **Audit log** keep the history.",
+          "**Teams**: put people in a team and give the team access once. **Requests**: approve (the access is made) or reject, with a note.",
+          "**Ending soon** lists access ending in the next 14 days; the people and administrators are told 7 days before and on the day.",
+          "Changing someone's **account type** is also in the person page. A tender-only or external person is always **Basic**, and is taken off everything else in Orion by the database, not just the screens.",
+        ],
+        minRole: "admin",
+      },
+    ],
+  },
   {
     id: "getting-started",
     title: "Getting started",

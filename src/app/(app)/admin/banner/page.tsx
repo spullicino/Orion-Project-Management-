@@ -1,3 +1,4 @@
+import { keepStaff } from "@/lib/access/account";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -17,7 +18,7 @@ export default async function BannerPage() {
   await requireRole("admin");
   const supabase = await createClient();
   const [{ data: people }, { data: projects }, bannersRes] = await Promise.all([
-    supabase.from("profiles").select("id, first_name, last_name, email, role").eq("status", "active").order("first_name"),
+    supabase.from("profiles").select("*").eq("status", "active").order("first_name").then((r) => ({ ...r, data: keepStaff(r.data) })),
     supabase.from("projects").select("id, name").eq("status", "active").eq("is_template", false).order("name"),
     supabase.from("banner_messages").select("*").order("position").order("created_at"),
   ]);

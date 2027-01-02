@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import type { Result } from "@/app/(app)/projects/actions";
-import { getCurrentProfile } from "@/lib/auth/session";
+import { getCurrentAccount } from "@/lib/auth/session";
 import { loadBadgeCounts, logBadge, type BadgeCounts } from "@/lib/data/badges";
 import { createClient } from "@/lib/supabase/server";
 
@@ -20,7 +20,7 @@ const shownSchema = z
  * and the menu keeps what it shows.
  */
 export async function refreshBadges(shown?: z.input<typeof shownSchema>): Promise<Result<BadgeCounts>> {
-  const me = await getCurrentProfile();
+  const me = await getCurrentAccount();
   if (!me || me.status !== "active") return { ok: false, error: "SIGNED_OUT" };
   const before = shownSchema.safeParse(shown);
   const c = await loadBadgeCounts(await createClient(), me, "refresh");

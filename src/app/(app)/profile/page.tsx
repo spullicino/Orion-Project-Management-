@@ -10,7 +10,8 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { hasRole, ROLE_LABEL, ROLES } from "@/lib/auth/roles";
-import { requireActiveProfile } from "@/lib/auth/session";
+import { ACCOUNT_KINDS, accountKind, isStaff } from "@/lib/access/account";
+import { requireAccount } from "@/lib/auth/session";
 import { getModuleLevel } from "@/lib/modules";
 import { loadPrefs } from "@/app/(app)/notifications/actions";
 import { resolveAvatarUrls } from "@/lib/storage";
@@ -21,7 +22,7 @@ import { Button } from "@/components/ui/button";
 export const metadata: Metadata = { title: "Profile" };
 
 export default async function ProfilePage() {
-  const profile = await requireActiveProfile();
+  const profile = await requireAccount();
   const supabase = await createClient();
   const [[avatarUrl], prefs, attendance, aftersales] = await Promise.all([
     resolveAvatarUrls(supabase, [profile.avatar_url]),
@@ -37,6 +38,8 @@ export default async function ProfilePage() {
       ])
     : [null, null];
   const roleInfo = ROLES.find((r) => r.value === profile.role);
+  const staff = isStaff(profile);
+  const kind = ACCOUNT_KINDS.find((k) => k.value === accountKind(profile));
 
   return (
     <>
@@ -86,17 +89,18 @@ export default async function ProfilePage() {
           {prefs.ok && prefs.data && <NotificationSettings initial={prefs.data} pushAvailable={prefs.data.pushAvailable} emailAvailable={prefs.data.emailAvailable} email={prefs.data.email} />}
           <Card>
             <CardHeader>
-              <CardTitle>Your role</CardTitle>
-              <CardDescription>{roleInfo?.description}</CardDescription>
+              <CardTitle>{staff ? "Your role" : "Your account"}</CardTitle>
+              <CardDescription>{staff ? roleInfo?.description : kind?.description}</CardDescription>
             </CardHeader>
             <CardContent>
-              <Badge className="text-sm">{ROLE_LABEL[profile.role]}</Badge>
+              <Badge className="text-sm" data-account-kind={accountKind(profile)}>{staff ? ROLE_LABEL[profile.role] : kind?.label}</Badge>
             </CardContent>
           </Card>
 
-          <SyncProfileCard />
+          {/* Tender-only / external accounts keep nothing on the device, so no Sync Centre for them. */}
+          {staff && <SyncProfileCard />}
 
-          {(hasRole(profile.role, "technician") || !!aftersales) && (
+          {staff && (hasRole(profile.role, "technician") || !!aftersales) && (
             <section aria-labelledby="tpl-card-h" className="grid gap-3 rounded-xl border bg-card p-5" data-templates-profile>
               <div>
                 <h2 id="tpl-card-h" className="font-semibold">

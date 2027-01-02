@@ -4713,3 +4713,285 @@ describe("Templates (0074)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("Access rights foundation (0075)", () => {
+  const TO = "00000000-0000-4000-8000-0000000000e1"; // tender-only specialist
+  const EX = "00000000-0000-4000-8000-0000000000e2"; // external / JV
+  const TENDER = "75000000-0000-4000-8000-000000000001";
+  const OTHER_TENDER = "75000000-0000-4000-8000-000000000002";
+  const CUSTOMER = "75000000-0000-4000-8000-0000000000c1";
+  const people = `
+    insert into auth.users (id, email, raw_user_meta_data) values
+      ('${TO}', 'tara@specialist.test', '{"full_name":"Tara Tender"}'),
+      ('${EX}', 'ed@jv-partner.test', '{"full_name":"Ed External"}');
+    update public.profiles set status = 'active', account_kind = 'tender_only' where id = '${TO}';
+    update public.profiles set status = 'active', account_kind = 'external' where id = '${EX}';`;
+  const world = `${people}
+    insert into public.as_customers (id, name, created_by) values ('${CUSTOMER}', 'Solair Owners Assoc.', '${USERS.admin}');
+    insert into public.products (name, unit, category) values ('Plasterboard', 'sheets', 'Drylining');
+    insert into public.templates (kind, scope, owner_id, name) values ('task', 'company', '${USERS.admin}', 'Snag walk');
+    insert into public.banner_messages (body, created_by) values ('for everyone', '${USERS.admin}');
+    insert into public.general_tasks (title, created_by) values ('Chase tender docs', '${USERS.manager}');
+    insert into storage.objects (bucket_id, name, owner_id) values
+      ('avatars', '${USERS.tech1}/a.jpg', '${USERS.tech1}'), ('branding', 'logo.png', '${USERS.admin}'),
+      ('aftersales', 'tickets/x/a.pdf', '${USERS.admin}'), ('project-files', '${PROJECTS.valletta}/a.pdf', '${USERS.admin}'),
+      ('chat-files', 'x/a.jpg', '${USERS.admin}');`;
+  const grant = (user: string, scope: string, id: string, extra = "", perm = "tender.view") =>
+    `insert into public.access_grants (user_id, permission, scope_type, scope_id, reason${extra ? ", " + extra.split("=")[0] : ""}) values ('${user}', '${perm}', '${scope}', '${id}', 'Works on it'${extra ? ", " + extra.split("=")[1] : ""});`;
+  const can = async (db: { query: (s: string) => Promise<Record<string, unknown>[]> }, ctx: object, perm = "tender.view") =>
+    (await db.query(`select public.access_can('${perm}', '${JSON.stringify(ctx)}'::jsonb) as ok`))[0].ok;
+
+  it("tender-only and external people read nothing of Orion: staff, clients, contacts, projects, Aftersales, chats, banners, products, templates, files, settings", async () => {
+    for (const who of [TO, EX]) {
+      await withSetup(world, who, async (db) => {
+        expect(await db.query("select id from public.profiles")).toEqual([{ id: who }]);
+        for (const t of ["clients", "projects", "tasks", "daily_updates", "messages", "channels", "material_requests", "general_tasks",
+          "as_customers", "as_contacts", "as_sites", "as_tickets", "as_bookings", "products", "templates", "banner_messages",
+          "announcements", "app_settings", "module_access", "ta_employees", "ta_punches", "project_members", "storage.objects"])
+          expect(await count(db, `select 1 from ${t.includes(".") ? t : "public." + t}`), t).toBe(0);
+        expect(await count(db, "select * from public.client_contacts()")).toBe(0);
+        expect(await count(db, "select * from public.search_all('harbour', 10)")).toBe(0);
+        expect(await count(db, "select * from public.search_all('valletta', 10)")).toBe(0);
+        expect(await db.fails(`select public.open_direct_chat('${USERS.tech1}')`)).toMatch(/Not allowed/);
+        expect(await db.fails("insert into public.personal_notes (user_id, body) values (auth.uid(), 'x')")).toMatch(/row-level security|violates/);
+        expect(await can(db, { tender: TENDER })).toBe(false);
+      });
+    }
+  });
+
+  it("staff read staff only; client contact details only for managers, administrators and Aftersales users", async () => {
+    await withSetup(world, USERS.tech1, async (db) => {
+      const ids = (await db.query<{ id: string }>("select id from public.profiles")).map((r) => r.id);
+      expect(ids).toContain(USERS.manager);
+      expect(ids).not.toContain(TO);
+      expect(ids).not.toContain(EX);
+      expect(await db.query("select email from public.profiles where id = $1", [USERS.manager])).toHaveLength(1); // staff still see staff email / phone
+      expect(await count(db, "select id, name, logo_path from public.clients")).toBe(2); // names for project pages
+      for (const col of ["contact_name", "contact_email", "contact_phone", "notes", "*"])
+        expect(await db.fails(`select ${col} from public.clients`)).toMatch(/permission denied/);
+      expect(await count(db, "select * from public.client_contacts()")).toBe(0);
+      expect(await db.fails(`select public.open_direct_chat('${TO}')`)).toMatch(/isn't active/);
+    });
+    await withSetup(world, USERS.manager, async (db) => {
+      expect(await db.query("select contact_email from public.client_contacts() order by contact_email")).toEqual([
+        { contact_email: "claire@harbour.example" }, { contact_email: "joseph@sunrise.example" }]);
+      // Managers still add and edit clients (the contact details can be written).
+      expect(await db.fails("insert into public.clients (name, contact_email) values ('New Co', 'a@new.example')")).toBeNull();
+    });
+    const aftersales = `${world} insert into public.module_access (user_id, module, level, granted_by) values ('${USERS.tech2}', 'aftersales', 'agent', '${USERS.admin}');`;
+    await withSetup(aftersales, USERS.tech2, async (db) => {
+      expect(await count(db, "select * from public.client_contacts()")).toBe(2);
+    });
+    await withSetup(world, USERS.admin, async (db) => {
+      expect(await count(db, `select 1 from public.profiles where id in ('${TO}', '${EX}')`)).toBe(2);
+    });
+  });
+
+  it("nobody — manager or administrator — adds tender-only / external people to projects, tasks, visits, chats, announcements, modules or T&A", async () => {
+    const booking = "75000000-0000-4000-8000-0000000000b1";
+    const s = `${world}
+      insert into public.as_tickets (id, subject, customer_id, created_by) values ('75000000-0000-4000-8000-0000000000b2', 'Panel', '${CUSTOMER}', '${USERS.admin}');
+      insert into public.as_bookings (id, ticket_id, starts_at, ends_at, created_by) values ('${booking}', '75000000-0000-4000-8000-0000000000b2', now(), now() + interval '1 hour', '${USERS.admin}');
+      insert into public.announcements (id, title, body, created_by) values ('75000000-0000-4000-8000-0000000000a1', 'Hi', 'All', '${USERS.admin}');`;
+    await withSetup(s, USERS.admin, async (db) => {
+      const no = /Tender-only and external people can't be added here/;
+      expect(await db.fails(`insert into public.project_members (project_id, user_id) values ('${PROJECTS.valletta}', '${TO}')`)).toMatch(no);
+      expect(await db.fails(`insert into public.task_assignees (task_id, user_id) values ('${TASKS.vallettaPartitions}', '${EX}')`)).toMatch(no);
+      expect(await db.fails(`insert into public.general_task_assignees (task_id, user_id) select id, '${TO}' from public.general_tasks limit 1`)).toMatch(no);
+      expect(await db.fails(`insert into public.as_booking_people (booking_id, user_id) values ('${booking}', '${TO}')`)).toMatch(no);
+      expect(await db.fails(`insert into public.module_access (user_id, module, level, granted_by) values ('${TO}', 'aftersales', 'agent', '${USERS.admin}')`)).toMatch(no);
+      expect(await db.fails(`insert into public.ta_employees (user_id) values ('${EX}')`)).toMatch(no);
+      expect(await db.fails(`select public.open_direct_chat('${EX}')`)).toMatch(/isn't active/);
+      // Staff are still added as before.
+      expect(await db.fails(`insert into public.project_members (project_id, user_id) values ('${PROJECTS.mosta}', '${USERS.tech1}')`)).toBeNull();
+    });
+    // Not even with the service key (announcements are sent by a database function).
+    await expect(withSetup(`${s} insert into public.announcement_recipients (announcement_id, user_id) values ('75000000-0000-4000-8000-0000000000a1', '${TO}');`, USERS.admin, async () => {})).rejects.toThrow(/can't be added here/);
+    await expect(withSetup(`${s} insert into public.project_members (project_id, user_id) values ('${PROJECTS.valletta}', '${EX}');`, USERS.admin, async () => {})).rejects.toThrow(/can't be added here/);
+  });
+
+  it("only administrators change the account type; tender-only / external people are never managers; notifications only about their access", async () => {
+    await withSetup(people, USERS.manager, async (db) => {
+      await db.query(`select 1`);
+      expect(await db.fails(`update public.profiles set account_kind = 'tender_only' where id = '${USERS.manager}'`)).toMatch(/Only an administrator/);
+    });
+    await withSetup(people, TO, async (db) => {
+      expect(await db.fails(`update public.profiles set account_kind = 'staff' where id = '${TO}'`)).toMatch(/Only an administrator/);
+      await db.query(`update public.profiles set first_name = 'Tara Maria' where id = '${TO}'`); // own name still fine
+    });
+    await withSetup(people, USERS.admin, async (db) => {
+      expect(await db.fails(`update public.profiles set role = 'manager' where id = '${TO}'`)).toMatch(/profiles_non_staff_basic/);
+      expect(await db.fails(`update public.profiles set account_kind = 'external' where id = '${USERS.admin}'`)).toMatch(/own administrator access/);
+      await db.query(`update public.profiles set account_kind = 'external' where id = '${USERS.basic}'`);
+      expect(await db.query("select changes -> 'account_kind' as c from public.audit_log where entity = 'user' and entity_id = $1 and changes ? 'account_kind'", [USERS.basic])).toEqual([
+        { c: ["staff", "external"] }]);
+    });
+    await withSetup(`${people}
+      select app.notify('${TO}', 'task_assigned', 'Task', 'x', '/x', null, null, '${USERS.admin}');
+      select app.notify('${TO}', 'access_expiring', 'Ends soon', 'x', '/tenders', null, null, '${USERS.admin}');`, TO, async (db) => {
+      expect(await db.query("select type from public.notifications")).toEqual([{ type: "access_expiring" }]);
+      expect(await db.fails("insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values (auth.uid(), 'https://push.example/t', 'k', 'a')")).toBeNull();
+    });
+  });
+
+  it("Aftersales and Time & Attendance access changes are in the audit log", async () => {
+    await withSetup("", USERS.admin, async (db) => {
+      await db.query(`insert into public.module_access (user_id, module, level, granted_by) values ('${USERS.tech1}', 'attendance', 'agent', '${USERS.admin}')`);
+      await db.query(`update public.module_access set level = 'manager' where user_id = '${USERS.tech1}'`);
+      await db.query(`delete from public.module_access where user_id = '${USERS.tech1}'`);
+      expect(await db.query("select action, title from public.audit_log where entity = 'module access' order by created_at, action")).toEqual([
+        { action: "created", title: "Tom Tech · Time & Attendance (uses it)".replace("Tom Tech", (await db.query<{ n: string }>(`select app.person_name('${USERS.tech1}') as n`))[0].n) },
+        { action: "deleted", title: expect.stringContaining("removed") },
+        { action: "updated", title: expect.stringContaining("Time & Attendance") },
+      ]);
+    });
+  });
+
+  it("only administrators give, change or take away access — directly or by any side door — and never delete history", async () => {
+    const team = "75000000-0000-4000-8000-0000000000d1";
+    const s = `${people} insert into public.access_teams (id, name) values ('${team}', 'Fire tenders');
+      ${grant(USERS.manager, "module", "tenders")}`;
+    await withSetup(s, USERS.manager, async (db) => {
+      expect(await db.fails(grant(USERS.manager, "tender", TENDER, "", "pricing.edit"))).toMatch(/row-level security|Only an administrator/);
+      expect(await db.fails(grant(TO, "tender", TENDER))).toMatch(/row-level security|Only an administrator/);
+      expect(await db.fails("insert into public.access_teams (name) values ('Mine')")).toMatch(/row-level security|Only an administrator/);
+      expect(await db.fails(`insert into public.access_team_members (team_id, user_id) values ('${team}', '${USERS.manager}')`)).toMatch(/row-level security|Only an administrator/);
+      expect(await count(db, "select 1 from public.access_grants")).toBe(1); // sees their own
+      await db.query("update public.access_grants set expires_at = null, max_value = null"); // no rows allowed to change
+      expect(await db.query("select revoked_at from public.access_grants")).toEqual([{ revoked_at: null }]);
+      expect(await db.fails("delete from public.access_grants")).toMatch(/permission denied/);
+      expect(await db.fails(`select public.access_decide_request('${TENDER}', true)`)).toMatch(/Only an administrator/);
+      expect(await db.fails("select public.access_expiry_run()")).toMatch(/permission denied/);
+      expect(await db.fails(`update public.profiles set role = 'admin' where id = '${USERS.manager}'`)).toMatch(/Only an administrator/);
+      expect(await db.fails(`insert into public.module_access (user_id, module, level, granted_by) values ('${USERS.manager}', 'aftersales', 'manager', '${USERS.manager}')`)).toMatch(/row-level security/);
+    });
+    await withSetup(s, USERS.admin, async (db) => {
+      expect(await db.fails("delete from public.access_grants")).toMatch(/permission denied/);
+      expect(await db.fails("delete from public.access_teams")).toMatch(/permission denied/);
+      // Who / what / where can't be edited — revoke and give a new one.
+      expect(await db.fails("update public.access_grants set permission = 'pricing.edit'")).toMatch(/Revoke this access/);
+      expect(await db.fails("update public.access_grants set revoked_at = now()")).toMatch(/Write why/);
+    });
+  });
+
+  it("tender-only / external: only the tender granted, always with an end date (90 days); revoke and expiry stop access at once; all audited", async () => {
+    await withSetup(people, USERS.admin, async (db) => {
+      await db.query(grant(TO, "tender", TENDER));
+      expect(await db.query(`select (expires_at between now() + interval '89 days' and now() + interval '91 days') as d90, granted_by from public.access_grants where user_id = '${TO}'`)).toEqual([{ d90: true, granted_by: USERS.admin }]);
+      expect(await db.fails(`update public.access_grants set expires_at = null where user_id = '${TO}'`)).toMatch(/needs an end date/);
+      // A wider scope alone isn't enough for them (they must also be on the tender — Part C).
+      await db.query(grant(EX, "module", "tenders"));
+      expect(await db.fails(grant(TO, "tender", "not-a-uuid"))).toMatch(/chosen by its id/);
+      expect(await db.fails(grant(TO, "module", "crm"))).toMatch(/Unknown module/);
+      expect(await db.fails(grant(TO, "client", TENDER))).toMatch(/client doesn't exist/);
+    });
+    const s = `${people} ${grant(TO, "tender", TENDER)} ${grant(EX, "module", "tenders")}`;
+    await withSetup(s, TO, async (db) => {
+      expect(await can(db, { tender: TENDER })).toBe(true);
+      expect(await can(db, { tender: OTHER_TENDER })).toBe(false);
+      expect(await can(db, { tender: TENDER }, "pricing.view")).toBe(false); // pricing only by its own grant
+      expect(await count(db, "select 1 from public.access_grants")).toBe(1);
+    });
+    await withSetup(s, EX, async (db) => {
+      expect(await can(db, { tender: TENDER })).toBe(false);
+    });
+    // Revoked: no access from that moment; the audit log has both.
+    await withSetup(`${s} update public.access_grants set revoked_at = now(), revoke_reason = 'Left the job' where user_id = '${TO}';`, TO, async (db) => {
+      expect(await can(db, { tender: TENDER })).toBe(false);
+    });
+    await withSetup(`${s} update public.access_grants set revoked_at = now(), revoke_reason = 'Left the job' where user_id = '${TO}';`, USERS.admin, async (db) => {
+      expect(await db.query("select action from public.audit_log where entity = 'access grant' and title like 'Tara%' order by created_at, action")).toEqual([
+        { action: "created" }, { action: "revoked" }]);
+      expect(await db.fails(`update public.access_grants set revoked_at = null where user_id = '${TO}'`)).toMatch(/was revoked/);
+    });
+    // Ended (the time passed): no access even before the nightly job runs.
+    await withSetup(`${s} update public.access_grants set expires_at = now() - interval '1 minute' where user_id = '${TO}';`, TO, async (db) => {
+      expect(await can(db, { tender: TENDER })).toBe(false);
+    });
+  });
+
+  it("staff: grants by module / client / project / team, value limits in euro excl. VAT, administrators always", async () => {
+    const team = "75000000-0000-4000-8000-0000000000d1";
+    const harbour = "10000000-0000-4000-8000-000000000001";
+    const s = `insert into public.access_teams (id, name) values ('${team}', 'Core tender team');
+      insert into public.access_team_members (team_id, user_id) values ('${team}', '${USERS.tech1}');
+      insert into public.access_grants (team_id, permission, scope_type, scope_id, reason) values ('${team}', 'tender.view', 'module', 'tenders', 'Core team');
+      ${grant(USERS.manager, "client", harbour, "max_value=100000")}
+      ${grant(USERS.tech2, "project", PROJECTS.mosta)}`;
+    await withSetup(s, USERS.manager, async (db) => {
+      expect(await can(db, { tender: TENDER, client: harbour, value: 50000 })).toBe(true);
+      expect(await can(db, { tender: TENDER, client: harbour, value: 150000 })).toBe(false);
+      expect(await can(db, { tender: TENDER, client: harbour })).toBe(false); // value unknown = not covered
+      expect(await can(db, { tender: TENDER, client: "10000000-0000-4000-8000-000000000002", value: 1 })).toBe(false);
+    });
+    await withSetup(s, USERS.tech1, async (db) => {
+      expect(await can(db, { tender: TENDER })).toBe(true); // through the team
+      expect(await can(db, { tender: TENDER }, "tender.edit")).toBe(false);
+    });
+    await withSetup(`${s} update public.access_team_members set expires_at = now() - interval '1 minute';`, USERS.tech1, async (db) => {
+      expect(await can(db, { tender: TENDER })).toBe(false);
+    });
+    await withSetup(`${s} update public.access_teams set archived_at = now();`, USERS.tech1, async (db) => {
+      expect(await can(db, { tender: TENDER })).toBe(false);
+    });
+    await withSetup(s, USERS.tech2, async (db) => {
+      expect(await can(db, { tender: TENDER, project: PROJECTS.mosta })).toBe(true);
+      expect(await can(db, { tender: TENDER, project: PROJECTS.valletta })).toBe(false);
+    });
+    await withSetup(s, USERS.basic, async (db) => {
+      expect(await can(db, { tender: TENDER })).toBe(false);
+    });
+    await withSetup(s, USERS.admin, async (db) => {
+      expect(await can(db, { tender: OTHER_TENDER, value: 9e9 }, "discount.approve")).toBe(true);
+    });
+  });
+
+  it("managers ask for access; administrators are told; only an administrator approves or rejects; the one who asked is told", async () => {
+    const R = "75000000-0000-4000-8000-0000000000f1";
+    const ask = `${people} insert into public.access_requests (id, requested_by, for_user, permissions, scope_type, scope_id, reason, status)
+      values ('${R}', '${USERS.manager}', '${TO}', '{tender.view,tender.edit,tender.view}', 'tender', '${TENDER}', 'Fire specialist for this tender', 'pending');`;
+    await withSetup(people, USERS.manager, async (db) => {
+      await db.query(`insert into public.access_requests (id, requested_by, for_user, permissions, scope_type, scope_id, reason, status)
+        values ('${R}', '${USERS.admin}', '${TO}', '{tender.view}', 'tender', '${TENDER}', 'Fire specialist', 'approved')`);
+      expect(await db.query("select requested_by, status from public.access_requests")).toEqual([{ requested_by: USERS.manager, status: "pending" }]);
+      expect(await db.fails(`update public.access_requests set status = 'approved' where id = '${R}'`)).toMatch(/Only an administrator decides/);
+      await db.query(`update public.access_requests set status = 'withdrawn' where id = '${R}'`);
+    });
+    await withSetup(people, USERS.tech1, async (db) => {
+      expect(await db.fails(`insert into public.access_requests (requested_by, for_user, permissions, scope_type, scope_id, reason) values ('${USERS.tech1}', '${USERS.tech1}', '{tender.view}', 'module', 'tenders', 'Let me in')`)).toMatch(/row-level security|Only managers/);
+    });
+    await withSetup(ask, USERS.admin, async (db) => {
+      expect(await db.query("select status, permissions from public.access_requests")).toEqual([{ status: "pending", permissions: ["tender.edit", "tender.view"] }]);
+      expect(await db.query("select type, link from public.notifications where user_id = $1", [USERS.admin])).toEqual([{ type: "access_request", link: "/admin/access?tab=requests" }]);
+      const made = (await db.query<{ ids: string[] }>(`select public.access_decide_request('${R}', true, 'OK for 30 days', now() + interval '30 days') as ids`))[0].ids;
+      expect(made).toHaveLength(2);
+      expect(await db.query("select permission, request_id from public.access_grants order by permission")).toEqual([
+        { permission: "tender.edit", request_id: R }, { permission: "tender.view", request_id: R }]);
+      expect(await db.query("select status, decided_by from public.access_requests")).toEqual([{ status: "approved", decided_by: USERS.admin }]);
+      expect(await db.fails(`select public.access_decide_request('${R}', false)`)).toMatch(/already decided/);
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.manager}","role":"authenticated"}', true)`); // now the manager who asked
+      expect(await db.query("select type, title from public.notifications")).toEqual([{ type: "access_decision", title: "Access for Tara Tender approved" }]);
+    });
+    await withSetup(ask, USERS.admin, async (db) => {
+      await db.query(`select public.access_decide_request('${R}', false, 'Use the core team')`);
+      expect(await count(db, "select 1 from public.access_grants")).toBe(0);
+      await db.query(`select set_config('request.jwt.claims', '{"sub":"${USERS.manager}","role":"authenticated"}', true)`);
+      expect(await db.query("select title, body from public.notifications")).toEqual([{ title: "Access for Tara Tender not approved", body: "Use the core team" }]);
+    });
+  });
+
+  it("the nightly job reminds 7 days before, records the end once, and only runs with the service key", async () => {
+    const s = `${people} ${grant(TO, "tender", TENDER, "expires_at=now() + interval '3 days'")} ${grant(USERS.manager, "module", "tenders")}
+      ${grant(USERS.tech1, "module", "tenders", "expires_at=now() + interval '1 hour'")}
+      update public.access_grants set expires_at = now() - interval '1 minute' where user_id = '${USERS.tech1}';
+      select public.access_expiry_run();`;
+    await withSetup(s, USERS.admin, async (db) => {
+      expect(await db.query("select type from public.notifications where user_id = $1 order by type", [USERS.admin])).toEqual([{ type: "access_expired" }, { type: "access_expiring" }]);
+      expect(await db.query("select action from public.audit_log where entity = 'access grant' and action = 'expired'")).toHaveLength(1);
+    });
+    await withSetup(`${s} select public.access_expiry_run();`, TO, async (db) => {
+      expect(await db.query("select type from public.notifications")).toEqual([{ type: "access_expiring" }]); // once, not twice
+    });
+  });
+});

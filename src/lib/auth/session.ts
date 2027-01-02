@@ -3,6 +3,7 @@ import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { maybeBootstrapAdmin } from "@/lib/auth/bootstrap";
+import { isStaff, LIMITED_HOME } from "@/lib/access/account";
 import { hasRole } from "@/lib/auth/roles";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -81,19 +82,42 @@ export const getSessionState = cache(async (): Promise<SessionState> => {
   return { userId, email, profile: null, problem: problem ?? error?.message ?? "Your profile could not be loaded." };
 });
 
-/** The signed-in user's profile, or null. */
+/**
+ * The signed-in STAFF member's profile, or null. Tender-only / external accounts get null here, so every
+ * existing action treats them as signed out (database update 0075 refuses them too). Use getCurrentAccount()
+ * only in the few places they may use (notifications, profile).
+ */
 export async function getCurrentProfile(): Promise<Profile | null> {
+  const profile = (await getSessionState()).profile;
+  return profile && isStaff(profile) ? profile : null;
+}
+
+/** Any signed-in account's profile (staff, tender-only or external), or null. */
+export async function getCurrentAccount(): Promise<Profile | null> {
   return (await getSessionState()).profile;
 }
 
-/** Requires a signed-in, approved (active) user; otherwise redirects. */
-export async function requireActiveProfile(): Promise<Profile> {
+/**
+ * Requires a signed-in, approved account of any type (staff, tender-only, external); otherwise redirects.
+ * Only for the places everyone may open: Tenders, Notifications, Profile, Help, and the app layout.
+ */
+export async function requireAccount(): Promise<Profile> {
   const state = await getSessionState();
   if (!state.userId) redirect("/login");
   // Signed in but no profile: never send back to /login (that would loop).
   if (!state.profile) redirect(state.problem === PORTAL_USER ? "/portal" : "/account-problem");
   if (state.profile.status !== "active") redirect("/pending");
   return state.profile;
+}
+
+/**
+ * Requires a signed-in, approved STAFF member; otherwise redirects. Every page and action uses this by
+ * default, so tender-only / external people can't open anything else (they go to Tenders).
+ */
+export async function requireActiveProfile(): Promise<Profile> {
+  const profile = await requireAccount();
+  if (!isStaff(profile)) redirect(LIMITED_HOME);
+  return profile;
 }
 
 /** Requires at least the given level; otherwise sends the user home. */

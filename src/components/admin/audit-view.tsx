@@ -35,7 +35,9 @@ export function AuditView({
   bin,
   projects,
   people,
+  initialEntity = "",
 }: {
+  initialEntity?: string;
   initial: AuditEntry[];
   initialMore: boolean;
   bin: BinItem[];
@@ -45,7 +47,7 @@ export function AuditView({
   const [tab, setTab] = useState<"log" | "bin">("log");
   const [entries, setEntries] = useState(initial);
   const [more, setMore] = useState(initialMore);
-  const [f, setF] = useState<AuditFilters>({ search: "", projectId: "", actorId: "", entity: "", from: "", to: "" });
+  const [f, setF] = useState<AuditFilters>({ search: "", projectId: "", actorId: "", entity: initialEntity, from: "", to: "" });
   const [pending, start] = useTransition();
   const [binList, setBinList] = useState(bin);
   const [restoring, setRestoring] = useState<string | null>(null);

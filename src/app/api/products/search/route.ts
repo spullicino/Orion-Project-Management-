@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isStaff } from "@/lib/access/account";
 import { getSessionState } from "@/lib/auth/session";
 import { searchCatalogue, type CatalogueRow } from "@/lib/product-search";
 import { createClient } from "@/lib/supabase/server";
@@ -25,6 +26,7 @@ export async function GET(request: NextRequest) {
   const state = await getSessionState().catch(() => null);
   if (!state?.userId) return json({ error: "Please sign in again." }, 401);
   if (state.profile?.status !== "active") return json({ error: "Your account isn't active." }, 403);
+  if (!isStaff(state.profile)) return json({ error: "Not available for your account." }, 403);
 
   // Small catalogues come back in one request; the words are matched here, not by database filters.
   const supabase = await createClient();

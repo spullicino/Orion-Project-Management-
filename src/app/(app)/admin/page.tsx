@@ -1,4 +1,4 @@
-import { Activity, Blocks, History, Megaphone, Flag } from "lucide-react";
+import { Activity, Blocks, History, KeyRound, Megaphone, Flag } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import type { Metadata } from "next";
@@ -67,6 +67,11 @@ export default async function AdminPage() {
             <Button asChild variant="outline">
               <Link href="/admin/banner">
                 <Flag aria-hidden /> Banner
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href="/admin/access">
+                <KeyRound aria-hidden /> Access rights
               </Link>
             </Button>
             <Button asChild variant="outline">

@@ -1,4 +1,5 @@
 import "server-only";
+import { isStaff } from "@/lib/access/account";
 import { cache } from "react";
 import { dbError } from "@/lib/data/db-errors";
 import { resolveAvatarUrls } from "@/lib/storage";
@@ -36,10 +37,25 @@ export async function getMyTasks(): Promise<MyTask[]> {
   return (data ?? []) as unknown as MyTask[];
 }
 
+/**
+ * Project customers. Their contact details (person, email, phone, notes) come from client_contacts()
+ * (database update 0075): only managers and Aftersales users get them — everyone else sees names and logos.
+ * Before 0075 the columns are read directly, as before.
+ */
 export async function listClients(): Promise<Client[]> {
   const supabase = await createClient();
-  const { data } = await supabase.from("clients").select("*").order("name");
-  return (data ?? []) as Client[];
+  const { data } = await supabase.from("clients").select("id, name, logo_path").order("name");
+  const rows = (data ?? []) as Pick<Client, "id" | "name" | "logo_path">[];
+  const blank = { contact_name: null, contact_email: null, contact_phone: null, notes: null };
+  const contacts = await supabase.rpc("client_contacts", { p_ids: null });
+  if (!contacts.error) {
+    const byId = new Map((contacts.data ?? []).map((c) => [c.id, c]));
+    return rows.map((r) => ({ ...blank, ...r, ...(byId.get(r.id) ?? {}), id: r.id }));
+  }
+  if (!/client_contacts|does not exist|schema cache|Could not find the function/i.test(contacts.error.message)) return rows.map((r) => ({ ...blank, ...r }));
+  const old = await supabase.from("clients").select("id, contact_name, contact_email, contact_phone, notes");
+  const byId = new Map(((old.data ?? []) as Client[]).map((c) => [c.id, c]));
+  return rows.map((r) => ({ ...blank, ...r, ...(byId.get(r.id) ?? {}), id: r.id }));
 }
 
 export type CustomerOption = { id: string; name: string; kind: string; client_id: string | null };
@@ -59,7 +75,8 @@ export async function listCustomerOptions(): Promise<CustomerOption[]> {
 export async function listActivePeople(): Promise<(Profile & { avatar_src: string | null })[]> {
   const supabase = await createClient();
   const { data } = await supabase.from("profiles").select("*").eq("status", "active").order("first_name");
-  const people = data ?? [];
+  // Staff only: tender-only / external people can't be added to projects, tasks or visits (0075 refuses it too).
+  const people = (data ?? []).filter((p) => isStaff(p));
   const urls = await resolveAvatarUrls(supabase, people.map((p) => p.avatar_url));
   return people.map((p, i) => ({ ...p, avatar_src: urls[i] }));
 }

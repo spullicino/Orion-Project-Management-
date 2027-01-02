@@ -222,7 +222,7 @@ describe("Prompt 22 — wiring", () => {
     expect(page).toMatch(/bookable = lookups\.people\.map/);
   });
   it("Help and What's new", () => {
-    expect(WHATS_NEW[0].id).toBe("2027-01-01-drag-dispatch");
+    expect(WHATS_NEW.some((e) => e.id === "2027-01-01-drag-dispatch")).toBe(true);
     const guide = HELP_TOPICS.find((t) => t.id === "schedule")!.guides.find((g) => g.title === "Drag to move, Move / Assign and Undo")!;
     const text = guide.steps.join(" ");
     for (const w of ["Drag to move", "Needs a slot", "Move / Assign", "Move anyway", "Undo"]) expect(text).toContain(w);

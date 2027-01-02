@@ -1,3 +1,4 @@
+import { keepStaff } from "@/lib/access/account";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -15,7 +16,7 @@ export default async function ModulesPage() {
   await requireRole("admin");
   const supabase = await createClient();
   const [{ data: people }, access] = await Promise.all([
-    supabase.from("profiles").select("id, first_name, last_name, email, role").eq("status", "active").order("first_name"),
+    supabase.from("profiles").select("*").eq("status", "active").order("first_name").then((r) => ({ ...r, data: keepStaff(r.data) })),
     supabase.from("module_access").select("user_id, module, level"),
   ]);
   const header = (

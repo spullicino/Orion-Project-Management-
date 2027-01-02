@@ -1,5 +1,6 @@
 "use server";
 
+import { keepStaff } from "@/lib/access/account";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireActiveProfile } from "@/lib/auth/session";
@@ -191,7 +192,7 @@ export async function templateLookups(): Promise<TemplateLookups> {
   const supabase = await createClient();
   const rights = await templateRights(me);
   const [{ data: people }, cats] = await Promise.all([
-    supabase.from("profiles").select("id, first_name, last_name, role").eq("status", "active").order("first_name"),
+    supabase.from("profiles").select("*").eq("status", "active").order("first_name").then((r) => ({ ...r, data: keepStaff(r.data) })),
     rights.ticket.use ? supabase.from("as_categories").select("id, name, active").order("position") : Promise.resolve({ data: [] as { id: string; name: string; active: boolean }[] }),
   ]);
   return {

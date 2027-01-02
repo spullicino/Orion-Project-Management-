@@ -1,4 +1,4 @@
-import { Activity, Bell, Inbox, ListTodo, TriangleAlert, Boxes, CalendarDays, CalendarPlus, Clock, Headset, History, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, FolderPlus, House, ListChecks, MessagesSquare, ShieldCheck, SquareCheckBig, Ticket, UserRound, Wrench, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Inbox, ListTodo, TriangleAlert, Boxes, CalendarDays, CalendarPlus, Clock, Headset, History, KeyRound, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, FolderPlus, House, ListChecks, MessagesSquare, ShieldCheck, SquareCheckBig, Ticket, UserRound, Wrench, type LucideIcon } from "lucide-react";
 import { hasRole } from "@/lib/auth/roles";
 import type { AppRole } from "@/types/database";
 
@@ -45,10 +45,12 @@ export const SECONDARY_NAV: NavItem[] = [
   { href: "/personal", label: "Personal", icon: NotebookTabs, description: "Your private notes & to-dos" },
   { href: "/products", label: "Products", icon: Boxes, minRole: "manager", description: "The list to pick from in material requests" },
   { href: "/clients", label: PROJECT_CUSTOMERS, icon: Building2, minRole: "manager", description: "Names and logos of your projects' customers" },
+  { href: "/access", label: "Access requests", icon: KeyRound, minRole: "manager", description: "Ask an administrator for tender access" },
   { href: "/admin", label: "Admin", icon: ShieldCheck, minRole: "admin", description: "Users & settings" },
   // On phones, Activity is the icon in the top bar; the audit log is opened from Admin.
   { href: "/admin/activity", label: "Activity", icon: Activity, minRole: "admin", phoneMenu: false },
   { href: "/admin/audit", label: "Audit log", icon: History, minRole: "admin", phoneMenu: false },
+  { href: "/admin/access", label: "Access rights", icon: KeyRound, minRole: "admin", phoneMenu: false },
   { href: "/help", label: "Help", icon: CircleHelp, description: "How-to guides" },
 ];
 

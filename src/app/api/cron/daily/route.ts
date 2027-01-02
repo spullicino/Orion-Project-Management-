@@ -36,6 +36,10 @@ export async function GET(request: NextRequest) {
     // The morning after a visit, still open: "is it done?" (database update 0068; before it this just errors).
     const { data: followups } = await admin.rpc("queue_visit_followups");
     report.visitFollowups = followups ?? 0;
+    // Access rights (database update 0075; before it this just errors): "ends in 7 days" reminders, and
+    // note access that has ended (it already stopped working at its end time — this tells people).
+    const { data: access } = await admin.rpc("access_expiry_run");
+    report.access = access ?? null;
     report.push = await sendPendingPush();
     report.email = await sendDigests(site, todayISO());
     await admin.rpc("cleanup_old_data");

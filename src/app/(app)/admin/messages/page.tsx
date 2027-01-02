@@ -1,3 +1,4 @@
+import { keepStaff } from "@/lib/access/account";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -15,7 +16,7 @@ export default async function MessagesPage() {
   await requireRole("admin");
   const supabase = await createClient();
   const [{ data: people }, { data: projects }, sentRes] = await Promise.all([
-    supabase.from("profiles").select("id, first_name, last_name, email, role").eq("status", "active").order("first_name"),
+    supabase.from("profiles").select("*").eq("status", "active").order("first_name").then((r) => ({ ...r, data: keepStaff(r.data) })),
     supabase.from("projects").select("id, name").eq("status", "active").eq("is_template", false).order("name"),
     // "*" so the page still works before database update 0027 (which adds the repeat window).
     supabase.from("announcements").select("*").order("created_at", { ascending: false }).limit(50),
@@ -41,7 +42,7 @@ export default async function MessagesPage() {
   const everyone = new Map((people ?? []).map((p) => [p.id, p]));
   const missing = [...new Set((recipients ?? []).map((r) => r.user_id).filter((id) => !everyone.has(id)))];
   if (missing.length) {
-    const { data: more } = await supabase.from("profiles").select("id, first_name, last_name, email, role").in("id", missing);
+    const { data: more } = await supabase.from("profiles").select("*").in("id", missing);
     for (const p of more ?? []) everyone.set(p.id, p);
   }
   const name = (id: string | null) => (id && everyone.get(id) ? fullName(everyone.get(id)!) : "Someone");

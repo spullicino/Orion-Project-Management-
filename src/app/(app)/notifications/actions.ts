@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import type { Result } from "@/app/(app)/projects/actions";
-import { getCurrentProfile, requireActiveProfile } from "@/lib/auth/session";
+import { getCurrentAccount, requireAccount } from "@/lib/auth/session";
 import { emailConfigured } from "@/lib/notify/email";
 import { pushConfigured, sendPendingPush } from "@/lib/notify/push";
 import { rateLimit } from "@/lib/rate-limit";
@@ -43,7 +43,7 @@ const fail = (error: string): Result<never> => ({ ok: false, error });
 const uuid = z.string().uuid();
 
 export async function loadNotifications(before?: string | null): Promise<Result<Notification[]>> {
-  const me = await getCurrentProfile();
+  const me = await getCurrentAccount();
   if (!me) return fail("SIGNED_OUT");
   const supabase = await createClient();
   // "*" so this keeps working before database update 0064 adds the file count.
@@ -62,7 +62,7 @@ export async function loadNotifications(before?: string | null): Promise<Result<
  * (up to 300). A fixed window, so the Inbox's lists don't depend on how busy the last few days were.
  */
 export async function loadInboxNotifications(nowMs: number): Promise<Result<Notification[]>> {
-  const me = await getCurrentProfile();
+  const me = await getCurrentAccount();
   if (!me) return fail("SIGNED_OUT");
   const supabase = await createClient();
   const since = new Date(nowMs - INBOX_DAYS * 86_400_000).toISOString();
@@ -81,7 +81,7 @@ const pageSchema = z.object({ show: z.string().nullable(), type: z.string().null
 
 /** One page of the Notifications list for a filter, plus how many there are in all ("showing X of Y"). */
 export async function loadNotificationsPage(input: z.input<typeof pageSchema>): Promise<Result<{ items: Notification[]; total: number }>> {
-  const me = await getCurrentProfile();
+  const me = await getCurrentAccount();
   if (!me) return fail("SIGNED_OUT");
   const v = pageSchema.safeParse(input);
   if (!v.success) return fail("Invalid request");
@@ -99,7 +99,7 @@ export async function loadNotificationsPage(input: z.input<typeof pageSchema>): 
 
 /** Mark read everything unread in a filter (not just the rows loaded so far). Never touches others. */
 export async function markFilterRead(input: { show: string | null; type: string | null }): Promise<Result<number>> {
-  await requireActiveProfile();
+  await requireAccount();
   const supabase = await createClient();
   const index = await notificationIndex(supabase);
   if (index.error) return fail(index.error);
@@ -126,7 +126,7 @@ const toNotification = (n: Record<string, unknown> & { id: string; type: string;
 });
 
 export async function loadNotificationCount(): Promise<Result<number>> {
-  const me = await getCurrentProfile();
+  const me = await getCurrentAccount();
   if (!me) return fail("SIGNED_OUT");
   // Same count as the menu badge and the page's unread rows (see unreadNotificationCount).
   // Anything short of a proven number is a failure: the badge then keeps what it shows.
@@ -145,7 +145,7 @@ const mismatchSchema = z.object({ shown: z.number().int().min(1).max(1000), badg
  * had: write it to the server logs (no data changes) so the gap can be traced.
  */
 export async function reportUnreadMismatch(input: z.input<typeof mismatchSchema>): Promise<Result> {
-  const me = await getCurrentProfile();
+  const me = await getCurrentAccount();
   if (!me) return fail("SIGNED_OUT");
   const v = mismatchSchema.safeParse(input);
   if (!v.success) return fail("Invalid");
@@ -158,7 +158,7 @@ export async function reportUnreadMismatch(input: z.input<typeof mismatchSchema>
 }
 
 export async function markNotificationsRead(ids: string[] | "all"): Promise<Result> {
-  await requireActiveProfile();
+  await requireAccount();
   const supabase = await createClient();
   let q = supabase.from("notifications").update({ read_at: new Date().toISOString() }).is("read_at", null);
   if (ids !== "all") {
@@ -177,7 +177,7 @@ export async function markNotificationsRead(ids: string[] | "all"): Promise<Resu
 
 /** Settings, and what the server can actually do (pop-ups and email set up?) — so the screen never promises more. */
 export async function loadPrefs(): Promise<Result<NotificationPrefs & { pushAvailable: boolean; emailAvailable: boolean; email: string | null }>> {
-  const me = await requireActiveProfile();
+  const me = await requireAccount();
   const supabase = await createClient();
   const { data } = await supabase.from("notification_preferences").select("*").eq("user_id", me.id).maybeSingle();
   return {
@@ -196,7 +196,7 @@ export async function loadPrefs(): Promise<Result<NotificationPrefs & { pushAvai
 }
 
 export async function savePrefs(input: unknown): Promise<Result> {
-  const me = await requireActiveProfile();
+  const me = await requireAccount();
   const parsed = prefsSchema.safeParse(input);
   if (!parsed.success) return fail("Invalid settings");
   const supabase = await createClient();
@@ -212,7 +212,7 @@ const subSchema = z.object({
 
 /** Saves this phone/browser so it can receive push notifications. */
 export async function savePushSubscription(sub: unknown, userAgent: string): Promise<Result> {
-  const me = await requireActiveProfile();
+  const me = await requireAccount();
   const parsed = subSchema.safeParse(sub);
   if (!parsed.success) return fail("This device's push details are invalid.");
   const supabase = await createClient();
@@ -229,7 +229,7 @@ export async function savePushSubscription(sub: unknown, userAgent: string): Pro
 }
 
 export async function removePushSubscription(endpoint: string): Promise<Result> {
-  await requireActiveProfile();
+  await requireAccount();
   const supabase = await createClient();
   await supabase.from("push_subscriptions").delete().eq("endpoint", endpoint);
   return { ok: true };
@@ -237,7 +237,7 @@ export async function removePushSubscription(endpoint: string): Promise<Result> 
 
 /** Sends a test notification to the signed-in person (in the app and as a push). */
 export async function sendTestNotification(): Promise<Result<{ pushed: number }>> {
-  const me = await requireActiveProfile();
+  const me = await requireAccount();
   if (!(await rateLimit("invite", `test-push:${me.id}`))) return fail("Please wait a little before testing again.");
   const admin = createAdminClient();
   const { error } = await admin.from("notifications").insert({
