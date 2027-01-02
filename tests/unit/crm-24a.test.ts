@@ -73,9 +73,9 @@ describe("Prompt 24A — menu", () => {
     expect(before.find((g) => g.key === "people")).toMatchObject({ label: "People & clients" });
     expect(moreNav({ role: "manager" }).map((i) => i.href)).not.toContain("/crm/follow-ups");
   });
-  it("phones: CRM after Clients & sites in More; + Create → Follow-up on a client's page", () => {
+  it("phones: CRM grouped in More (24E: the sidebar's order); + Create → Follow-up on a client's page", () => {
     const more = moreNav(MGR).map((i) => i.href);
-    expect(more.slice(more.indexOf("/clients"), more.indexOf("/clients") + 5)).toEqual(["/clients", "/crm/follow-ups", "/crm", "/tenders", "/crm/quotes"]);
+    expect(more.slice(more.indexOf("/crm"), more.indexOf("/crm") + 5)).toEqual(["/crm", "/tenders", "/crm/quotes", "/clients", "/crm/follow-ups"]);
     const C = "33333333-3333-4333-8333-333333333333";
     expect(createActions(MGR, { pathname: `/clients/${C}` }).map((a) => a.href)).toContain(`/clients/${C}?log=follow_up#timeline`);
     expect(createActions(MGR, { desktop: true }).map((a) => a.key)).toEqual(expect.arrayContaining(["customer", "follow_up"]));

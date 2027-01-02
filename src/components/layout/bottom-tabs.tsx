@@ -10,7 +10,7 @@ import { UnreadBadge, useUnread } from "@/components/chat/unread-provider";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import type { AppRole } from "@/types/database";
-import { activeHref, createActions, moreNav, phoneActiveTab, phoneTabs, type Access, type NavItem, badgeText } from "./nav-items";
+import { activeHref, createActions, moreGroups, phoneActiveTab, phoneTabs, type Access, type NavItem, badgeText } from "./nav-items";
 
 /**
  * Phone bottom bar (hidden on computers): Today · Projects · + Create · Aftersales (or Schedule) · More.
@@ -75,7 +75,8 @@ export function BottomTabs({
   const { newRequests, ticketCount, punchedIn, inboxActions, workOverdue } = live;
   const access: Access = { role, aftersales, attendance, crm };
   const tabs = phoneTabs(access);
-  const more = moreNav(access);
+  const groups = moreGroups(access);
+  const more = groups.flatMap((g) => g.items);
   const [sheet, setSheet] = useState<"create" | "more" | null>(null);
   const { unread } = useUnread();
   const showsMaterials = more.some((i) => i.href === "/materials");
@@ -164,13 +165,24 @@ export function BottomTabs({
         <SheetContent title="More" description="Everything else in the app" className="h-auto max-h-[85dvh] md:hidden">
           <div className="overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-2">
             <h2 className="px-1 pb-2 text-lg font-semibold">More</h2>
-            <ul className="grid gap-1">
-              {more.map((item) => (
-                <li key={item.href}>
-                  <MoreLink item={item} active={item.href === moreCurrent} onGo={() => setSheet(null)} newRequests={newRequests} punchedIn={punchedIn} inboxActions={inboxActions} workOverdue={workOverdue} />
-                </li>
+            <div className="grid gap-3">
+              {groups.map((g) => (
+                <section key={g.key} aria-labelledby={g.label ? `more-${g.key}` : undefined} aria-label={g.label ? undefined : g.key === "main" ? "Your work" : "You and help"} data-more-group={g.key}>
+                  {g.label && (
+                    <h3 id={`more-${g.key}`} className="px-3 pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      {g.label}
+                    </h3>
+                  )}
+                  <ul className={cn("grid gap-1", g.label && "rounded-xl border bg-muted/30 p-1")}>
+                    {g.items.map((item) => (
+                      <li key={item.href}>
+                        <MoreLink item={item} active={item.href === moreCurrent} onGo={() => setSheet(null)} newRequests={newRequests} punchedIn={punchedIn} inboxActions={inboxActions} workOverdue={workOverdue} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ))}
-            </ul>
+            </div>
           </div>
         </SheetContent>
       </Sheet>

@@ -70,7 +70,7 @@ export function secondaryNav(role: AppRole, aftersales = false, crm = false): Na
 /** CRM (database update 0076): its own menu group. Pipeline, Tenders and Quotes come in the next steps. */
 export const CRM_ITEMS: NavItem[] = [
   { href: "/crm", label: "Pipeline", icon: ChartNoAxesColumn, description: "Opportunities from lead to won, and the forecast" },
-  { href: "/tenders", label: "Tenders", icon: Gavel, description: "Tender Inbox (coming soon)" },
+  { href: "/tenders", label: "Tenders", icon: Gavel, description: "Tenders from e-PPS: decide, bid and record the result" },
   { href: "/crm/quotes", label: "Quotes", icon: FileText, description: "Coming later" },
   { href: "/crm/follow-ups", label: "Follow-ups", icon: BellRing, description: "Calls and emails to make, by due date" },
 ];
@@ -186,13 +186,32 @@ export function phoneTabs(a: Access): PhoneTab[] {
  * same names as the sidebar. Activity (top-bar icon) and the audit log (from Admin) aren't listed.
  */
 export function moreNav(a: Access): NavItem[] {
+  return moreGroups(a).flatMap((g) => g.items);
+}
+
+/** A part of the phone More menu. Only CRM has a heading, the same as the sidebar's CRM group. */
+export type MoreGroup = { key: "main" | "crm" | "more"; label: string | null; items: NavItem[] };
+
+/**
+ * The phone More menu in its parts: daily work, then (with CRM) a "CRM" group in the sidebar's order —
+ * Pipeline, Tenders, Quotes, Clients & sites, Follow-ups — then personal, help and admin. Without CRM,
+ * Clients & sites (or Project customers) stays with the daily work, as before.
+ */
+export function moreGroups(a: Access): MoreGroup[] {
   const byHref = new Map([...PRIMARY_NAV, ...QUEUE_ITEMS, ATTENDANCE_ITEM, ...secondaryNav(a.role, a.aftersales, a.crm), ...(a.crm ? CRM_ITEMS : [])].map((i) => [i.href, i]));
-  // Phones keep My Tasks in More (computers reach it from My Work and Ctrl K). CRM follows Clients & sites.
-  const crm = a.crm ? ["/crm/follow-ups", "/crm", "/tenders", "/crm/quotes"] : [];
-  const order = ["/inbox", "/work", "/my-tasks", "/attention", "/schedule", "/materials", "/daily-update", "/chats", "/attendance", "/clients", ...crm, "/personal", "/products", "/help", "/profile", "/admin"];
-  return order
-    .map((h) => byHref.get(h))
-    .filter((i): i is NavItem => !!i && (!i.minRole || hasRole(a.role, i.minRole)) && (i.href !== "/attendance" || !!a.attendance));
+  const pick = (hrefs: string[]) =>
+    hrefs
+      .map((h) => byHref.get(h))
+      .filter((i): i is NavItem => !!i && (!i.minRole || hasRole(a.role, i.minRole)) && (i.href !== "/attendance" || !!a.attendance));
+  // Phones keep My Tasks in More (computers reach it from My Work and Ctrl K).
+  const main = ["/inbox", "/work", "/my-tasks", "/attention", "/schedule", "/materials", "/daily-update", "/chats", "/attendance", ...(a.crm ? [] : ["/clients"])];
+  const crm = a.crm ? SIDEBAR_LAYOUT.find((g) => g.key === "crm")!.hrefs : [];
+  const groups: MoreGroup[] = [
+    { key: "main", label: null, items: pick(main) },
+    { key: "crm", label: "CRM", items: pick(crm) },
+    { key: "more", label: null, items: pick(["/personal", "/products", "/help", "/profile", "/admin"]) },
+  ];
+  return groups.filter((g) => g.items.length > 0);
 }
 
 /** An action in + Create (phone sheet, computer menu and Ctrl K), linking to the existing create flow. */
