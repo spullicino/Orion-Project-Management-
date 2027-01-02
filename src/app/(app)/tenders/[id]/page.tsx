@@ -1,0 +1,37 @@
+import { ChevronLeft } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { PageHeader } from "@/components/layout/page-header";
+import { TenderView } from "@/components/tenders/tender-view";
+import { isStaff, SKIP_OFFLINE_META } from "@/lib/access/account";
+import { requireAccount } from "@/lib/auth/session";
+import { loadTender, tendersReady } from "@/lib/data/tenders";
+import { createClient } from "@/lib/supabase/server";
+import { tenderRef } from "@/lib/tenders";
+
+export const metadata: Metadata = { title: "Tender" };
+const nowMs = () => Date.now();
+
+/** One tender. Tender-only / external people only for a tender they're on; never saved for offline use. */
+export default async function TenderPage({ params }: { params: Promise<{ id: string }> }) {
+  const [me, { id }] = await Promise.all([requireAccount(), params]);
+  if (!(await tendersReady())) redirect("/tenders");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const supabase = await createClient();
+  const staff = isStaff(me);
+  const data = await loadTender(supabase, id, staff);
+  // Not there, or not one this person may see: the same answer either way.
+  if (!data) notFound();
+  const t = data.tender;
+  return (
+    <>
+      <meta name={SKIP_OFFLINE_META.name} content={SKIP_OFFLINE_META.content} />
+      <Link href="/tenders" className="-ml-2 mb-1 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-muted-foreground hover:text-foreground">
+        <ChevronLeft className="size-4" aria-hidden /> Tenders
+      </Link>
+      <PageHeader title={t.title} description={`${tenderRef(t.number)} · ${t.reference}${t.authority ? ` · ${t.authority}` : ""}`} />
+      <TenderView data={data} me={me.id} staff={staff} nowMs={nowMs()} />
+    </>
+  );
+}

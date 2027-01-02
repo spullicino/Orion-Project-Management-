@@ -12,7 +12,7 @@ import { AllClear, AllClearSummary, ProjectTag, Section } from "./today-parts";
 
 const span = (i: TodayItem) => (i.start ? `${maltaTime(i.start)}${i.end ? `–${maltaTime(i.end)}` : ""}` : null);
 const where = (i: TodayItem) => [i.customer, i.site].filter(Boolean).join(" · ") || i.project?.name || null;
-const KIND: Record<TodayItem["kind"], string> = { visit: "Visit", ticket: "Ticket", task: "Task", maintenance: "Maintenance", follow_up: "Follow-up", opportunity: "Opportunity" };
+const KIND: Record<TodayItem["kind"], string> = { visit: "Visit", ticket: "Ticket", task: "Task", maintenance: "Maintenance", follow_up: "Follow-up", opportunity: "Opportunity", tender: "Tender" };
 
 /**
  * My day, in order: punch, up next, today, assigned but not booked, daily update.

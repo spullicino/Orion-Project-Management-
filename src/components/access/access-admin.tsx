@@ -63,7 +63,7 @@ function useOptions(data: AccessData) {
   return useMemo(() => {
     const people: Option[] = data.people.filter((p) => p.status === "active").map((p) => ({ id: p.id, name: p.name, kind: p.kind }));
     const teams: Option[] = data.teams.filter((t) => !t.archived_at).map((t) => ({ id: t.id, name: t.name }));
-    return { people, teams, clients: data.clients, projects: data.projects, categories: data.categories ?? [] };
+    return { people, teams, clients: data.clients, projects: data.projects, categories: data.categories ?? [], tenders: data.tenders ?? [] };
   }, [data]);
 }
 

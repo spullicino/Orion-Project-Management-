@@ -40,6 +40,10 @@ export async function GET(request: NextRequest) {
     // note access that has ended (it already stopped working at its end time — this tells people).
     const { data: access } = await admin.rpc("access_expiry_run");
     report.access = access ?? null;
+    // Tender deadlines (database update 0078; before it this just errors): submission in 3 days, clarifications
+    // in 2, a decision still needed a week out, and tender tasks due tomorrow — once a day each.
+    const { data: tenders } = await admin.rpc("tender_deadline_run");
+    report.tenders = tenders ?? null;
     report.push = await sendPendingPush();
     report.email = await sendDigests(site, todayISO());
     await admin.rpc("cleanup_old_data");

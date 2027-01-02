@@ -1,0 +1,173 @@
+import "server-only";
+import { cache } from "react";
+import { createClient } from "@/lib/supabase/server";
+import { TENDER_COLS, type Tender, type TenderRights } from "@/lib/tenders";
+
+type Db = Awaited<ReturnType<typeof createClient>>;
+type Named = { id: string; name: string };
+
+/** Is database update 0078 (Tender Inbox) in? Until it is, Tenders shows the old page and nothing else changes. */
+export const tendersReady = cache(async (): Promise<boolean> => {
+  const supabase = await createClient();
+  // A plain GET (a HEAD to a missing table reads as success in supabase-js).
+  const { error } = await supabase.from("tenders").select("id").limit(1);
+  return !error;
+});
+
+/** "fire_alarm" → "Fire alarm" (when the name can't be read). */
+export const categoryLabel = (id: string | null, names: Record<string, string>) => (id ? (names[id] ?? id.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())) : null);
+
+export type InboxRights = { admin: boolean; staff: boolean; create: boolean };
+export type InboxData = {
+  tenders: Tender[];
+  /** tender id → open task count. */
+  openTasks: Record<string, number>;
+  /** tender id → the people on it (for "Mine"). */
+  peopleOn: Record<string, string[]>;
+  categories: { id: string; name: string; archived: boolean }[];
+  waiting: string[];
+  rights: InboxRights;
+};
+
+/** The Tender Inbox: only the tenders this person may see (the database decides), never pricing. */
+export async function loadInbox(supabase: Db): Promise<InboxData> {
+  const [tenders, tasks, people, categories, waiting, rights] = await Promise.all([
+    supabase.from("tenders").select(TENDER_COLS).order("number", { ascending: false }).limit(1500),
+    supabase.from("tender_tasks").select("tender_id").is("done_at", null).limit(5000),
+    supabase.from("tender_people").select("tender_id, user_id").limit(5000),
+    supabase.rpc("tender_categories"),
+    supabase.rpc("tender_decisions_waiting"),
+    supabase.rpc("tender_inbox_rights"),
+  ]);
+  if (tenders.error) throw new Error(tenders.error.message);
+  const openTasks: Record<string, number> = {};
+  for (const t of tasks.data ?? []) openTasks[t.tender_id] = (openTasks[t.tender_id] ?? 0) + 1;
+  const peopleOn: Record<string, string[]> = {};
+  for (const p of people.data ?? []) (peopleOn[p.tender_id] ??= []).push(p.user_id);
+  return {
+    tenders: (tenders.data ?? []) as unknown as Tender[],
+    openTasks,
+    peopleOn,
+    categories: (categories.data ?? []) as InboxData["categories"],
+    waiting: ((waiting.data ?? []) as unknown as string[]).map(String),
+    rights: (rights.data as InboxRights | null) ?? { admin: false, staff: false, create: false },
+  };
+}
+
+export type TenderTask = { id: string; tender_id: string; kind: string; title: string; position: number; due_at: string | null; assignee_id: string | null; done_at: string | null; done_by: string | null };
+export type TenderContact = { id: string; name: string; organisation: string | null; role: string | null; email: string | null; phone: string | null; note: string | null };
+export type TenderFile = { id: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string | null; uploaded_at: string };
+export type TenderNote = { id: string; body: string; author_id: string | null; created_at: string };
+export type TenderEvent = { id: string; kind: string; detail: Record<string, unknown>; actor_id: string | null; created_at: string };
+export type TenderPerson = { user_id: string; name: string; role: string; kind: string };
+export type TenderPricing = { bid_price: number | string | null; cost: number | string | null; margin: number | string | null; note: string | null; updated_at: string };
+
+export type TenderPage = {
+  tender: Tender;
+  rights: TenderRights;
+  people: TenderPerson[];
+  tasks: TenderTask[];
+  contacts: TenderContact[];
+  files: TenderFile[];
+  notes: TenderNote[];
+  events: TenderEvent[];
+  pricing: TenderPricing | null;
+  /** Names for "who" (staff can read names; tender-only people only those on the tender). */
+  names: Record<string, string>;
+  categoryName: string | null;
+  /** Linked client / project / opportunity: a link only if this person can open it, otherwise plain text (or nothing). */
+  customer: Named | null;
+  project: Named | null;
+  opportunity: { id: string; number: number; stage: string } | null;
+  /** For changing routing and assigning (staff with the right). */
+  assignable: { id: string; name: string; kind: string }[];
+  staffPeople: Named[];
+  teams: Named[];
+  categories: { id: string; name: string; archived: boolean }[];
+};
+
+/** One tender, or null when it doesn't exist or this person may not see it (the same answer either way). */
+export async function loadTender(supabase: Db, id: string, staff: boolean): Promise<TenderPage | null> {
+  const { data: row } = await supabase.from("tenders").select(TENDER_COLS).eq("id", id).maybeSingle();
+  if (!row) return null;
+  const tender = row as unknown as Tender;
+  const [rights, people, tasks, contacts, files, notes, events, pricing, categories] = await Promise.all([
+    supabase.rpc("tender_rights", { p_ids: [id] }),
+    supabase.rpc("tender_people_list", { p_tender: id }),
+    supabase.from("tender_tasks").select("id, tender_id, kind, title, position, due_at, assignee_id, done_at, done_by").eq("tender_id", id).order("position").order("created_at"),
+    supabase.from("tender_contacts").select("id, name, organisation, role, email, phone, note").eq("tender_id", id).order("created_at"),
+    supabase.from("tender_files").select("id, file_name, mime_type, size_bytes, uploaded_by, uploaded_at").eq("tender_id", id).order("uploaded_at", { ascending: false }),
+    supabase.from("tender_notes").select("id, body, author_id, created_at").eq("tender_id", id).order("created_at", { ascending: false }).limit(200),
+    supabase.from("tender_events").select("id, kind, detail, actor_id, created_at").eq("tender_id", id).order("created_at", { ascending: false }).limit(100),
+    supabase.from("tender_pricing").select("bid_price, cost, margin, note, updated_at").eq("tender_id", id).maybeSingle(),
+    supabase.rpc("tender_categories"),
+  ]);
+  const r = ((rights.data ?? []) as TenderRights[])[0];
+  if (!r) return null;
+  const ppl = (people.data ?? []) as TenderPerson[];
+  const names: Record<string, string> = {};
+  for (const p of ppl) names[p.user_id] = p.name;
+  let staffPeople: Named[] = [];
+  let teams: Named[] = [];
+  let customer: Named | null = null;
+  let project: Named | null = null;
+  let opportunity: TenderPage["opportunity"] = null;
+  if (staff) {
+    const [profiles, teamRows, cust, proj, opp] = await Promise.all([
+      supabase.from("profiles").select("id, first_name, last_name, email, account_kind").eq("status", "active").order("first_name"),
+      supabase.from("access_teams").select("id, name").is("archived_at", null).order("name"),
+      tender.customer_id ? supabase.from("as_customers").select("id, name").eq("id", tender.customer_id).maybeSingle() : Promise.resolve({ data: null }),
+      tender.project_id ? supabase.from("projects").select("id, name").eq("id", tender.project_id).maybeSingle() : Promise.resolve({ data: null }),
+      tender.opportunity_id ? supabase.from("crm_opportunities").select("id, number, stage").eq("id", tender.opportunity_id).maybeSingle() : Promise.resolve({ data: null }),
+    ]);
+    for (const p of profiles.data ?? []) {
+      const n = `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || p.email;
+      names[p.id] ??= n;
+      if ((p as { account_kind?: string }).account_kind === "staff" || !(p as { account_kind?: string }).account_kind) staffPeople.push({ id: p.id, name: n });
+    }
+    staffPeople = staffPeople.sort((a, b) => a.name.localeCompare(b.name));
+    teams = (teamRows.data ?? []) as Named[];
+    customer = (cust.data as Named | null) ?? null;
+    project = (proj.data as Named | null) ?? null;
+    opportunity = (opp.data as TenderPage["opportunity"]) ?? null;
+  }
+  const assignable = r.assign ? (((await supabase.rpc("tender_assignable_people", { p_tender: id })).data ?? []) as TenderPage["assignable"]) : [];
+  const cats = (categories.data ?? []) as TenderPage["categories"];
+  return {
+    tender,
+    rights: r,
+    people: ppl,
+    tasks: (tasks.data ?? []) as TenderTask[],
+    contacts: (contacts.data ?? []) as TenderContact[],
+    files: (files.data ?? []) as TenderFile[],
+    notes: (notes.data ?? []) as TenderNote[],
+    events: (events.data ?? []) as TenderEvent[],
+    pricing: (pricing.data as TenderPricing | null) ?? null,
+    names,
+    categoryName: categoryLabel(tender.category_id, Object.fromEntries(cats.map((c) => [c.id, c.name]))),
+    customer,
+    project,
+    opportunity,
+    assignable,
+    staffPeople,
+    teams,
+    categories: cats,
+  };
+}
+
+export type TokenRow = { id: string; name: string; source: string; created_at: string; last_used_at: string | null; revoked_at: string | null };
+export type ImportLog = { id: string; source: string; via: string; file_name: string | null; total: number; added: number; updated: number; unchanged: number; cancelled: number; errors: number; imported_by: string | null; created_at: string };
+
+/** The import page: recent imports (administrators all, others their own) and, for administrators, the feed tokens. */
+export async function loadImportPage(supabase: Db, admin: boolean) {
+  const [logs, tokens, categories] = await Promise.all([
+    supabase.from("tender_imports").select("id, source, via, file_name, total, added, updated, unchanged, cancelled, errors, imported_by, created_at").order("created_at", { ascending: false }).limit(20),
+    admin ? supabase.from("tender_import_tokens").select("id, name, source, created_at, last_used_at, revoked_at").order("created_at", { ascending: false }) : Promise.resolve({ data: [] }),
+    supabase.rpc("tender_categories"),
+  ]);
+  return {
+    logs: (logs.data ?? []) as ImportLog[],
+    tokens: (tokens.data ?? []) as TokenRow[],
+    categories: (categories.data ?? []) as { id: string; name: string; archived: boolean }[],
+  };
+}

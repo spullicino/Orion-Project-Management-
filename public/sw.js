@@ -10,6 +10,8 @@
  * - Push notifications; chat messages are grouped per chat, like a messaging app.
  * - Pages marked <meta name="orion-offline" content="off"> (tender-only / external accounts)
  *   are never saved, and seeing one wipes what this device had saved.
+ * - Pages marked <meta name="orion-offline" content="skip"> (tenders, pricing) are never saved
+ *   either, and only that page's old copy is dropped — the rest of staff's offline pages stay.
  * Daily updates written offline are queued by the app itself (IndexedDB), not here.
  */
 const VERSION = "v1";
@@ -32,11 +34,15 @@ const MAX_PAGES = 40;
 const MAX_IMAGES = 80;
 const NETWORK_TIMEOUT_MS = 4000;
 const NO_OFFLINE = 'name="orion-offline" content="off"';
+const SKIP_OFFLINE = 'name="orion-offline" content="skip"';
+/** Tenders and the CRM pipeline (pricing): never kept on the device, even if a page forgets its marker. */
+const SKIP_PATHS = /^\/(tenders|crm)(\/|$)/;
 
 /** Save a page for offline use — unless it says it must never be kept on the device. */
 async function keepPage(url, res) {
   const html = await res.text();
   if (html.includes(NO_OFFLINE)) return clearUserData();
+  if (html.includes(SKIP_OFFLINE) || SKIP_PATHS.test(new URL(url).pathname)) return (await caches.open(PAGES)).delete(pageKey(url));
   const headers = new Headers(res.headers);
   await (await caches.open(PAGES)).put(pageKey(url), new Response(html, { status: res.status, statusText: res.statusText, headers }));
   await trim(PAGES, MAX_PAGES);
@@ -56,6 +62,9 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       for (const key of await caches.keys()) if (key.startsWith("orion-") && !KEEP.includes(key)) await caches.delete(key);
+      // Tender and pricing pages saved before they were marked: drop just those.
+      const pages = await caches.open(PAGES);
+      for (const r of await pages.keys()) if (SKIP_PATHS.test(new URL(r.url).pathname)) await pages.delete(r);
       if (self.registration.navigationPreload) await self.registration.navigationPreload.enable().catch(() => {});
       await self.clients.claim();
     })(),
@@ -92,7 +101,8 @@ async function handleNavigation(event) {
     }
     return network;
   } catch {
-    const cached = (await caches.match(pageKey(req.url), { cacheName: PAGES })) || (await caches.match("/offline", { cacheName: SHELL }));
+    const saved = SKIP_PATHS.test(new URL(req.url).pathname) ? null : await caches.match(pageKey(req.url), { cacheName: PAGES });
+    const cached = saved || (await caches.match("/offline", { cacheName: SHELL }));
     return cached || new Response("You're offline.", { status: 503, headers: { "content-type": "text/plain" } });
   }
 }

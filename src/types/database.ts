@@ -16,6 +16,8 @@ export type TicketStatus = "new" | "assigned" | "in_progress" | "waiting" | "res
 export type TicketPriority = "low" | "normal" | "high" | "urgent";
 export type UserStatus = "pending" | "active" | "deactivated";
 
+export type TenderImportResult = { row_no: number; action: "new" | "updated" | "unchanged" | "cancelled" | "error"; reference: string | null; title: string | null; tender_id: string | null; changes: Json; message: string | null };
+
 type Table<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
   Row: Row;
   Insert: Insert;
@@ -724,6 +726,51 @@ export type Database = {
         },
         never
       >;
+      tenders: Table<
+        {
+          id: string; number: number; source: string; reference: string; ref_key: string; authority: string | null; customer_id: string | null;
+          project_id: string | null; title: string; category_id: string | null; published_estimate: number | null; published_on: string | null;
+          clarification_deadline: string | null; submission_deadline: string | null; url: string | null; documents: Json; fit_score: number | null;
+          fit_reason: string | null; status: "new" | "watch" | "accepted" | "rejected" | "submitted" | "won" | "lost"; reject_reason: string | null;
+          decision_note: string | null; decided_by: string | null; decided_at: string | null; cancelled_at: string | null; owner_id: string | null;
+          backup_id: string | null; approver_id: string | null; team_id: string | null; opportunity_id: string | null; changed_fields: Json;
+          changed_at: string | null; update_count: number; created_by: string | null; created_at: string; updated_at: string;
+        },
+        {
+          source?: string; reference: string; authority?: string | null; customer_id?: string | null; project_id?: string | null; title: string;
+          category_id?: string | null; published_estimate?: number | null; published_on?: string | null; clarification_deadline?: string | null;
+          submission_deadline?: string | null; url?: string | null; documents?: Json; fit_score?: number | null; fit_reason?: string | null;
+          owner_id?: string | null; backup_id?: string | null; approver_id?: string | null; team_id?: string | null; created_by: string;
+        }
+      >;
+      tender_people: Table<{ tender_id: string; user_id: string; role: "lead" | "member" | "reviewer"; added_by: string | null; added_at: string }, { tender_id: string; user_id: string; role?: "lead" | "member" | "reviewer"; added_by: string }>;
+      tender_watchers: Table<{ tender_id: string; user_id: string; created_at: string }, { tender_id: string; user_id: string }>;
+      tender_contacts: Table<
+        { id: string; tender_id: string; name: string; organisation: string | null; role: string | null; email: string | null; phone: string | null; note: string | null; created_by: string | null; created_at: string },
+        { tender_id: string; name: string; organisation?: string | null; role?: string | null; email?: string | null; phone?: string | null; note?: string | null; created_by: string }
+      >;
+      tender_tasks: Table<
+        { id: string; tender_id: string; kind: string; title: string; position: number; due_at: string | null; assignee_id: string | null; done_at: string | null; done_by: string | null; created_by: string | null; created_at: string; updated_at: string },
+        { tender_id: string; kind?: string; title: string; position?: number; due_at?: string | null; assignee_id?: string | null; created_by: string }
+      >;
+      tender_files: Table<
+        { id: string; tender_id: string; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string | null; uploaded_at: string },
+        { tender_id: string; storage_path: string; file_name: string; mime_type?: string | null; size_bytes?: number | null; uploaded_by: string }
+      >;
+      tender_notes: Table<{ id: string; tender_id: string; body: string; author_id: string | null; created_at: string }, { tender_id: string; body: string; author_id: string }>;
+      tender_pricing: Table<
+        { tender_id: string; bid_price: number | null; cost: number | null; margin: number | null; note: string | null; updated_by: string | null; updated_at: string },
+        { tender_id: string; bid_price?: number | null; cost?: number | null; note?: string | null }
+      >;
+      tender_events: Table<{ id: string; tender_id: string; kind: string; detail: Json; actor_id: string | null; created_at: string }, never>;
+      tender_imports: Table<
+        { id: string; source: string; via: string; file_name: string | null; total: number; added: number; updated: number; unchanged: number; cancelled: number; errors: number; token_id: string | null; imported_by: string | null; created_at: string },
+        never
+      >;
+      tender_import_tokens: Table<
+        { id: string; name: string; token_hash: string; source: string; created_by: string | null; created_at: string; last_used_at: string | null; revoked_at: string | null; revoked_by: string | null },
+        { name: string; token_hash: string; source?: string; created_by: string }
+      >;
       as_sites: Table<
         { id: string; customer_id: string; name: string; address: string | null; handover_date: string | null; warranty_end: string | null; project_id: string | null; notes: string | null; created_at: string; updated_at: string; previous_customer_id?: string | null; owner_since?: string | null },
         { id?: string; customer_id: string; name: string; address?: string | null; handover_date?: string | null; warranty_end?: string | null; project_id?: string | null; notes?: string | null }
@@ -1220,6 +1267,25 @@ export type Database = {
         Args: { p_ids: string[] };
         Returns: { id: string; edit: boolean; pricing_view: boolean; pricing_edit: boolean; approve: boolean; export: boolean }[];
       };
+      tender_import_preview: { Args: { p_rows: Json; p_source?: string }; Returns: TenderImportResult[] };
+      tender_import: { Args: { p_rows: Json; p_source?: string; p_via?: string; p_file?: string | null }; Returns: TenderImportResult[] };
+      tender_import_token: { Args: { p_hash: string; p_rows: Json }; Returns: Json };
+      tender_accept: { Args: { p_tender: string }; Returns: string };
+      tender_reject: { Args: { p_tender: string; p_reason: string; p_note?: string | null }; Returns: undefined };
+      tender_watch: { Args: { p_tender: string; p_on?: boolean }; Returns: undefined };
+      tender_set_status: { Args: { p_tender: string; p_status: string; p_reason?: string | null; p_note?: string | null }; Returns: undefined };
+      tender_task_done: { Args: { p_task: string; p_done?: boolean }; Returns: undefined };
+      tender_file_download: { Args: { p_file: string }; Returns: { storage_path: string; file_name: string; mime_type: string | null }[] };
+      tender_people_list: { Args: { p_tender: string }; Returns: { user_id: string; name: string; role: string; kind: string }[] };
+      tender_assignable_people: { Args: { p_tender: string }; Returns: { id: string; name: string; kind: string }[] };
+      tender_rights: {
+        Args: { p_ids: string[] };
+        Returns: { id: string; edit: boolean; assign: boolean; decide: boolean; submit: boolean; outcome: boolean; approve: boolean; download: boolean; pricing_view: boolean; pricing_edit: boolean; remove: boolean; watching: boolean }[];
+      };
+      tender_inbox_rights: { Args: Record<string, never>; Returns: { admin: boolean; staff: boolean; create: boolean } };
+      tender_decisions_waiting: { Args: Record<string, never>; Returns: string[] };
+      tender_categories: { Args: Record<string, never>; Returns: { id: string; name: string; archived: boolean }[] };
+      tender_deadline_run: { Args: Record<string, never>; Returns: number };
       crm_pipeline_rights: { Args: Record<string, never>; Returns: { crm: boolean; add: boolean; admin: boolean; export: boolean; pricing: boolean } };
       crm_merge_customers: { Args: { p_keep: string; p_merge: string; p_reason: string }; Returns: string };
       crm_unmerge_customers: { Args: { p_merge: string; p_reason: string }; Returns: undefined };

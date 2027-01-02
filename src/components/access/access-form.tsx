@@ -30,6 +30,7 @@ export function AccessForm({
   clients,
   projects,
   categories = [],
+  tenders = [],
   fixed,
 }: {
   mode: "give" | "ask";
@@ -40,6 +41,8 @@ export function AccessForm({
   projects: Option[];
   /** Work categories (database update 0076); none: the category is typed in. */
   categories?: Option[];
+  /** Tenders this person may see (database update 0078); none: the id is pasted. */
+  tenders?: Option[];
   /** Opened from a person or team page: that one, not chosen. */
   fixed?: { type: "user" | "team"; id: string };
 }) {
@@ -73,12 +76,12 @@ export function AccessForm({
   // …and never CRM: no opportunity permissions, no "All opportunities".
   const permissions = limited ? PERMISSIONS.filter((p) => !isCrmPermission(p.key)) : PERMISSIONS;
   const moduleScope: ModuleScope = limited ? "tenders" : moduleId;
-  const scopeChoices = scopeType === "client" ? clients : scopeType === "project" ? projects : scopeType === "team" ? teams : scopeType === "category" && categories.length ? categories : null;
+  const scopeChoices = scopeType === "client" ? clients : scopeType === "project" ? projects : scopeType === "team" ? teams : scopeType === "category" && categories.length ? categories : scopeType === "tender" && tenders.length ? tenders : null;
 
   const errs = {
     subject: !subjectId ? `Choose the ${subjectType === "user" ? "person" : "team"}` : null,
     perms: !perms.length ? "Tick at least one" : limited && perms.some(isCrmPermission) ? "Tender-only and external people can't have opportunities" : null,
-    scope: scopeType !== "module" && !scopeId.trim() ? "Choose where it applies" : scopeType === "tender" && !/^[0-9a-f-]{36}$/i.test(scopeId.trim()) ? "Paste the tender's id (tenders arrive in the next update)" : null,
+    scope: scopeType !== "module" && !scopeId.trim() ? "Choose where it applies" : scopeType === "tender" && !/^[0-9a-f-]{36}$/i.test(scopeId.trim()) ? "Choose the tender" : null,
     end: limited && !endDate ? "Tender-only and external access must end — choose a date" : endDate && endDate <= new Date().toISOString().slice(0, 10) ? "Choose a day after today" : null,
     value: maxValue && !(Number(maxValue) >= 0) ? "A number in euro, e.g. 250000" : null,
     reason: reason.trim().length < 3 ? "Write why (a few words)" : null,

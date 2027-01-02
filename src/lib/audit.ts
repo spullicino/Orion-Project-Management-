@@ -40,6 +40,11 @@ export const AUDIT_ENTITIES: { value: string; label: string }[] = [
   { value: "opportunity", label: "Opportunities" },
   { value: "opportunity pricing", label: "Opportunity pricing and discounts" },
   { value: "opportunity export", label: "Opportunity exports" },
+  { value: "tender", label: "Tenders" },
+  { value: "tender person", label: "People on tenders" },
+  { value: "tender file", label: "Tender files (uploads and downloads)" },
+  { value: "tender pricing", label: "Tender pricing" },
+  { value: "tender import", label: "Tender imports" },
   { value: "site", label: "Sites sold" },
   { value: "attendance", label: "Time & Attendance corrections" },
   { value: "leave", label: "Leave (approvals and balances)" },
@@ -224,6 +229,21 @@ export function describeAudit(e: Pick<AuditEntry, "action" | "entity" | "title" 
       return `changed the pricing of opportunity ${t}: ${changed}`;
     case "opportunity export":
       return `exported ${e.title}${c.pricing ? " with pricing" : ""}`;
+    case "tender":
+      if (e.action === "created") return `added tender ${t}`;
+      if (e.action === "deleted") return `deleted tender ${t}`;
+      return `changed tender ${t}: ${changed}`;
+    case "tender person":
+      return e.action === "added" ? `put ${t} (they can now see it)` : `took ${t} off the tender`;
+    case "tender file":
+      if (e.action === "downloaded") return `downloaded ${t}`;
+      return e.action === "added" ? `uploaded ${t}` : `deleted file ${t}`;
+    case "tender pricing":
+      if (e.action === "created") return `priced tender ${t}`;
+      if (e.action === "deleted") return `removed the pricing of tender ${t}`;
+      return `changed the pricing of tender ${t}: ${changed}`;
+    case "tender import":
+      return `imported ${t}: ${c.new ?? 0} new, ${c.updated ?? 0} updated, ${c.cancelled ?? 0} cancelled${c.via === "token" ? " (feed)" : ""}`;
     case "site":
       if (e.action === "sold") return `moved site ${t} to its new owner: ${c.from ?? "?"} → ${c.to ?? "?"}`;
       return `${e.action} site ${t}`;

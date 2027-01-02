@@ -334,8 +334,10 @@ describe("Integrations", () => {
     expect(describeAudit({ action: "exported", entity: "opportunity export", title: "4 opportunities", changes: { pricing: true } })).toBe("exported 4 opportunities with pricing");
   });
   it("help and what's new", () => {
-    expect(WHATS_NEW[0].id).toBe("2027-01-04-pipeline");
-    expect(WHATS_NEW[0].help).toBe("/help#pipeline");
+    // Near the top (24C's Tender Inbox entry is above it).
+    const i = WHATS_NEW.findIndex((w) => w.id === "2027-01-04-pipeline");
+    expect(i).toBeLessThan(2);
+    expect(WHATS_NEW[i].help).toBe("/help#pipeline");
     expect(HELP_TOPICS.some((t) => t.id === "pipeline")).toBe(true);
   });
 });

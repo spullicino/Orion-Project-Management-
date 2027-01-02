@@ -36,6 +36,68 @@ export const HELP_TOPICS: HelpTopic[] = [
           "For your privacy and Orion's, tender pages are **never saved on your phone** for offline use — you need signal to open them.",
         ],
       },
+      {
+        title: "Working on a tender",
+        steps: [
+          "Open **Tenders** and tap the tender. You see its details and deadlines, the people on it, its tasks, contacts, files and notes.",
+          "Tick **your tasks** when they're done, add **notes** for the team, and press **Watch** to hear about any change or cancellation.",
+          "Download files if Orion gave you the Download right — every download is recorded. Pricing is only shown if Orion gave you a pricing right.",
+          "You get a notification when you're added to a tender, when its deadlines are close, and the day before one of your tasks is due.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "tenders",
+    title: "Tender Inbox: accept, reject or watch tenders",
+    icon: "FileText",
+    summary: "Bring in the tenders Scott found on e-PPS, decide on them, and run the bid: tasks, people, contacts, files, notes and pricing — each seen only by the people allowed.",
+    where: "Menu → CRM → Tenders (tender-only and external accounts: Tenders)",
+    guides: [
+      {
+        title: "Bring tenders in",
+        steps: [
+          "Scott watches **Malta e-PPS** himself. Orion never reads e-PPS, registers, bids or contacts anyone for you.",
+          "Press **Import list**, paste the rows from a spreadsheet (with its header row) or JSON, or choose a .csv / .json file, then press **Check**. Nothing is saved yet: each row says **New**, **Updated** (and what changed), **No change**, **Cancelled** or what's wrong.",
+          "Press **Import**. The same source and reference is never added twice: a known tender is updated, and an empty cell never wipes what's there. If the authority cancelled it (status \"Cancelled\" or a \"Cancelled\" column saying yes), it's marked cancelled.",
+          "Dates are Malta time (10/03/2027 12:00 or 2027-03-10 12:00; a date alone counts as 09:00). The **published estimate** is the public figure from the notice, euro excluding VAT — never Orion's price.",
+          "One tender by hand: **Add tender**.",
+        ],
+        tip: "An administrator can make a write-only **feed token** on the Import page, for a script or sheet that sends the list automatically. It can only add and update tenders, and can be revoked any time.",
+      },
+      {
+        title: "Who gets it",
+        steps: [
+          "A tender in a **work category** goes to that category's owner, backup, approver and team (set by an administrator in CRM → Categories). They're told — but only if their **access rights** cover it (Admin → Access rights).",
+          "Managers with the **Assign tenders** right can add people, but only people whose own access already covers the tender. Nobody's access is widened by being assigned.",
+          "Tender-only and external people see **only** the tenders they're on: no other Orion work, clients or contacts. Tender pages are never saved on phones for offline use.",
+        ],
+      },
+      {
+        title: "Decide: Accept, Reject or Watch",
+        steps: [
+          "**Accept** (needs the Accept / reject right and CRM) makes exactly **one** opportunity in the Pipeline and six tasks: download documents, clarifications, site visit, pricing, internal approval and submission — with dates worked back from the deadlines. Pressing it twice never makes two.",
+          "**Reject** asks why (not our work, too small, no capacity…) and an optional note. **Back to New** undoes it.",
+          "**Watch** follows the tender: you're told when an import changes it or the authority cancels it. A New tender you may decide on becomes **Watching**.",
+          "After Accept: **Mark submitted**, then **Won** or **Lost** with the reason — its opportunity follows.",
+        ],
+      },
+      {
+        title: "Deadlines and reminders",
+        steps: [
+          "The people on a tender are told when clarifications close within 2 days, the submission is within 3 days, or a decision is still needed a week before the deadline — once a day — and the day before a task is due.",
+          "**Today** shows your tender tasks due today and tenders you own that close today; **My Work** your open tender tasks; **Inbox** tenders waiting for your decision; **Needs attention** tenders due soon with tasks open, and cancelled ones.",
+        ],
+      },
+      {
+        title: "Files, contacts, notes and pricing",
+        steps: [
+          "**Files** are private to the tender. Downloading needs the Download right, and every download is in the audit log.",
+          "**Tender contacts** and **notes** are only for the people on the tender.",
+          "**Our bid** (bid price, cost and margin, euro excluding VAT) is only shown to people with a pricing grant for that tender. Search, notifications and lists never show it.",
+          "The internal approval task can only be ticked by someone with the Approve right; the submission task by someone with the Submit right.",
+        ],
+      },
     ],
   },
   {

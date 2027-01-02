@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-05-tender-inbox",
+    date: "2027-01-05",
+    title: "📄 Tender Inbox",
+    body: "Tenders is live. Import the applicable tenders Scott finds on Malta e-PPS (paste or upload a CSV / JSON list, check it, then import) or add one by hand — the same reference is never added twice; updates and cancellations are picked up and the people following it are told. Each tender goes to its work category's owner and team, if their access covers it. Accept makes one Pipeline opportunity and the six bid tasks; Reject asks why; Watch follows its updates. Deadlines show on Today, My Work, Inbox and Needs attention. Files, contacts, notes and pricing stay with the tender's people — pricing only with a pricing grant — and file downloads are recorded.",
+    help: "/help#tenders",
+  },
+  {
     id: "2027-01-04-pipeline",
     date: "2027-01-04",
     title: "📈 CRM: the Pipeline",

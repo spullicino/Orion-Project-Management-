@@ -15,6 +15,7 @@ const PUBLIC_PATHS = [
   "/share", // client read-only Gantt links (phase 3)
   "/offline",
   "/api/cron", // checks its own secret (CRON_SECRET)
+  "/api/tenders/import", // the write-only tender feed: checks its own token (Authorization: Bearer)
   "/portal", // Aftersales customer portal: signs in by emailed link, checks its own session
 ];
 

@@ -37,6 +37,8 @@ export type AccessData = {
   projects: Named[];
   /** Work categories (database update 0076); empty before it (category typed in). */
   categories: Named[];
+  /** Tenders this person may see (database update 0078); empty before it (the id is pasted). */
+  tenders: Named[];
   /** id → name for every person, team, client and project (for scope and "who" text). */
   names: Record<string, string>;
 };
@@ -49,14 +51,21 @@ export const missingTable = (msg?: string) => !!msg && /does not exist|schema ca
  * in Clients & sites (merged ones left out) and a category one of the work categories; before it, the old
  * project-client record and free text.
  */
-async function scopeChoices(supabase: Awaited<ReturnType<typeof createClient>>): Promise<{ clients: Named[]; categories: Named[] }> {
-  const cats = await supabase.from("crm_categories").select("id, name").is("archived_at", null).order("position");
+async function scopeChoices(supabase: Awaited<ReturnType<typeof createClient>>): Promise<{ clients: Named[]; categories: Named[]; tenders: Named[] }> {
+  const [cats, tenders] = await Promise.all([
+    supabase.from("crm_categories").select("id, name").is("archived_at", null).order("position"),
+    // Only the tenders this person may see (the database decides); none before update 0078.
+    supabase.from("tenders").select("id, number, reference, title").order("number", { ascending: false }).limit(500),
+  ]);
+  const tenderRows: Named[] = tenders.error
+    ? []
+    : ((tenders.data ?? []) as { id: string; number: number; reference: string; title: string }[]).map((t) => ({ id: t.id, name: `TND-${t.number} · ${t.reference} · ${t.title}` }));
   if (cats.error) {
     const { data } = await supabase.from("clients").select("id, name").order("name");
-    return { clients: (data ?? []) as Named[], categories: [] };
+    return { clients: (data ?? []) as Named[], categories: [], tenders: tenderRows };
   }
   const { data } = await supabase.from("as_customers").select("id, name").is("merged_into_id", null).order("name").limit(5000);
-  return { clients: (data ?? []) as Named[], categories: (cats.data ?? []) as Named[] };
+  return { clients: (data ?? []) as Named[], categories: (cats.data ?? []) as Named[], tenders: tenderRows };
 }
 
 /** Administrators: everything on the Access rights pages (the database only lets administrators read it all). */
@@ -78,7 +87,7 @@ export async function loadAccessAdmin(): Promise<{ ok: true; data: AccessData } 
   const clientRows = scope.clients;
   const projectRows = ((projects.data ?? []) as { id: string; name: string; code: string | null }[]).map((p) => ({ id: p.id, name: p.code && !p.name.includes(p.code) ? `${p.code} – ${p.name}` : p.name }));
   const names: Record<string, string> = {};
-  for (const x of [...ppl, ...teamRows, ...clientRows, ...projectRows, ...scope.categories]) names[x.id] = x.name;
+  for (const x of [...ppl, ...teamRows, ...clientRows, ...projectRows, ...scope.categories, ...scope.tenders]) names[x.id] = x.name;
   return {
     ok: true,
     data: {
@@ -90,6 +99,7 @@ export async function loadAccessAdmin(): Promise<{ ok: true; data: AccessData } 
       clients: clientRows,
       projects: projectRows,
       categories: scope.categories,
+      tenders: scope.tenders,
       names,
     },
   };
@@ -107,10 +117,10 @@ export async function loadMyAccessRequests(userId: string) {
   if (requests.error) return { ok: false as const, missing: missingTable(requests.error.message), error: requests.error.message };
   const ppl = (people.data ?? []).map((p) => ({ id: p.id, name: fullName(p) }));
   const names: Record<string, string> = {};
-  for (const x of [...ppl, ...scope.clients, ...((projects.data ?? []) as Named[]), ...scope.categories]) names[x.id] = x.name;
+  for (const x of [...ppl, ...scope.clients, ...((projects.data ?? []) as Named[]), ...scope.categories, ...scope.tenders]) names[x.id] = x.name;
   return {
     ok: true as const,
-    data: { requests: (requests.data ?? []) as AccessRequest[], people: ppl, clients: scope.clients, projects: (projects.data ?? []) as Named[], categories: scope.categories, names },
+    data: { requests: (requests.data ?? []) as AccessRequest[], people: ppl, clients: scope.clients, projects: (projects.data ?? []) as Named[], categories: scope.categories, tenders: scope.tenders, names },
   };
 }
 

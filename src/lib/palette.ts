@@ -25,6 +25,7 @@ export const KIND_LABEL: Record<SearchKind, string> = {
   task: "Task",
   material: "Material request",
   opportunity: "Opportunity",
+  tender: "Tender",
   help: "Help",
 };
 

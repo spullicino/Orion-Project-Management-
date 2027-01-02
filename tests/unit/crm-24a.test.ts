@@ -185,7 +185,7 @@ describe("Prompt 24A — pages, actions and permissions", () => {
     const data = src("src/lib/data/access.ts");
     expect(data).toContain('supabase.from("as_customers").select("id, name").is("merged_into_id", null)');
     expect(data).toContain('supabase.from("crm_categories").select("id, name").is("archived_at", null)');
-    expect(src("src/components/access/access-form.tsx")).toContain('scopeType === "category" && categories.length ? categories : null');
+    expect(src("src/components/access/access-form.tsx")).toContain('scopeType === "category" && categories.length ? categories :');
     expect(MIG).toContain("elsif p_type = 'client' and not exists (select 1 from public.as_customers c where c.id = app.try_uuid(p_id) and c.merged_into_id is null)");
     expect(MIG).toContain("elsif p_type = 'category' and not exists (select 1 from public.crm_categories c where c.id = p_id and c.archived_at is null)");
   });
@@ -218,9 +218,9 @@ describe("Prompt 24A — the database update (0076) and its rollback", () => {
 
 describe("Prompt 24A — help, what's new, audit", () => {
   it("a guide, a What's new entry at the top, and the audit log knows merges and categories", () => {
-    // Near the top (24B's Pipeline entry is above it).
+    // Near the top (24B's Pipeline and 24C's Tender Inbox entries are above it).
     expect(WHATS_NEW.find((w) => w.id === "2027-01-03-crm-base")).toMatchObject({ help: "/help#crm", minRole: "manager" });
-    expect(WHATS_NEW.findIndex((w) => w.id === "2027-01-03-crm-base")).toBeLessThan(2);
+    expect(WHATS_NEW.findIndex((w) => w.id === "2027-01-03-crm-base")).toBeLessThan(3);
     const t = HELP_TOPICS.find((x) => x.id === "crm")!;
     expect(t.guides.map((g) => g.title)).toEqual(["Who has CRM", "A client's page (Client 360)", "Follow-ups", "Contacts and site contacts", "Data quality and merging duplicates (CRM managers)", "Work categories"]);
     expect(AUDIT_ENTITIES.map((e) => e.value)).toEqual(expect.arrayContaining(["crm activity", "crm category"]));

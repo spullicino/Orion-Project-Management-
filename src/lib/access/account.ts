@@ -35,3 +35,5 @@ export const PATH_HEADER = "x-orion-path";
 
 /** Their pages are never saved on the device (the service worker reads this marker). */
 export const NO_OFFLINE_META = { name: "orion-offline", content: "off" } as const;
+/** Tender and pricing pages: never saved on the device, without wiping staff's other offline pages. */
+export const SKIP_OFFLINE_META = { name: "orion-offline", content: "skip" } as const;

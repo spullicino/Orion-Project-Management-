@@ -32,7 +32,7 @@ export async function loadMyDay(supabase: Db, profile: Pick<Profile, "id" | "rol
   const today = todayISO(new Date(nowMs));
   const me = profile.id;
 
-  const [lastPunch, tasks, general, update, tickets, followUps, nextActions] = await Promise.all([
+  const [lastPunch, tasks, general, update, tickets, followUps, nextActions, tenderWork] = await Promise.all([
     access.attendance ? soft(myLastPunch(supabase, me), null) : Promise.resolve(null),
     soft(getMyTasks(), []),
     soft(
@@ -55,6 +55,7 @@ export async function loadMyDay(supabase: Db, profile: Pick<Profile, "id" | "rol
     access.aftersales ? soft(loadMyTicketWork(supabase, me, today), null) : Promise.resolve(null),
     access.crm ? soft(loadMyFollowUpsDue(supabase, me, nowMs), []) : Promise.resolve([] as TodayItem[]),
     access.crm ? soft(loadMyNextActionsDue(supabase, me, nowMs), []) : Promise.resolve([] as TodayItem[]),
+    soft(loadMyTenderWorkDue(supabase, me, nowMs), [] as TodayItem[]),
   ]);
 
   // Where I'm punched in (the project picked when punching in).
@@ -71,7 +72,7 @@ export async function loadMyDay(supabase: Db, profile: Pick<Profile, "id" | "rol
         )
       : null;
 
-  const items: TodayItem[] = [...(tickets?.today ?? []), ...followUps, ...nextActions];
+  const items: TodayItem[] = [...(tickets?.today ?? []), ...followUps, ...nextActions, ...tenderWork];
   // A task in a "done" column is done, even before it's ticked complete (same rule as My Work).
   const openTasks = tasks.filter((t) => !t.completed_at && !t.status?.is_done);
   for (const t of openTasks)
@@ -151,6 +152,44 @@ async function loadMyNextActionsDue(supabase: Db, me: string, nowMs: number): Pr
     href: `/crm/opportunities/${o.id}`,
     overdue: !!o.next_action_at && Date.parse(o.next_action_at) < nowMs,
   }));
+}
+
+/**
+ * Tender work due by the end of today (Malta), late included (database update 0078; before it, nothing):
+ * my open bid tasks, and the submission deadline of tenders I own that close today.
+ */
+async function loadMyTenderWorkDue(supabase: Db, me: string, nowMs: number): Promise<TodayItem[]> {
+  const today = todayISO(new Date(nowMs));
+  const end = new Date(maltaTimeMs(addDays(today, 1), 0)).toISOString();
+  const start = new Date(maltaTimeMs(today, 0)).toISOString();
+  const [tasks, closing] = await Promise.all([
+    supabase
+      .from("tender_tasks")
+      .select("id, title, due_at, tender_id, tenders!inner(number, reference, status)")
+      .eq("assignee_id", me)
+      .is("done_at", null)
+      .in("tenders.status", ["accepted", "submitted"])
+      .lt("due_at", end)
+      .order("due_at")
+      .limit(50),
+    supabase
+      .from("tenders")
+      .select("id, number, reference, title, submission_deadline")
+      .eq("owner_id", me)
+      .in("status", ["new", "watch", "accepted"])
+      .is("cancelled_at", null)
+      .gte("submission_deadline", start)
+      .lt("submission_deadline", end)
+      .limit(20),
+  ]);
+  if (tasks.error) throw tasks.error;
+  const out: TodayItem[] = (tasks.data ?? []).map((k) => {
+    const t = k.tenders as unknown as { number: number; reference: string };
+    return { key: `tender-task:${k.id}`, kind: "tender" as const, title: `${k.title} · TND-${t.number}`, start: null, end: null, customer: t.reference, href: `/tenders/${k.tender_id}`, overdue: !!k.due_at && Date.parse(k.due_at) < nowMs };
+  });
+  for (const t of closing.data ?? [])
+    out.push({ key: `tender-closes:${t.id}`, kind: "tender", title: `Submission closes today · TND-${t.number}`, start: null, end: null, customer: `${t.reference} · ${t.title}`, href: `/tenders/${t.id}`, overdue: Date.parse(t.submission_deadline as string) < nowMs });
+  return out;
 }
 
 /** My booked visits and tickets for today, and my tickets with no visit booked. */

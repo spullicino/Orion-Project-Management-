@@ -13,6 +13,7 @@ import { MATERIAL_STATUS, TICKET_STATUS } from "@/lib/status";
 import type { createClient } from "@/lib/supabase/server";
 import { isOverdue, notPosted } from "@/lib/today";
 import { fullName } from "@/lib/utils";
+import { tenderAttention, type Tender } from "@/lib/tenders";
 import { dailyUpdateDueAt, inScope, mergeVisits, overdueTicketSeverity, type AttentionItem, type InboxAction, type WorkItem, type WorkScope } from "@/lib/work";
 import type { GeneralTask } from "@/types/general-tasks";
 import type { MaterialListItem } from "@/types/materials";
@@ -53,7 +54,7 @@ const collect = <T,>(parts: Part<T>[]) => ({ rows: parts.flatMap((p) => p.rows),
 // ---------------------------------------------------------------------------
 // Approvals waiting for me (My Work and Inbox share them)
 // ---------------------------------------------------------------------------
-type Approval = { key: string; kind: "people" | "leave" | "fix" | "order" | "discount"; title: string; detail: string | null; since: string; day: string | null; href: string };
+type Approval = { key: string; kind: "people" | "leave" | "fix" | "order" | "discount" | "tender"; title: string; detail: string | null; since: string; day: string | null; href: string };
 
 async function loadApprovals(supabase: Db, me: Me, access: WorkAccess): Promise<Part<Approval>[]> {
   const parts: Promise<Part<Approval>>[] = [];
@@ -142,6 +143,25 @@ async function loadApprovals(supabase: Db, me: Me, access: WorkAccess): Promise<
         }));
       }),
     );
+  // Tenders waiting for my Accept / Reject (database update 0078): I'm the owner or backup and may decide.
+  parts.push(
+    part("tenders to decide", async () => {
+      const r = await supabase.rpc("tender_decisions_waiting");
+      if (r.error) return notYet(r.error) ? [] : need(r);
+      const ids = ((r.data ?? []) as unknown as string[]).map(String);
+      if (!ids.length) return [];
+      const rows = need(await supabase.from("tenders").select("id, number, reference, title, created_at, submission_deadline").in("id", ids.slice(0, 100)));
+      return rows.map((t) => ({
+        key: `tender:${t.id}`,
+        kind: "tender" as const,
+        title: `Accept or reject: TND-${t.number} · ${t.reference}`,
+        detail: t.title,
+        since: t.created_at,
+        day: t.submission_deadline ? new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Malta" }).format(new Date(t.submission_deadline)) : null,
+        href: `/tenders/${t.id}`,
+      }));
+    }),
+  );
   return Promise.all(parts);
 }
 
@@ -280,6 +300,39 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
         }));
       }),
     );
+
+  // Tender bid tasks (database update 0078): mine, or every visible open one for My crew / All.
+  parts.push(
+    part("tender tasks", async () => {
+      let q = supabase
+        .from("tender_tasks")
+        .select("id, title, due_at, assignee_id, tender_id, tenders!inner(number, reference, status, cancelled_at)")
+        .is("done_at", null)
+        .in("tenders.status", ["accepted", "submitted"])
+        .order("due_at", { nullsFirst: false })
+        .limit(500);
+      if (mine) q = q.eq("assignee_id", me.id);
+      else q = q.not("assignee_id", "is", null);
+      const r = await q;
+      if (r.error && notYet(r.error)) return [];
+      return need(r).map((k) => {
+        const t = k.tenders as unknown as { number: number; reference: string; cancelled_at: string | null };
+        return {
+          key: `tender-task:${k.id}`,
+          type: "tender" as const,
+          title: `${k.title} · TND-${t.number}`,
+          context: `${t.reference}${t.cancelled_at ? " (cancelled)" : ""}`,
+          due: k.due_at,
+          timed: !!k.due_at,
+          overdue: !!k.due_at && Date.parse(k.due_at) < nowMs,
+          status: "To do",
+          owner: k.assignee_id,
+          ownerName: null,
+          action: { label: "Open", href: `/tenders/${k.tender_id}` },
+        };
+      });
+    }),
+  );
 
   if (access.aftersales) {
     // Tickets (Mine: mine; My crew: assigned ones; All: every open ticket, unassigned too)
@@ -502,13 +555,13 @@ export async function loadInboxActions(supabase: Db, me: Me, access: WorkAccess)
     ...p,
     rows: p.rows.map((a) => ({
       key: a.key,
-      type: a.kind === "people" ? ("people" as const) : a.kind === "order" ? ("materials" as const) : ("attendance" as const),
+      type: a.kind === "people" ? ("people" as const) : a.kind === "order" ? ("materials" as const) : a.kind === "tender" ? ("tenders" as const) : ("attendance" as const),
       title: a.title,
       detail: a.detail,
       since: a.since,
       href: a.href,
-      action: a.kind === "people" ? "Approve or decline" : a.kind === "order" ? "Order or reject" : "Approve or decline",
-      clears: a.kind === "order" ? "Clears when it's ordered or rejected" : "Clears when it's decided",
+      action: a.kind === "people" ? "Approve or decline" : a.kind === "order" ? "Order or reject" : a.kind === "tender" ? "Accept, reject or watch" : "Approve or decline",
+      clears: a.kind === "order" ? "Clears when it's ordered or rejected" : a.kind === "tender" ? "Clears when it's accepted or rejected" : "Clears when it's decided",
     })),
   }));
   if (access.aftersales)
@@ -699,6 +752,39 @@ export async function loadNeedsAttention(supabase: Db, me: Me, access: WorkAcces
         });
       }),
     );
+
+  // Tenders (database update 0078; only those this person may see): due within 3 days with tasks open,
+  // still undecided a week before the deadline, or cancelled by the authority while we decide / bid.
+  parts.push(
+    part<AttentionItem>("tenders", async () => {
+      const soon = new Date(nowMs + 7 * 86_400_000).toISOString();
+      const r = await supabase
+        .from("tenders")
+        .select("id, number, reference, title, status, submission_deadline, cancelled_at, owner_id, tender_tasks(done_at)")
+        .in("status", ["new", "watch", "accepted", "submitted"])
+        .or(`cancelled_at.not.is.null,and(submission_deadline.gt.${new Date(nowMs).toISOString()},submission_deadline.lt.${soon})`)
+        .limit(200);
+      if (r.error && notYet(r.error)) return [];
+      const out: AttentionItem[] = [];
+      for (const t of need(r)) {
+        const open = ((t.tender_tasks as unknown as { done_at: string | null }[]) ?? []).filter((k) => !k.done_at).length;
+        const kind = tenderAttention(t as unknown as Pick<Tender, "status" | "submission_deadline" | "cancelled_at">, open, nowMs);
+        if (!kind) continue;
+        out.push({
+          key: `tender:${t.id}`,
+          kind: kind === "cancelled" ? ("tender-cancelled" as const) : ("tender-deadline" as const),
+          title: kind === "cancelled" ? `Cancelled: TND-${t.number} · ${t.reference}` : kind === "decide" ? `Accept or reject: TND-${t.number} · ${t.reference}` : `Due soon, ${open} ${open === 1 ? "task" : "tasks"} open: TND-${t.number}`,
+          context: t.title,
+          since: kind === "cancelled" ? (t.cancelled_at as string) : (t.submission_deadline as string),
+          href: `/tenders/${t.id}`,
+          action: "Open",
+          owner: t.owner_id,
+          severity: kind === "decide" ? "medium" : "high",
+        });
+      }
+      return out;
+    }),
+  );
 
   // Daily Updates not posted today (managers: their team; others: their own)
   if (can.postDailyUpdate(me.role) || manager)

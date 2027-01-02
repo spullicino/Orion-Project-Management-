@@ -5,7 +5,7 @@
 import { codeAndName } from "@/lib/utils";
 import type { AppRole } from "@/types/database";
 
-export type SearchKind = "ticket" | "customer" | "site" | "contact" | "project" | "task" | "material" | "opportunity" | "help";
+export type SearchKind = "ticket" | "customer" | "site" | "contact" | "project" | "task" | "material" | "opportunity" | "tender" | "help";
 export type SearchHit = { kind: SearchKind; id: string; title: string; subtitle: string | null; link: string; score: number };
 
 /** Tickets and customers first (most looked for), then projects, tasks, materials, help. */
@@ -13,6 +13,7 @@ export const SEARCH_GROUPS: { key: string; label: string; kinds: SearchKind[] }[
   { key: "tickets", label: "Tickets", kinds: ["ticket"] },
   { key: "customers", label: "Clients & sites", kinds: ["customer", "site", "contact"] },
   { key: "opportunities", label: "Opportunities", kinds: ["opportunity"] },
+  { key: "tenders", label: "Tenders", kinds: ["tender"] },
   { key: "projects", label: "Projects", kinds: ["project"] },
   { key: "tasks", label: "Tasks", kinds: ["task"] },
   { key: "materials", label: "Material requests", kinds: ["material"] },

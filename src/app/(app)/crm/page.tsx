@@ -1,5 +1,6 @@
 import { ChartNoAxesColumn } from "lucide-react";
 import type { Metadata } from "next";
+import { SKIP_OFFLINE_META } from "@/lib/access/account";
 import { CrmPlaceholder } from "@/components/crm/crm-placeholder";
 import { PipelineView } from "@/components/crm/pipeline-view";
 import { PageHeader } from "@/components/layout/page-header";
@@ -33,6 +34,8 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const client = typeof sp.client === "string" && /^[0-9a-f-]{36}$/i.test(sp.client) ? sp.client : null;
   return (
     <>
+      {/* Pricing: never saved on the device for offline use. */}
+      <meta name={SKIP_OFFLINE_META.name} content={SKIP_OFFLINE_META.content} />
       <PageHeader title="Pipeline" description="Opportunities from lead to won. Values are excluding VAT, and only shown where you have a pricing grant." />
       <PipelineView
         opportunities={data.opportunities}

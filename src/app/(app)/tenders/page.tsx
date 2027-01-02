@@ -1,56 +1,46 @@
-import { FileText } from "lucide-react";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent } from "@/components/ui/card";
-import { isStaff } from "@/lib/access/account";
-import { PERMISSION_LABEL, scopeText, valueLimitText } from "@/lib/access/model";
+import { TenderInbox } from "@/components/tenders/tender-inbox";
+import { TendersPlaceholder } from "@/components/tenders/tenders-placeholder";
+import { isStaff, SKIP_OFFLINE_META } from "@/lib/access/account";
 import { requireAccount } from "@/lib/auth/session";
-import { loadMyGrants } from "@/lib/data/access";
+import { loadInbox, tendersReady } from "@/lib/data/tenders";
+import { createClient } from "@/lib/supabase/server";
+import { parseInboxFilters } from "@/lib/tenders";
 
 export const metadata: Metadata = { title: "Tenders" };
-
-const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Malta" }).format(new Date(iso));
+const nowMs = () => Date.now();
 
 /**
- * Tenders (placeholder until the tenders module arrives). Everyone can open it — it's the home page of
- * tender-only and external accounts. It lists only the person's own access: no names of Orion staff,
- * clients or projects (their scope is shown by type, not name).
+ * Tender Inbox (database update 0078; before it, the placeholder). Everyone approved can open it — it's the
+ * home page of tender-only and external accounts — and sees only the tenders the database lets them see.
+ * Never saved on the device for offline use.
  */
-export default async function TendersPage() {
-  const me = await requireAccount();
-  const grants = await loadMyGrants(me.id);
-  const live = grants.ok ? grants.data : [];
+export default async function TendersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const [me, sp] = await Promise.all([requireAccount(), searchParams]);
+  if (!(await tendersReady())) return <TendersPlaceholder />;
+  const supabase = await createClient();
+  const data = await loadInbox(supabase);
   const staff = isStaff(me);
   return (
     <>
-      <PageHeader title="Tenders" description="Tenders you work on will appear here." />
-      <div className="grid max-w-3xl gap-5">
-        <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-10 text-center" data-tenders-placeholder>
-            <FileText className="size-10 text-primary" aria-hidden />
-            <h2 className="text-lg font-semibold">Coming soon</h2>
-            <p className="max-w-md text-muted-foreground">
-              {staff
-                ? "The tenders module is being built. Access rights are ready: administrators can already set who will see which tenders and pricing."
-                : "Your account is ready. When Orion gives you a tender, it will appear here and you'll get a notification."}
-            </p>
-          </CardContent>
-        </Card>
-        {live.length > 0 && (
-          <section className="grid gap-2 rounded-xl border bg-card p-4" data-my-access>
-            <h2 className="font-semibold">Your access</h2>
-            <ul className="grid gap-1 text-sm">
-              {live.map((g) => (
-                <li key={g.id}>
-                  {PERMISSION_LABEL[g.permission]} · {g.scope_type === "module" ? scopeText("module", g.scope_id) : scopeText(g.scope_type, g.scope_id).replace(/ [0-9a-f-]{8,}.*$/i, "")}
-                  {valueLimitText(g.max_value) && ` · ${valueLimitText(g.max_value)}`}
-                  {g.expires_at ? ` · until ${day(g.expires_at)}` : ""}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </div>
+      <meta name={SKIP_OFFLINE_META.name} content={SKIP_OFFLINE_META.content} />
+      <PageHeader
+        title="Tenders"
+        description={staff ? "Tenders Scott brought in from e-PPS (and any added by hand): accept, reject or watch them." : "The tenders you work on with Orion."}
+      />
+      <TenderInbox
+        tenders={data.tenders}
+        openTasks={data.openTasks}
+        peopleOn={data.peopleOn}
+        categories={data.categories}
+        waiting={data.waiting}
+        filters={parseInboxFilters(sp)}
+        me={me.id}
+        canCreate={data.rights.create}
+        staff={staff}
+        nowMs={nowMs()}
+      />
     </>
   );
 }
