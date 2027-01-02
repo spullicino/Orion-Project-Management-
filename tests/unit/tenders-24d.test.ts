@@ -235,7 +235,7 @@ describe("24D app", () => {
     for (const e of ["tender message", "tender clarification", "tender submission", "tender outcome", "tender export"]) expect(AUDIT_ENTITIES.some((x) => x.value === e), e).toBe(true);
     expect(describeAudit({ action: "exported", entity: "tender export", title: "3 tenders · CSV", changes: { with_pricing: true } })).toBe("exported 3 tenders · CSV with pricing");
     expect(describeAudit({ action: "shared", entity: "tender file", title: "spec.pdf · TND-3", changes: {} })).toBe("shared “spec.pdf · TND-3” with the partners on the tender");
-    expect(WHATS_NEW.findIndex((w) => w.id === "2027-01-06-tender-workflow")).toBeLessThan(4);
+    expect(WHATS_NEW.findIndex((w) => w.id === "2027-01-06-tender-workflow")).toBeLessThan(5);
     expect(WHATS_NEW.find((w) => w.id === "2027-01-06-tender-workflow")).toMatchObject({ help: "/help#tenders" });
     const guides = HELP_TOPICS.find((t) => t.id === "tenders")?.guides.map((g) => g.title) ?? [];
     for (const g of ["Messages: internal or shared with partners", "Clarifications", "Submission checklist, sign-off and receipt", "Outcome: Won, Lost or No bid", "Exports"]) expect(guides).toContain(g);

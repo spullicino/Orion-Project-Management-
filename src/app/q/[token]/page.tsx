@@ -1,5 +1,7 @@
-import { CalendarClock, Download, FileText, Link2Off, Paperclip } from "lucide-react";
+import { CalendarClock, CheckCircle2, Download, FileText, Link2Off, MessageSquareText, Paperclip, ThumbsDown } from "lucide-react";
 import type { Metadata } from "next";
+import { QuoteAnswerPanel } from "@/components/crm/quote-answer-panel";
+import type { LinkRespond } from "@/lib/quote-answer";
 import { isStaffViewer, openQuoteLink } from "@/lib/quote-link";
 import { ATTACHMENT_KIND_LABEL, type CustomerOption } from "@/lib/quote-send";
 import { MILESTONE_TRIGGER_LABEL, money, type MilestoneTrigger } from "@/lib/quotes";
@@ -17,7 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ token: st
   const { token } = await params;
   const q = await openQuoteLink(token, !(await isStaffViewer()));
   return {
-    title: q && q !== "limited" ? `Quotation ${q.doc.quote.ref} rev ${q.doc.revision.rev}` : "Link not available",
+    title: q && q !== "limited" ? (q.withdrawn ? `Quotation ${q.ref} withdrawn` : `Quotation ${q.doc.quote.ref} rev ${q.doc.revision.rev}`) : "Link not available",
     robots: { index: false, follow: false, nocache: true },
     referrer: "no-referrer",
   };
@@ -34,6 +36,47 @@ function Unavailable({ limited }: { limited?: boolean }) {
         {limited ? "This link was opened many times in a short while." : "It may have been replaced or turned off. Please ask your Orion Group contact for a new link."}
       </p>
     </main>
+  );
+}
+
+function Withdrawn({ ref_, rev, title }: { ref_: string; rev: string; title: string }) {
+  return (
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/orion-logo.png" alt="Orion Group" className="h-10 w-auto" />
+      <Link2Off className="size-12 text-muted-foreground" aria-hidden />
+      <h1 className="text-2xl font-bold">This quotation was withdrawn</h1>
+      <p className="max-w-md text-muted-foreground">
+        Quotation {ref_} rev {rev} ({title}) is no longer on offer. Please ask your Orion Group contact if you&apos;d like an updated one.
+      </p>
+    </main>
+  );
+}
+
+const dmyTime = (iso: string) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Malta", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+
+/** What the client answered already (0082). */
+function Answered({ last }: { last: NonNullable<LinkRespond["last"]> }) {
+  const tone = last.kind === "accepted" ? "border-emerald-300 bg-emerald-50 text-emerald-950" : last.kind === "declined" ? "border-slate-300 bg-slate-50" : "border-sky-300 bg-sky-50 text-sky-950";
+  const Icon = last.kind === "accepted" ? CheckCircle2 : last.kind === "declined" ? ThumbsDown : MessageSquareText;
+  return (
+    <section className={`flex items-start gap-3 rounded-2xl border p-4 text-sm ${tone}`} data-answered={last.kind}>
+      <Icon className="mt-0.5 size-5 shrink-0" aria-hidden />
+      <div className="min-w-0">
+        <p className="font-semibold">
+          {last.kind === "accepted" ? "Accepted" : last.kind === "declined" ? "Declined" : "Changes requested"} by {last.name} on {dmyTime(last.at)}
+        </p>
+        {last.kind === "accepted" && last.options.length > 0 && (
+          <p className="mt-1">
+            {last.options.join(" + ")}
+            {last.sell_incl !== null && <> · total incl. VAT <span className="font-semibold tabular-nums">{money(last.sell_incl)}</span></>}
+          </p>
+        )}
+        {last.message && <p className="mt-1 whitespace-pre-line">“{last.message}”</p>}
+        {last.kind === "accepted" && <p className="mt-1 text-xs">Thank you — we&apos;ll be in touch to confirm the next steps.</p>}
+      </div>
+    </section>
   );
 }
 
@@ -98,14 +141,16 @@ function Option({ o, display, many }: { o: CustomerOption; display: string; many
 }
 
 /**
- * A client's quote link (Prompt 25B). No sign-in: the 48-character token is checked by the database, which
+ * A client's quote link (Prompt 25B; answering it online, 25C). No sign-in: the 48-character token is checked by the database, which
  * returns only the customer version exactly as sent (no costs, margins or suppliers). Not indexed, not cached.
  */
 export default async function QuoteLinkPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const q = await openQuoteLink(token, !(await isStaffViewer()));
   if (!q || q === "limited") return <Unavailable limited={q === "limited"} />;
+  if (q.withdrawn) return <Withdrawn ref_={q.ref} rev={q.rev} title={q.title} />;
   const { doc } = q;
+  const respond = q.respond;
   const c = doc.company;
   const r = doc.revision;
   const texts = [
@@ -115,7 +160,7 @@ export default async function QuoteLinkPage({ params }: { params: Promise<{ toke
     ["Terms and conditions", r.terms],
   ] as const;
   return (
-    <main className="min-h-dvh bg-muted/40 pb-16">
+    <main className={`min-h-dvh bg-muted/40 ${respond?.open ? "pb-28 md:pb-16" : "pb-16"}`}>
       <header className="border-b bg-card">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -136,6 +181,7 @@ export default async function QuoteLinkPage({ params }: { params: Promise<{ toke
             <CalendarClock className="mt-0.5 size-4 shrink-0" aria-hidden /> This quotation was valid until {dmy(q.valid_until)}. Please ask us to confirm or update it.
           </p>
         )}
+        {respond?.last && <Answered last={respond.last} />}
         <section className="rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
           <p className="text-sm font-semibold text-primary">
             Quotation {doc.quote.ref} rev {r.rev}
@@ -192,6 +238,13 @@ export default async function QuoteLinkPage({ params }: { params: Promise<{ toke
             </section>
           ) : null,
         )}
+        {respond && (
+          <QuoteAnswerPanel
+            token={token}
+            respond={respond}
+            options={doc.options.map((o) => ({ label: o.label, kind: o.kind, sell_excl: o.sell_excl, vat_total: o.vat_total, sell_incl: o.sell_incl }))}
+          />
+        )}
         <section className="rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
           <h2 className="text-lg font-semibold text-primary">Documents</h2>
           <ul className="mt-2 divide-y">
@@ -215,7 +268,9 @@ export default async function QuoteLinkPage({ params }: { params: Promise<{ toke
         </section>
         <footer className="px-1 text-center text-xs text-muted-foreground">
           {[c.registered_name, c.vat_number ? `VAT ${c.vat_number}` : null, c.phone, c.email].filter(Boolean).join(" · ")}
-          <p className="mt-1">To accept this quotation or ask a question, reply to the email or message it came with.</p>
+          <p className="mt-1">
+            {respond ? "Questions? Reply to the email or message this quotation came with." : "To accept this quotation or ask a question, reply to the email or message it came with."}
+          </p>
         </footer>
       </div>
     </main>

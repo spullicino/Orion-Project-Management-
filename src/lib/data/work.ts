@@ -53,6 +53,50 @@ const notYet = (e: unknown) => /does not exist|schema cache|Could not find the (
 const collect = <T,>(parts: Part<T>[]) => ({ rows: parts.flatMap((p) => p.rows), failed: parts.filter((p) => !p.ok).map((p) => p.name) });
 
 // ---------------------------------------------------------------------------
+// The client answered a quote on their link (database update 0082) and someone has to act. Cleared when the
+// opportunity is won or lost (accepted, declined), or a new revision is started (changes, declined).
+// ---------------------------------------------------------------------------
+type QuoteAnswerTodo = { id: string; number: number; title: string; owner_id: string | null; kind: "accepted" | "declined" | "changes_requested"; at: string; rev: string };
+export async function quoteAnswersToAct(supabase: Db, ownerId: string | null): Promise<QuoteAnswerTodo[]> {
+  let q = supabase
+    .from("quotes")
+    .select("id, number, title, owner_id, client_response, client_response_at, current_revision_id, sent_revision_id, opportunity_id")
+    .eq("status", "sent")
+    .not("client_response", "is", null)
+    .limit(200);
+  if (ownerId) q = q.eq("owner_id", ownerId);
+  const r = await q;
+  if (r.error) return notYet(r.error) || /client_response/.test(r.error.message) ? [] : need(r);
+  type Row = { id: string; number: number; title: string; owner_id: string | null; client_response: QuoteAnswerTodo["kind"]; client_response_at: string; current_revision_id: string | null; sent_revision_id: string | null; opportunity_id: string };
+  const rows = (r.data ?? []) as unknown as Row[];
+  if (!rows.length) return [];
+  const [opps, revs] = await Promise.all([
+    supabase.from("crm_opportunities").select("id, stage").in("id", [...new Set(rows.map((x) => x.opportunity_id))]),
+    supabase.from("quote_revisions").select("id, rev").in("id", rows.map((x) => x.sent_revision_id).filter((x): x is string => !!x)),
+  ]);
+  const stage = new Map(((opps.data ?? []) as { id: string; stage: string }[]).map((o) => [o.id, o.stage]));
+  const rev = new Map(((revs.data ?? []) as { id: string; rev: string }[]).map((x) => [x.id, x.rev]));
+  return rows
+    .filter((x) => {
+      const closed = ["won", "lost"].includes(stage.get(x.opportunity_id) ?? "");
+      const revising = x.current_revision_id !== x.sent_revision_id;
+      return x.client_response === "accepted" ? !closed : !closed && !revising;
+    })
+    .map((x) => ({ id: x.id, number: x.number, title: x.title, owner_id: x.owner_id, kind: x.client_response, at: x.client_response_at, rev: rev.get(x.sent_revision_id ?? "") ?? "" }));
+}
+/** Quotes the client accepted or declined (0082; none before it) — nobody chases those. */
+export async function finallyAnswered(supabase: Db): Promise<Set<string>> {
+  const r = await supabase.from("quotes").select("id").in("client_response", ["accepted", "declined"]).limit(1000);
+  return new Set(r.error ? [] : ((r.data ?? []) as { id: string }[]).map((x) => x.id));
+}
+export const answerTitle = (a: QuoteAnswerTodo) =>
+  a.kind === "accepted"
+    ? `QUO-${a.number} rev ${a.rev} accepted by the client — mark it won and convert`
+    : a.kind === "declined"
+      ? `QUO-${a.number} rev ${a.rev} declined by the client — ask why, revise or mark it lost`
+      : `The client asked for changes to QUO-${a.number} rev ${a.rev} — make a new revision`;
+
+// ---------------------------------------------------------------------------
 // Approvals waiting for me (My Work and Inbox share them)
 // ---------------------------------------------------------------------------
 type Approval = { key: string; kind: "people" | "leave" | "fix" | "order" | "discount" | "tender" | "tender-signoff" | "quote"; title: string; detail: string | null; since: string; day: string | null; href: string };
@@ -370,9 +414,10 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
         const rows = need(r) as { id: string; number: number; title: string; owner_id: string | null; status: string; current_revision_id: string | null; sent_revision_id: string | null; last_reminded_at: string | null; last_sent_at: string | null }[];
         if (!rows.length) return [];
         const revIds = [...new Set(rows.flatMap((x) => [x.current_revision_id, x.sent_revision_id]).filter((x): x is string => !!x))];
-        const [revs, appr] = await Promise.all([
+        const [revs, appr, answered] = await Promise.all([
           supabase.from("quote_revisions").select("id, rev, status, valid_until").in("id", revIds),
           supabase.from("quote_approvals").select("revision_id, status, decided_at").in("revision_id", revIds).in("status", ["rejected", "changes_requested", "approved"]).order("decided_at", { ascending: false }),
+          finallyAnswered(supabase),
         ]);
         const rm = new Map(((revs.data ?? []) as { id: string; rev: string; status: string; valid_until: string | null }[]).map((x) => [x.id, x]));
         const lastDecision = new Map<string, { status: string; decided_at: string }>();
@@ -391,7 +436,7 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
             if (d && d.status !== "approved")
               out.push({ ...base, key: `quote-changes:${x.id}`, type: "quote", title: `${d.status === "rejected" ? "Rejected" : "Changes asked for"}: ${ref} rev ${cur.rev}`, due: d.decided_at, timed: true, overdue: false, status: "To do" });
           }
-          if (x.status === "sent" && sent && needsChasing({ status: x.status, valid_until: sent.valid_until, last_reminded_at: x.last_reminded_at }, nowMs)) {
+          if (x.status === "sent" && sent && !answered.has(x.id) && needsChasing({ status: x.status, valid_until: sent.valid_until, last_reminded_at: x.last_reminded_at }, nowMs)) {
             const exp = expiryState(sent.valid_until, nowMs);
             out.push({
               ...base,
@@ -407,6 +452,26 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
         }
         return out;
       }),
+    );
+
+  // The client answered on their link (0082): mine, or every visible one for My crew / All.
+  if (access.crm)
+    parts.push(
+      part("client answers", async () =>
+        (await quoteAnswersToAct(supabase, mine ? me.id : null)).map((a) => ({
+          key: `quote-answer:${a.id}`,
+          type: "quote" as const,
+          title: answerTitle(a),
+          context: a.title,
+          owner: a.owner_id,
+          ownerName: null,
+          due: a.at,
+          timed: true,
+          overdue: false,
+          status: a.kind === "accepted" ? "Accepted" : a.kind === "declined" ? "Declined" : "Changes requested",
+          action: { label: "Open", href: `/crm/quotes/${a.id}` },
+        })),
+      ),
     );
 
   // Tender bid tasks (database update 0078): mine, or every visible open one for My crew / All.
@@ -731,6 +796,22 @@ export async function loadInboxActions(supabase: Db, me: Me, access: WorkAccess)
               : "Clears when it's decided",
     })),
   }));
+  // My quotes the client answered (0082): someone has to act on them. Never an amount.
+  if (access.crm)
+    parts.push(
+      await part("client answers", async () =>
+        (await quoteAnswersToAct(supabase, me.id)).map((a) => ({
+          key: `quote-answer:${a.id}`,
+          type: "quotes" as const,
+          title: answerTitle(a),
+          detail: a.title,
+          since: a.at,
+          href: `/crm/quotes/${a.id}`,
+          action: a.kind === "accepted" ? "Confirm, mark won and convert" : a.kind === "declined" ? "Follow up" : "Make a new revision",
+          clears: a.kind === "accepted" ? "Clears when the opportunity is won or lost" : "Clears when you start a new revision or close the opportunity",
+        })),
+      ),
+    );
   if (access.aftersales)
     parts.push(
       await part("tickets assigned to you", async () =>

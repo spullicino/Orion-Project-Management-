@@ -30,7 +30,7 @@ describe("table privileges", () => {
       await asUser(USERS.admin, async (db) => {
         names = (
           await db.query<{ tablename: string }>(
-            "select tablename from pg_tables where schemaname = 'public' and tablename not in ('rate_limits', 'push_outbox', 'job_secrets', 'user_activity', 'audit_log', 'deleted_tasks', 'as_mail_settings') order by 1",
+            "select tablename from pg_tables where schemaname = 'public' and tablename not in ('rate_limits', 'push_outbox', 'job_secrets', 'user_activity', 'audit_log', 'deleted_tasks', 'as_mail_settings', 'quote_responses', 'quote_response_codes') order by 1",
           )
         ).map((r) => r.tablename);
       });
@@ -40,6 +40,9 @@ describe("table privileges", () => {
     await asUser(USERS.tech1, async (db) => {
       for (const t of tables) expect(await db.fails(`select 1 from public.${t} limit 1`), t).toBeNull();
       expect(await db.fails("select 1 from public.rate_limits")).toMatch(/permission denied/);
+      // 0082: clients' answers and their codes are read only through server functions.
+      expect(await db.fails("select 1 from public.quote_responses")).toMatch(/permission denied/);
+      expect(await db.fails("select 1 from public.quote_response_codes")).toMatch(/permission denied/);
     });
   });
 });
@@ -6441,10 +6444,11 @@ describe("Quotes, step 2: approval, company details, sending and the client's li
       await db.query("reset role");
       expect((await db.query<Row>("select view_count, first_viewed_at is not null as seen from public.quote_links"))[0]).toEqual({ view_count: 2, seen: true });
       expect(await db.query<Row>("select user_id, title from public.notifications where type = 'quote_viewed'")).toEqual([{ user_id: USERS.admin, title: "The client opened QUO-8201 rev A" }]);
-      // Withdrawn: nothing. Reopened: back. Turned off: nothing.
+      // Withdrawn: only a notice (0082 says so; nothing before it), never the quote. Reopened: back. Turned off: nothing.
       await db.query(`${claims(USERS.admin)} set local role authenticated`);
       await db.query("select public.quote_set_status((select id from public.quotes where number = 8201), 'withdrawn', null)");
-      expect((await db.query<Row>("select public.quote_link_open($1, false) as o", [t]))[0].o).toBeNull();
+      const gone = (await db.query<Row>("select public.quote_link_open($1, false) as o", [t]))[0].o;
+      expect(gone === null || JSON.stringify(Object.keys(gone as object).sort()) === JSON.stringify(["ref", "rev", "title", "withdrawn"])).toBe(true);
       expect((await db.query<Row>(`select next_action from public.crm_opportunities where id = '${O1}'`))[0].next_action).toBe("QUO-8201 was withdrawn — decide the next step");
       await db.query("select public.quote_set_status((select id from public.quotes where number = 8201), 'draft', null)");
       expect((await db.query<Row>("select status from public.quotes where number = 8201"))[0].status).toBe("sent");
@@ -6489,5 +6493,193 @@ describe("Quotes, step 2: approval, company details, sending and the client's li
         for (const t of ["quote_approvals", "quote_sent_docs", "quote_links", "quote_sends", "quote_terms_library"]) expect(await count(db, `select 1 from public.${t}`), t).toBe(0);
       });
     }
+  });
+});
+
+describe("Quotes, step 3: the client answers on their link (0082)", () => {
+  type Row = Record<string, unknown>;
+  type Q = { query: <T = Row>(s: string, p?: unknown[]) => Promise<T[]>; fails: (s: string, p?: unknown[]) => Promise<string | null> };
+  const TO = "00000000-0000-4000-8000-0000000000e1";
+  const ACME = "82000000-0000-4000-8000-0000000000a1";
+  const O1 = "82000000-0000-4000-8000-000000000001";
+  const claims = (u: string) => `select set_config('request.jwt.claims', '{"sub":"${u}","role":"authenticated"}', true);`;
+  const grant = (u: string, perm: string) =>
+    `insert into public.access_grants (user_id, permission, scope_type, scope_id, reason) values ('${u}', '${perm}', 'category', 'cctv', 'Quotes 3');`;
+  const token = `(select token from public.quote_links where revoked_at is null order by created_at desc limit 1)`;
+  // A quote with a base price and an optional add-on, sent by email to jo@acme.test (no approval needed).
+  const sent = `
+    insert into auth.users (id, email, raw_user_meta_data) values ('${TO}', 'tara@specialist.test', '{"full_name":"Tara Tender"}');
+    update public.profiles set status = 'active', account_kind = 'tender_only' where id = '${TO}';
+    insert into public.as_customers (id, name, address, created_by) values ('${ACME}', 'Acme Hotels', 'Sliema', '${USERS.admin}');
+    insert into public.crm_opportunities (id, number, title, category_id, customer_id, owner_id, stage, created_by) values
+      ('${O1}', 8301, 'CCTV upgrade 40 cameras', 'cctv', '${ACME}', '${USERS.admin}', 'enquiry', '${USERS.admin}');
+    select setval('public.quote_number_seq', 8300, true);
+    update public.company_settings set registered_name = 'Test Company Ltd', vat_number = 'MT-TEST', address = 'Test address', details_confirmed_at = now(), vat_signed_off_at = now();
+    update public.company_settings set sending_enabled = true;
+    ${claims(USERS.admin)}
+    select public.quote_create('${O1}');
+    do $$ declare r uuid; s uuid; o1 uuid; o2 uuid := gen_random_uuid(); s2 uuid := gen_random_uuid(); begin
+      select q.current_revision_id into r from public.quotes q where q.number = 8301;
+      select id, option_id into s, o1 from public.quote_sections where revision_id = r;
+      perform public.quote_save(r, 1, jsonb_build_object(
+        'options', jsonb_build_array(jsonb_build_object('id', o1, 'label', 'Base', 'kind', 'base', 'position', 0),
+                                     jsonb_build_object('id', o2, 'label', 'Extra storage', 'kind', 'optional', 'position', 1)),
+        'sections', jsonb_build_array(jsonb_build_object('id', s, 'option_id', o1, 'title', 'Cameras', 'position', 0),
+                                      jsonb_build_object('id', s2, 'option_id', o2, 'title', 'Storage', 'position', 0)),
+        'lines', jsonb_build_array(
+          jsonb_build_object('id', gen_random_uuid(), 'section_id', s, 'position', 0, 'kind', 'material', 'description', 'Camera 4MP', 'qty', 40, 'unit', 'pcs',
+                             'unit_sell', 250, 'unit_cost', 180, 'supplier', 'Hikvision'),
+          jsonb_build_object('id', gen_random_uuid(), 'section_id', s2, 'position', 0, 'kind', 'material', 'description', 'Disk 16 TB', 'qty', 4, 'unit', 'pcs',
+                             'unit_sell', 500, 'unit_cost', 300))));
+    end $$;
+    do $$ declare p jsonb; r uuid := (select current_revision_id from public.quotes where number = 8301); begin
+      p := public.quote_send_prepare(r);
+      perform public.quote_send_commit(r, p ->> 'hash', (p ->> 'quote_id') || '/sent/A.pdf', repeat('a', 64), 1000, 'email', 'Jo', 'jo@acme.test', 'Hello', current_date + 3);
+    end $$;`;
+  const asServer = async (db: Q) => {
+    await db.query("reset role");
+    await db.query(`select set_config('request.jwt.claims', '{"role":"service_role"}', true)`);
+    await db.query("set local role service_role");
+  };
+  const start = async (db: Q, kind: string, options: string, msg = "null") =>
+    (await db.query<Row>(`select public.quote_response_start(${token}, '${kind}', '${options}', 'Jo Client', 0, ${msg}, '10.0.0.1', 'Test browser') as s`))[0].s as Row;
+  const confirm = async (db: Q, s: Row, code = String(s.code)) =>
+    (await db.query<Row>(`select public.quote_response_confirm(${token}, '${s.code_id}', '${code}', '10.0.0.2', 'Test browser 2') as c`))[0].c as Row;
+  const opened = async (db: Q) => (await db.query<Row>(`select public.quote_link_open(${token}, false) as o`))[0].o as Row;
+
+  it("only the server makes and checks codes; nobody reads answers or codes directly; the link shows masked addresses", async () => {
+    await withSetup(sent, USERS.admin, async (db) => {
+      for (const role of ["anon", "authenticated"]) {
+        await db.query("reset role");
+        await db.query(`set local role ${role}`);
+        expect(await db.fails(`select public.quote_response_start(${token}, 'accepted', '{0}', 'Jo Client', 0)`)).toMatch(/permission denied/);
+        expect(await db.fails(`select public.quote_response_confirm(${token}, gen_random_uuid(), '123456')`)).toMatch(/permission denied/);
+        expect(await db.fails("select * from public.quote_responses")).toMatch(/permission denied/);
+        expect(await db.fails("select * from public.quote_response_codes")).toMatch(/permission denied/);
+      }
+      await db.query("reset role");
+      const t = (await db.query<Row>(`select ${token} as t`))[0].t;
+      await db.query("set local role anon");
+      const o = (await db.query<Row>(`select public.quote_link_open($1, false) as o`, [t]))[0].o as Row;
+      expect(o.respond).toMatchObject({ open: true, emails: ["j•••o@acme.test"], last: null });
+      expect(JSON.stringify(o)).not.toMatch(/jo@acme\.test|unit_cost|Hikvision|"cost"|margin/);
+      // Only a valid token: anything else is nothing.
+      expect((await db.query<Row>(`select public.quote_link_open($1, false) as o`, ["0".repeat(48)]))[0].o).toBeNull();
+    });
+  });
+
+  it("accept: the code must match (5 tries, 15 minutes), the answer is kept for good with the totals sent, and staff hear without amounts", async () => {
+    await withSetup(`${sent} ${grant(USERS.manager, "opportunity.view")}`, USERS.admin, async (db) => {
+      await asServer(db);
+      // Choices are checked against what was sent.
+      expect(await db.fails(`select public.quote_response_start(${token}, 'accepted', '{1}', 'Jo Client', 0)`)).toMatch(/base price or an alternative/);
+      expect(await db.fails(`select public.quote_response_start(${token}, 'accepted', '{7}', 'Jo Client', 0)`)).toMatch(/Choose from the options/);
+      expect(await db.fails(`select public.quote_response_start(${token}, 'accepted', '{0}', 'J', 0)`)).toMatch(/full name/);
+      expect(await db.fails(`select public.quote_response_start(${token}, 'accepted', '{0}', 'Jo Client', 3)`)).toMatch(/where to send the code/);
+      expect(await db.fails(`select public.quote_response_start(${token}, 'changes_requested', '{}', 'Jo Client', 0, ' ')`)).toMatch(/what you'd like changed/);
+      const s = await start(db, "accepted", "{0,1}");
+      expect(s).toMatchObject({ email: "jo@acme.test", masked: "j•••o@acme.test", ref: "QUO-8301", rev: "A" });
+      expect(String(s.code)).toMatch(/^\d{6}$/);
+      const wrong = String(s.code) === "000000" ? "111111" : "000000";
+      expect(await confirm(db, s, wrong)).toMatchObject({ ok: false, left: 4 });
+      // A new code replaces the old one.
+      const s2 = await start(db, "accepted", "{0,1}");
+      expect(await confirm(db, s)).toMatchObject({ ok: false, again: true });
+      for (let i = 0; i < 4; i++) await confirm(db, s2, wrong);
+      expect(await confirm(db, s2, wrong)).toMatchObject({ ok: false, again: true, reason: "Too many wrong tries — ask for a new code" });
+      expect(await confirm(db, s2)).toMatchObject({ ok: false, again: true });
+      // Expired.
+      const s3 = await start(db, "accepted", "{0,1}");
+      await db.query("reset role");
+      await db.query(`update public.quote_response_codes set expires_at = now() - interval '1 minute' where id = '${s3.code_id}'`);
+      await asServer(db);
+      expect(await confirm(db, s3)).toMatchObject({ ok: false, reason: "That code has expired — ask for a new one" });
+      // Five codes an hour per link (three so far).
+      await start(db, "accepted", "{0,1}");
+      await start(db, "accepted", "{0,1}");
+      expect(await db.fails(`select public.quote_response_start(${token}, 'accepted', '{0}', 'Jo Client', 0)`)).toMatch(/Too many codes/);
+      await db.query("reset role");
+      await db.query("delete from public.quote_response_codes");
+      await asServer(db);
+      const ok = await confirm(db, await start(db, "accepted", "{0,1}"));
+      expect(ok).toMatchObject({ ok: true, kind: "accepted", options: ["Base", "Extra storage"], sell_excl: 12000, vat_total: 2160, sell_incl: 14160 });
+      // Final: no second answer.
+      expect(await db.fails(`select public.quote_response_start(${token}, 'declined', '{}', 'Jo Client', 0)`)).toMatch(/already answered/);
+
+      await db.query("reset role");
+      const r = (await db.query<Row>("select kind, rev, sell_excl::float as e, signer_name, signer_email, ip, user_agent, pdf_sha256, jsonb_array_length(options) as n from public.quote_responses"))[0];
+      expect(r).toEqual({ kind: "accepted", rev: "A", e: 12000, signer_name: "Jo Client", signer_email: "jo@acme.test", ip: "10.0.0.2", user_agent: "Test browser 2", pdf_sha256: "a".repeat(64), n: 2 });
+      expect(await db.fails("update public.quote_responses set signer_name = 'Someone else'")).toMatch(/can't be changed or deleted/);
+      expect(await db.fails("delete from public.quote_responses")).toMatch(/can't be changed or deleted/);
+      expect((await db.query<Row>("select status, client_response from public.quotes where number = 8301"))[0]).toEqual({ status: "sent", client_response: "accepted" });
+      expect((await db.query<Row>(`select stage, next_action from public.crm_opportunities where id = '${O1}'`))[0]).toEqual({ stage: "negotiation", next_action: "Client accepted QUO-8301 rev A — mark it won and convert" });
+      expect((await db.query<Row>(`select value::float as v from public.crm_opportunity_pricing where opportunity_id = '${O1}'`))[0].v).toBe(12000);
+      const n = await db.query<Row>("select user_id, title, body from public.notifications where type = 'quote_response'");
+      expect(n).toEqual([{ user_id: USERS.admin, title: "The client accepted QUO-8301 rev A", body: "CCTV upgrade 40 cameras · Jo Client · Base + Extra storage" }]);
+      expect(await count(db, "select 1 from public.quote_events where kind = 'client_accepted'")).toBe(1);
+      expect((await db.query<Row>("select actor_name, action from public.audit_log where entity = 'quote' and action = 'accepted'"))[0]).toEqual({ actor_name: "Client · Jo Client", action: "accepted" });
+      // Nobody (not even an administrator) marks a quote answered by hand, and an accepted quote gets no new revision.
+      expect(await db.fails("update public.quotes set client_response = null where number = 8301")).toMatch(/Only the client/);
+      await db.query("set local role authenticated");
+      await db.query(claims(USERS.admin));
+      await db.fails("update public.quotes set client_response = null where number = 8301");
+      expect((await db.query<Row>("select client_response from public.quotes where number = 8301"))[0].client_response).toBe("accepted");
+      expect(await db.fails("select public.quote_new_revision((select id from public.quotes where number = 8301), null)")).toMatch(/was accepted by the client/);
+      // Staff read it: amounts with pricing.view; evidence for people who may change the quote.
+      const mine = (await db.query<Row>("select public.quote_responses_for((select id from public.quotes where number = 8301)) as r"))[0].r as Row[];
+      expect(mine[0]).toMatchObject({ kind: "accepted", sell_excl: 12000, ip: "10.0.0.2" });
+      await db.query(claims(USERS.manager));
+      const theirs = (await db.query<Row>("select public.quote_responses_for((select id from public.quotes where number = 8301)) as r"))[0].r as Row[];
+      expect(theirs[0]).toMatchObject({ kind: "accepted", name: "Jo Client" });
+      expect(JSON.stringify(theirs)).not.toMatch(/sell_|vat_total|12000|"ip"|user_agent/);
+      await db.query(claims(TO));
+      expect((await db.query<Row>("select public.quote_responses_for((select id from public.quotes where number = 8301)) as r"))[0].r).toEqual([]);
+      await db.query(claims(USERS.tech1));
+      expect((await db.query<Row>("select public.quote_responses_for((select id from public.quotes where number = 8301)) as r"))[0].r).toEqual([]);
+    });
+  });
+
+  it("ask for changes, then accept; decline is final; withdrawn, expired and replaced links can't be answered", async () => {
+    await withSetup(sent, USERS.admin, async (db) => {
+      await asServer(db);
+      expect(await confirm(db, await start(db, "changes_requested", "{0}", "'Four more cameras please'"))).toMatchObject({ ok: true, kind: "changes_requested" });
+      await db.query("reset role");
+      expect((await db.query<Row>(`select stage, next_action from public.crm_opportunities where id = '${O1}'`))[0]).toEqual({ stage: "negotiation", next_action: "Client asked for changes to QUO-8301 rev A — make a new revision" });
+      expect((await db.query<Row>("select body from public.notifications where type = 'quote_response'"))[0].body).toBe("CCTV upgrade 40 cameras · Jo Client · Four more cameras please");
+      expect(((await opened(db)).respond as Row)).toMatchObject({ open: true, last: { kind: "changes_requested", message: "Four more cameras please" } });
+      await asServer(db);
+      expect(await confirm(db, await start(db, "declined", "{}", "'Too expensive'"))).toMatchObject({ ok: true, kind: "declined" });
+      await db.query("reset role");
+      expect(((await opened(db)).respond as Row)).toMatchObject({ open: false, why: "This quotation was already answered", last: { kind: "declined" } });
+      expect((await db.query<Row>(`select next_action from public.crm_opportunities where id = '${O1}'`))[0].next_action).toBe("Client declined QUO-8301 rev A — ask why, revise or mark it lost");
+    });
+    // A newer revision sent: the old link can't be answered (and the quote's answer is cleared).
+    await withSetup(sent, USERS.admin, async (db) => {
+      await db.query("reset role");
+      const oldToken = (await db.query<Row>(`select ${token} as t`))[0].t as string;
+      await db.query("set local role authenticated");
+      await db.query(claims(USERS.admin));
+      await db.query(`select public.quote_new_revision((select id from public.quotes where number = 8301), 'More cameras')`);
+      await db.query(`do $$ declare p jsonb; r uuid := (select current_revision_id from public.quotes where number = 8301); begin
+        p := public.quote_send_prepare(r);
+        perform public.quote_send_commit(r, p ->> 'hash', (p ->> 'quote_id') || '/sent/B.pdf', repeat('b', 64), 1000, 'email', 'Jo', 'jo@acme.test', 'Hello', null);
+      end $$;`);
+      await asServer(db);
+      expect(await db.fails(`select public.quote_response_start('${oldToken}', 'accepted', '{0}', 'Jo Client', 0)`)).toMatch(/newer version/);
+    });
+    // Expired, or withdrawn (the link then says so, without prices).
+    await withSetup(`${sent} set local session_replication_role = replica;
+      update public.quote_revisions set valid_until = current_date - 1 where id = (select sent_revision_id from public.quotes where number = 8301);
+      set local session_replication_role = origin;`, USERS.admin, async (db) => {
+      await asServer(db);
+      expect(await db.fails(`select public.quote_response_start(${token}, 'accepted', '{0}', 'Jo Client', 0)`)).toMatch(/expired/);
+    });
+    await withSetup(`${sent} ${claims(USERS.admin)} select public.quote_set_status((select id from public.quotes where number = 8301), 'withdrawn', null);`, USERS.admin, async (db) => {
+      await db.query("reset role");
+      const o = await opened(db);
+      expect(o).toEqual({ withdrawn: true, ref: "QUO-8301", rev: "A", title: "CCTV upgrade 40 cameras" });
+      await asServer(db);
+      expect(await db.fails(`select public.quote_response_start(${token}, 'accepted', '{0}', 'Jo Client', 0)`)).toMatch(/withdrawn/);
+    });
   });
 });

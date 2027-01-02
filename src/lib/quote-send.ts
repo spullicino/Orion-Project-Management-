@@ -200,7 +200,7 @@ export function needsChasing(q: { status: string; valid_until: string | null; la
 }
 
 /** How a quote shows in lists: its own status, the working revision's step, and expiry once sent. */
-export type DisplayStatus = "draft" | "pending_approval" | "approved" | "sent" | "expired" | "withdrawn";
+export type DisplayStatus = "draft" | "pending_approval" | "approved" | "sent" | "expired" | "withdrawn" | "accepted" | "declined" | "changes_requested";
 export const DISPLAY_STATUS_LABEL: Record<DisplayStatus, string> = {
   draft: "Draft",
   pending_approval: "Waiting for approval",
@@ -208,11 +208,22 @@ export const DISPLAY_STATUS_LABEL: Record<DisplayStatus, string> = {
   sent: "Sent",
   expired: "Expired",
   withdrawn: "Withdrawn",
+  accepted: "Accepted",
+  declined: "Declined",
+  changes_requested: "Changes requested",
 };
-export function displayStatus(q: { status: string; revStatus?: string | null; sentValidUntil?: string | null }, nowMs: number): DisplayStatus {
+/** What the client answered on their link (0082), shown on a sent quote. */
+export type ClientResponse = "accepted" | "declined" | "changes_requested";
+export function displayStatus(
+  q: { status: string; revStatus?: string | null; sentValidUntil?: string | null; answer?: ClientResponse | null },
+  nowMs: number,
+): DisplayStatus {
   if (q.status === "withdrawn") return "withdrawn";
+  // Accepted / declined stand whatever is being worked on next; changes requested gives way to the new revision's step.
+  if (q.status === "sent" && (q.answer === "accepted" || q.answer === "declined")) return q.answer;
   if (q.revStatus === "pending_approval") return "pending_approval";
   if (q.revStatus === "approved") return "approved";
+  if (q.status === "sent" && q.answer === "changes_requested") return "changes_requested";
   if (q.status === "sent") return expiryState(q.sentValidUntil ?? null, nowMs) === "expired" ? "expired" : "sent";
   return "draft";
 }

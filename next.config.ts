@@ -67,6 +67,15 @@ const nextConfig: NextConfig = {
           ...(process.env.NODE_ENV === "production" ? [{ key: "Content-Security-Policy", value: contentSecurityPolicy() }] : []),
         ],
       },
+      {
+        // A client's quote link (25B/25C): never indexed, and the token never leaks in a Referer header.
+        // (The page itself is dynamic, so Next sends no-store; the service worker never keeps /q offline.)
+        source: "/q/:path*",
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
     ];
   },
 };

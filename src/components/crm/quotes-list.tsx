@@ -14,15 +14,23 @@ import { DISPLAY_STATUS_LABEL, type DisplayStatus } from "@/lib/quote-send";
 import { money, quoteMatches, quoteRef } from "@/lib/quotes";
 import { cn } from "@/lib/utils";
 
-type Show = "open" | "pending_approval" | "sent" | "expired" | "withdrawn" | "all";
+type Show = "open" | "pending_approval" | "sent" | "answered" | "expired" | "withdrawn" | "all";
+const ANSWERED = new Set<DisplayStatus>(["accepted", "declined", "changes_requested"]);
 
 export function QuotesList({ quotes, me, canAdd }: { quotes: QuoteListItem[]; me: string; canAdd: boolean }) {
   const [show, setShow] = useState<Show>("open");
   const [mine, setMine] = useState(false);
   const [q, setQ] = useState("");
   const inShow = (x: QuoteListItem, s: Show) =>
-    s === "all" || (s === "open" ? x.display !== "withdrawn" : s === "sent" ? x.display === "sent" || x.display === "expired" : x.display === s);
-  const counts = useMemo(() => Object.fromEntries((["open", "pending_approval", "sent", "expired", "withdrawn"] as const).map((s) => [s, quotes.filter((x) => inShow(x, s)).length])) as Record<Exclude<Show, "all">, number>, [quotes]);
+    s === "all" ||
+    (s === "open"
+      ? x.display !== "withdrawn" && x.display !== "declined"
+      : s === "sent"
+        ? x.display === "sent" || x.display === "expired"
+        : s === "answered"
+          ? ANSWERED.has(x.display)
+          : x.display === s);
+  const counts = useMemo(() => Object.fromEntries((["open", "pending_approval", "sent", "answered", "expired", "withdrawn"] as const).map((s) => [s, quotes.filter((x) => inShow(x, s)).length])) as Record<Exclude<Show, "all">, number>, [quotes]);
   const shown = quotes.filter((x) => inShow(x, show) && (!mine || x.owner_id === me) && quoteMatches(x, q));
   const anyPrice = quotes.some((x) => x.summary?.pricing_view);
 
@@ -55,6 +63,7 @@ export function QuotesList({ quotes, me, canAdd }: { quotes: QuoteListItem[]; me
               { value: "open", label: "Open", count: counts.open },
               { value: "pending_approval", label: "Waiting for approval", count: counts.pending_approval },
               { value: "sent", label: "Sent", count: counts.sent },
+              { value: "answered", label: "Client answered", count: counts.answered },
               { value: "expired", label: "Expired", count: counts.expired },
               { value: "withdrawn", label: "Withdrawn", count: counts.withdrawn },
               { value: "all", label: "All", count: quotes.length },
@@ -147,6 +156,9 @@ const PILL: Record<DisplayStatus, string> = {
   sent: "bg-emerald-600 text-white",
   expired: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
   withdrawn: "bg-muted text-muted-foreground",
+  accepted: "bg-emerald-800 text-white",
+  declined: "bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200",
+  changes_requested: "bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200",
 };
 function StatusPill({ status }: { status: DisplayStatus }) {
   return (

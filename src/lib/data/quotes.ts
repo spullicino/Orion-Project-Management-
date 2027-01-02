@@ -12,7 +12,8 @@ import {
   type Thresholds,
   type VatRate,
 } from "@/lib/quotes";
-import { displayStatus, type DisplayStatus, type Workflow } from "@/lib/quote-send";
+import type { QuoteAnswer } from "@/lib/quote-answer";
+import { displayStatus, type ClientResponse, type DisplayStatus, type Workflow } from "@/lib/quote-send";
 import { createClient } from "@/lib/supabase/server";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
@@ -84,12 +85,15 @@ export async function loadQuotes(supabase: Db, filter: { opportunity?: string; c
   if (!rows.length) return [];
   const custIds = [...new Set(rows.map((r) => r.customer_id).filter((x): x is string => !!x))];
   const oppIds = [...new Set(rows.map((r) => r.opportunity_id))];
-  const [revs, custs, opps, sums] = await Promise.all([
+  const [revs, custs, opps, sums, answers] = await Promise.all([
     supabase.from("quote_revisions").select("id, quote_id, rev, valid_until, status").in("quote_id", rows.map((r) => r.id)).in("status", ["draft", "pending_approval", "approved", "sent"]),
     custIds.length ? supabase.from("as_customers").select("id, name").in("id", custIds) : Promise.resolve({ data: [] }),
     supabase.from("crm_opportunities").select("id, number, title").in("id", oppIds),
     supabase.rpc("quote_summaries", { p_ids: rows.map((r) => r.id) }),
+    // 0082: the client's answer. Before 0082 the column isn't there: the query fails and nothing is shown.
+    supabase.from("quotes").select("id, client_response").in("id", rows.map((r) => r.id)),
   ]);
+  const answer = new Map(((answers.error ? [] : answers.data) ?? []).map((a) => [(a as { id: string }).id, (a as { client_response: ClientResponse | null }).client_response]));
   type RevRow = { id: string; quote_id: string; rev: string; valid_until: string | null; status: string };
   const revRows = (revs.data ?? []) as RevRow[];
   const rev = new Map(revRows.map((r) => [r.id, r]));
@@ -108,7 +112,10 @@ export async function loadQuotes(supabase: Db, filter: { opportunity?: string; c
     oppNumber: opp.get(r.opportunity_id)?.number ?? null,
     oppTitle: opp.get(r.opportunity_id)?.title ?? null,
     summary: sum.get(r.id) ?? null,
-    display: displayStatus({ status: r.status, revStatus: r.current_revision_id ? rev.get(r.current_revision_id)?.status : null, sentValidUntil: sentRev.get(r.id)?.valid_until ?? null }, now),
+    display: displayStatus(
+      { status: r.status, revStatus: r.current_revision_id ? rev.get(r.current_revision_id)?.status : null, sentValidUntil: sentRev.get(r.id)?.valid_until ?? null, answer: answer.get(r.id) ?? null },
+      now,
+    ),
   }));
 }
 
@@ -255,12 +262,15 @@ export type QuoteSend = {
  */
 export async function loadQuoteSending(supabase: Db, quoteId: string, revisionId: string, customerId: string | null) {
   if (!(await quotesSendReady())) return null;
-  const [wf, files, sends, contacts, company] = await Promise.all([
+  const [wf, files, sends, contacts, company, answers, answer] = await Promise.all([
     supabase.rpc("quote_workflow", { p_revision: revisionId }),
     supabase.from("quote_attachments").select("id, name, kind, size_bytes, include_in_pack, created_at").eq("revision_id", revisionId).order("created_at"),
     supabase.from("quote_sends").select("id, revision_id, channel, first, recipient_name, recipient_email, email_status, email_error, sent_by, sent_at").eq("quote_id", quoteId).order("sent_at", { ascending: false }).limit(50),
     customerId ? supabase.from("as_contacts").select("id, name, email, phone").eq("customer_id", customerId).order("name") : Promise.resolve({ data: [] }),
     supabase.from("quotes").select("last_sent_at, last_reminded_at, sent_revision_id").eq("id", quoteId).maybeSingle(),
+    // 0082 (both fail quietly before it: no answers, nothing to show).
+    supabase.rpc("quote_responses_for", { p_quote: quoteId }),
+    supabase.from("quotes").select("client_response").eq("id", quoteId).maybeSingle(),
   ]);
   const c = (company.data ?? null) as { last_sent_at: string | null; last_reminded_at: string | null; sent_revision_id: string | null } | null;
   return {
@@ -272,6 +282,10 @@ export async function loadQuoteSending(supabase: Db, quoteId: string, revisionId
     lastSentAt: c?.last_sent_at ?? null,
     lastRemindedAt: c?.last_reminded_at ?? null,
     sentRevisionId: c?.sent_revision_id ?? null,
+    /** The client's answers on their link, newest first (0082; null before it). */
+    answers: answers.error ? null : ((answers.data ?? []) as QuoteAnswer[]),
+    /** The quote's current answer (the sent revision's). */
+    answer: answer.error ? null : (((answer.data as { client_response: ClientResponse | null } | null)?.client_response ?? null) as ClientResponse | null),
   };
 }
 export type QuoteSending = NonNullable<Awaited<ReturnType<typeof loadQuoteSending>>>;

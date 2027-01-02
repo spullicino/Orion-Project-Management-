@@ -313,7 +313,7 @@ describe("Prompt 25B — in the app", () => {
     expect(sidebarGroups(a).find((g) => g.key === "crmsetup")?.items.map((i) => i.href)).toContain("/crm/quotes/terms");
   });
   it("help and What's new (and no claim that VAT is verified)", () => {
-    expect(WHATS_NEW[0]).toMatchObject({ id: "2027-01-09-quotes-sending", help: "/help#quotes", minRole: "manager" });
+    expect(WHATS_NEW.find((e) => e.id === "2027-01-09-quotes-sending")).toMatchObject({ help: "/help#quotes", minRole: "manager" });
     const h = HELP_TOPICS.find((t) => t.id === "quotes")!;
     expect(h.guides.map((g) => g.title)).toEqual(expect.arrayContaining(["Approval", "The PDF", "Send it to the client", "Reminders, expiry and withdrawing", "Files"]));
     const all = JSON.stringify(h) + WHATS_NEW[0].body;

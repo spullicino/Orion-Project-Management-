@@ -3,6 +3,7 @@ import { endOfMaltaDay } from "@/lib/tenders";
 import { tenderRef } from "@/lib/tenders";
 import { oppRef, OPEN_STAGES } from "@/lib/opportunities";
 import type { ModuleLevel } from "@/lib/modules";
+import { answerTitle, finallyAnswered, quoteAnswersToAct } from "@/lib/data/work";
 import { expiryState, needsChasing } from "@/lib/quote-send";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -86,13 +87,15 @@ export async function loadCrmHub(supabase: Db, me: string, level: ModuleLevel | 
  * (quiet for 3 days after a reminder). null when there's nothing, or before 0081.
  */
 async function quoteTile(supabase: Db, me: string, nowMs: number): Promise<HubTile | null> {
-  const [waiting, mine] = await Promise.all([
+  const [waiting, mine, answers, answered] = await Promise.all([
     supabase.rpc("quote_approvals_waiting"),
     supabase.from("quotes").select("id, number, title, status, sent_revision_id, last_reminded_at").eq("owner_id", me).eq("status", "sent").limit(200),
+    quoteAnswersToAct(supabase, me).catch(() => []),
+    finallyAnswered(supabase),
   ]);
   if (waiting.error && mine.error) return null;
   const approvals = waiting.error ? [] : ((waiting.data ?? []) as unknown as string[]).map(String);
-  const sent = (mine.error ? [] : (mine.data ?? [])) as { id: string; number: number; title: string; status: string; sent_revision_id: string | null; last_reminded_at: string | null }[];
+  const sent = ((mine.error ? [] : (mine.data ?? [])) as { id: string; number: number; title: string; status: string; sent_revision_id: string | null; last_reminded_at: string | null }[]).filter((q) => !answered.has(q.id));
   const revIds = sent.map((q) => q.sent_revision_id).filter((x): x is string => !!x);
   const revs = revIds.length ? await supabase.from("quote_revisions").select("id, rev, valid_until").in("id", revIds) : { data: [] };
   const rm = new Map(((revs.data ?? []) as { id: string; rev: string; valid_until: string | null }[]).map((r) => [r.id, r]));
@@ -100,10 +103,14 @@ async function quoteTile(supabase: Db, me: string, nowMs: number): Promise<HubTi
     .map((q) => ({ q, r: q.sent_revision_id ? rm.get(q.sent_revision_id) : undefined }))
     .filter((x) => x.r && needsChasing({ status: x.q.status, valid_until: x.r.valid_until, last_reminded_at: x.q.last_reminded_at }, nowMs))
     .sort((a, b) => (a.r!.valid_until ?? "").localeCompare(b.r!.valid_until ?? ""));
-  const count = approvals.length + chase.length;
+  const count = approvals.length + chase.length + answers.length;
   if (!count) return null;
   let top: HubTile["top"] = null;
-  if (approvals.length) {
+  if (answers.length) {
+    // The client answered (0082): the most useful thing to do next. Never an amount.
+    const a = answers[0];
+    top = { title: `QUO-${a.number} · ${a.title}`, detail: answerTitle(a).replace(/^QUO-\d+ rev \w+ /, ""), href: `/crm/quotes/${a.id}`, due: null };
+  } else if (approvals.length) {
     const res = await supabase.from("quote_approvals").select("quote_id, requested_at, quotes(number, title)").eq("id", approvals[0]).maybeSingle();
     const data = res.data as unknown as { quote_id: string; quotes: { number: number; title: string } | null } | null;
     const q = data?.quotes ?? null;
@@ -114,5 +121,14 @@ async function quoteTile(supabase: Db, me: string, nowMs: number): Promise<HubTi
     const expired = expiryState(c.r!.valid_until, nowMs) === "expired";
     top = { title: `QUO-${c.q.number} · ${c.q.title}`, detail: expired ? `Expired ${until} — remind the client or revise it` : `Valid until ${until} — remind the client`, href: `/crm/quotes/${c.q.id}`, due: null };
   }
-  return { key: "quotes", label: approvals.length && chase.length ? "Quotes to approve or chase" : approvals.length ? "Quotes to approve" : "Quotes to chase", count, href: approvals.length ? "/inbox" : "/crm/quotes", top };
+  const label = answers.length
+    ? approvals.length || chase.length
+      ? "Quotes to act on"
+      : "Clients answered your quotes"
+    : approvals.length && chase.length
+      ? "Quotes to approve or chase"
+      : approvals.length
+        ? "Quotes to approve"
+        : "Quotes to chase";
+  return { key: "quotes", label, count, href: approvals.length || answers.length ? "/inbox" : "/crm/quotes", top };
 }

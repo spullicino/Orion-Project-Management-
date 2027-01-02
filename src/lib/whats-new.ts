@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-10-quotes-answers",
+    date: "2027-01-10",
+    title: "✅ Quotes: the client accepts, declines or asks for changes online",
+    body: "On their quote link the client can now choose the options they want (the total updates as they go) and press Accept, Ask for changes or Decline. They type their name and confirm with a 6-digit code we email to an address the quote was sent to. The answer is kept for good with the options and totals as sent, the PDF's fingerprint, the time, IP address and browser. You're told (without amounts) and it shows in Inbox, My Work and Today; the quote shows Accepted, Declined or Changes requested, and the opportunity gets a next action — an accepted quote sets its value, and you still mark it won and convert it yourself.",
+    help: "/help#quotes",
+    minRole: "manager",
+  },
+  {
     id: "2027-01-09-quotes-sending",
     date: "2027-01-09",
     title: "📨 Quotes: approval, PDF and sending to the client",

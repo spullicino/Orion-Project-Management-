@@ -1374,6 +1374,14 @@ export type Database = {
       quote_link_token: { Args: { p_revision: string }; Returns: string | null };
       quote_link_revoke: { Args: { p_revision: string }; Returns: undefined };
       quote_link_open: { Args: { p_token: string; p_count?: boolean }; Returns: unknown };
+      // 0082: the client answers (start / confirm / void are for the service role only).
+      quote_response_start: {
+        Args: { p_token: string; p_kind: string; p_options: number[]; p_name: string; p_email_index: number; p_message?: string | null; p_ip?: string | null; p_user_agent?: string | null };
+        Returns: unknown;
+      };
+      quote_response_confirm: { Args: { p_token: string; p_code_id: string; p_code: string; p_ip?: string | null; p_user_agent?: string | null }; Returns: unknown };
+      quote_response_void: { Args: { p_code: string }; Returns: undefined };
+      quote_responses_for: { Args: { p_quote: string }; Returns: unknown };
       quote_link_file: { Args: { p_token: string; p_file?: string | null }; Returns: { storage_path: string; file_name: string }[] };
       quote_attachment_add: {
         Args: { p_revision: string; p_path: string; p_name: string; p_kind?: string; p_size?: number | null; p_visible?: boolean };

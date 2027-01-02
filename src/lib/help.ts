@@ -208,9 +208,9 @@ export const HELP_TOPICS: HelpTopic[] = [
   },
   {
     id: "quotes",
-    title: "Quotes: build, approve and send",
+    title: "Quotes: build, approve, send and get an answer",
     icon: "FileText",
-    summary: "Start a quote for an opportunity, build its sections and lines, add options, VAT and payment milestones, get approval where needed, and send the client a PDF and a secure link.",
+    summary: "Start a quote for an opportunity, build its sections and lines, add options, VAT and payment milestones, get approval where needed, send the client a PDF and a secure link, and see when they accept, decline or ask for changes.",
     where: "Menu → CRM → Quotes (CRM setup: Quote terms; Admin → Company & PDF)",
     minRole: "manager",
     guides: [
@@ -286,8 +286,21 @@ export const HELP_TOPICS: HelpTopic[] = [
         title: "Reminders, expiry and withdrawing",
         steps: [
           "A sent quote that expires within 7 days, or has expired, shows in **Today** and **My Work**. Remind the client yourself, then press **I reminded the client** (phone, email, WhatsApp…) — it goes quiet for 3 days.",
-          "The Quotes list has **Open**, **Waiting for approval**, **Sent**, **Expired** and **Withdrawn**.",
-          "**Withdraw** turns the client's link off, cancels any approval and sets the opportunity's next action to decide the next step.",
+          "The Quotes list has **Open**, **Waiting for approval**, **Sent**, **Client answered**, **Expired** and **Withdrawn**.",
+          "**Withdraw** cancels any approval, tells the client on their link that the quotation was withdrawn (without prices) and sets the opportunity's next action to decide the next step.",
+        ],
+      },
+      {
+        title: "When the client answers",
+        steps: [
+          "On their link the client picks the options they want — the base price or an alternative, and any add-ons — and sees the total change as they go. Then they press **Accept**, **Ask for changes** or **Decline**.",
+          "To make sure it's them, they type their name and we email a **6-digit code** to an address the quote was emailed to (or the quote's contact). The code works for 15 minutes, with 5 tries; a link can ask for 5 codes an hour. If the quote was only shared by WhatsApp or a copied link, with no contact email, the client is asked to reply instead.",
+          "What they answered is kept for good and can't be changed or deleted: the options and totals as sent (matching the PDF), the PDF's fingerprint (SHA-256), the time, and the IP address and browser. People who may change the quote see **How it was confirmed**; amounts show only for people who may see prices.",
+          "You're told (owner, sender and the opportunity's owner) without amounts, and it shows in **Inbox**, **My Work** and **Today**. The quote shows **Accepted**, **Declined** or **Changes requested**, and the opportunity gets a next action due now.",
+          "**Accepted**: the opportunity moves to Negotiation and its value becomes the accepted total (excl. VAT). Confirm with the client, then mark the opportunity **won** (with a reason) and **Convert** — a person decides, not the link. An accepted quote can't get a new revision: make a new quote for extra work.",
+          "**Asked for changes**: make a **New revision** and send it. Until then the client can still accept or decline the one they have. **Declined**: ask why, revise it, or mark the opportunity lost.",
+          "Accepted and Declined are final for that revision. A link for an older revision, an expired one or a withdrawn quote can't be answered.",
+          "This records the client's agreement with their name and a code to their email; it is not a qualified electronic signature. Check with Shawn whether a signed order or deposit is also needed before work starts.",
         ],
       },
       {

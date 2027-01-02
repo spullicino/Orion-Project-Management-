@@ -25,6 +25,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { newRevision, saveQuote, setQuoteStatus } from "@/app/(app)/crm/quotes/actions";
 import { QuoteFiles } from "@/components/crm/quote-files";
+import { QuoteAnswers } from "@/components/crm/quote-answers";
 import { QuoteWorkflow } from "@/components/crm/quote-workflow";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
@@ -347,7 +348,7 @@ export function QuoteBuilder({ data, nowMs, sending = null, library = [] }: { da
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {canEdit && <SaveBadge state={save} onRetry={() => void flush()} />}
-            {rights.manage && quote.status !== "withdrawn" && isCurrent && (
+            {rights.manage && quote.status !== "withdrawn" && isCurrent && sending?.answer !== "accepted" && (
               <Button variant="outline" className="h-11" onClick={() => setRevDialog(true)} disabled={!!busy || save === "conflict"} data-new-revision>
                 <Copy className="size-4" aria-hidden /> New revision
               </Button>
@@ -403,6 +404,7 @@ export function QuoteBuilder({ data, nowMs, sending = null, library = [] }: { da
         </Banner>
       )}
 
+      {data.opportunity && <QuoteAnswers answers={sending?.answers ?? null} quoteId={quote.id} oppId={data.opportunity.id} />}
       {quote.status !== "withdrawn" && (isCurrent || revision.status === "sent") && (
         <QuoteWorkflow
           quote={{ id: quote.id, number: quote.number, title: d.quote.title, status: quote.status }}
@@ -1346,6 +1348,12 @@ function eventText(e: QuoteData["events"][number]) {
       return `Shared revision ${d.rev ?? ""} again${d.to ? ` with ${d.to}` : ""}`;
     case "viewed":
       return "The client opened the link";
+    case "client_accepted":
+      return `Accepted${d.name ? ` by ${d.name}` : ""}${Array.isArray(d.options) && d.options.length ? `: ${(d.options as string[]).join(" + ")}` : ""} (confirmed with a code to ${d.email ?? "their email"})`;
+    case "client_declined":
+      return `Declined${d.name ? ` by ${d.name}` : ""}${e.note ? ` — “${e.note}”` : ""}`;
+    case "client_changes":
+      return `Asked for changes${d.name ? ` (${d.name})` : ""}${e.note ? ` — “${e.note}”` : ""}`;
     case "link_revoked":
       return "Turned off the client's link";
     case "reminded":
@@ -1382,7 +1390,7 @@ function HistoryTab({ data, names }: { data: QuoteData; names: Record<string, st
               {data.events.map((e) => (
                 <li key={e.id} className="text-sm">
                   <p>
-                    <span className="font-medium">{e.created_by ? names[e.created_by] || "Someone" : e.kind === "viewed" || e.kind === "downloaded" ? "Client" : "Someone"}</span> · {eventText(e)}
+                    <span className="font-medium">{e.created_by ? names[e.created_by] || "Someone" : e.kind === "viewed" || e.kind === "downloaded" || e.kind.startsWith("client_") ? "Client" : "Someone"}</span> · {eventText(e)}
                   </p>
                   {e.note && <p className="text-muted-foreground">“{e.note}”</p>}
                   <p className="text-xs text-muted-foreground">{maltaWhen(e.created_at)}</p>

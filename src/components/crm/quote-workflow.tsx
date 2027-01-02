@@ -229,7 +229,7 @@ export function QuoteWorkflow({ quote, revision, ref_, sending, flush, dirty, no
               )}
             </>
           )}
-          {w.may.remind && w.status === "sent" && (
+          {w.may.remind && w.status === "sent" && sending.answer !== "accepted" && sending.answer !== "declined" && (
             <Button variant="outline" className="h-11" disabled={!!busy} onClick={() => setDialog("remind")}>
               <BellRing aria-hidden /> I reminded the client
             </Button>

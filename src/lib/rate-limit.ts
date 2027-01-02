@@ -15,6 +15,8 @@ export const LIMITS = {
   portalWrite: { max: 30, windowSeconds: 3600 },
   quoteLink: { max: 60, windowSeconds: 600 }, // a client opening their quote link (per IP)
   quoteSend: { max: 30, windowSeconds: 3600 }, // sending / sharing quotes (per person)
+  quoteAnswer: { max: 10, windowSeconds: 3600 }, // a client asking for a code to answer a quote (per IP)
+  quoteAnswerCode: { max: 30, windowSeconds: 3600 }, // a client typing the code (per IP; each code has 5 tries)
 } as const;
 
 export async function clientIp() {

@@ -177,6 +177,6 @@ describe("24E — Pipeline, Create, Search", () => {
     expect(src("src/components/layout/search.tsx")).toMatch(/find clients, sites, tenders, opportunities, follow-ups/);
   });
   it("What's new and help", () => {
-    expect(WHATS_NEW.slice(0, 3).find((w) => w.id === "2027-01-07-crm-polish")).toMatchObject({ id: "2027-01-07-crm-polish", help: "/help#crm" });
+    expect(WHATS_NEW.slice(0, 4).find((w) => w.id === "2027-01-07-crm-polish")).toMatchObject({ id: "2027-01-07-crm-polish", help: "/help#crm" });
   });
 });

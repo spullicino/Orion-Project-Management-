@@ -181,3 +181,21 @@ export const termsSchema = z.object({
   body: z.string().trim().min(1, "Write the text").max(8000),
   archived: z.boolean().default(false),
 });
+
+// 25C: the client answers on their link (no sign-in; the token is checked by the database).
+const quoteToken = z.string().regex(/^[0-9a-f]{48}$/, "This link isn't available");
+export const answerStartSchema = z
+  .object({
+    token: quoteToken,
+    kind: z.enum(["accepted", "declined", "changes_requested"]),
+    options: z.array(z.number().int().min(0).max(49)).max(50).default([]),
+    name: z.string().trim().min(2, "Type your full name").max(120),
+    email: z.number().int().min(0).max(49, "Choose where to send the code"),
+    message: z.string().trim().max(2000, "At most 2,000 characters").optional().default(""),
+  })
+  .refine((v) => v.kind !== "changes_requested" || v.message.length >= 3, { message: "Say what you'd like changed", path: ["message"] });
+export const answerConfirmSchema = z.object({
+  token: quoteToken,
+  codeId: z.string().uuid(),
+  code: z.string().trim().regex(/^\d{6}$/, "Type the 6-digit code from the email"),
+});
