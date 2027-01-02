@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { TenderView } from "@/components/tenders/tender-view";
 import { isStaff, SKIP_OFFLINE_META } from "@/lib/access/account";
 import { requireAccount } from "@/lib/auth/session";
-import { loadTender, tendersReady } from "@/lib/data/tenders";
+import { loadTender, tendersReady, workflowReady } from "@/lib/data/tenders";
 import { createClient } from "@/lib/supabase/server";
 import { tenderRef } from "@/lib/tenders";
 
@@ -20,9 +20,10 @@ export default async function TenderPage({ params }: { params: Promise<{ id: str
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await createClient();
   const staff = isStaff(me);
-  const data = await loadTender(supabase, id, staff);
+  const data = await loadTender(supabase, id, staff, await workflowReady());
   // Not there, or not one this person may see: the same answer either way.
   if (!data) notFound();
+  data.isAdmin = me.role === "admin";
   const t = data.tender;
   return (
     <>

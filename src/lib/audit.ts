@@ -45,6 +45,11 @@ export const AUDIT_ENTITIES: { value: string; label: string }[] = [
   { value: "tender file", label: "Tender files (uploads and downloads)" },
   { value: "tender pricing", label: "Tender pricing" },
   { value: "tender import", label: "Tender imports" },
+  { value: "tender message", label: "Tender messages (deleted)" },
+  { value: "tender clarification", label: "Tender clarifications" },
+  { value: "tender submission", label: "Tender sign-off and submission" },
+  { value: "tender outcome", label: "Tender outcomes" },
+  { value: "tender export", label: "Tender exports" },
   { value: "site", label: "Sites sold" },
   { value: "attendance", label: "Time & Attendance corrections" },
   { value: "leave", label: "Leave (approvals and balances)" },
@@ -232,16 +237,33 @@ export function describeAudit(e: Pick<AuditEntry, "action" | "entity" | "title" 
     case "tender":
       if (e.action === "created") return `added tender ${t}`;
       if (e.action === "deleted") return `deleted tender ${t}`;
+      if (e.action === "converted") return `linked won tender ${t} to its client / project / maintenance`;
       return `changed tender ${t}: ${changed}`;
     case "tender person":
       return e.action === "added" ? `put ${t} (they can now see it)` : `took ${t} off the tender`;
     case "tender file":
       if (e.action === "downloaded") return `downloaded ${t}`;
+      if (e.action === "shared") return `shared ${t} with the partners on the tender`;
+      if (e.action === "made internal") return `made ${t} internal (partners can't see it)`;
       return e.action === "added" ? `uploaded ${t}` : `deleted file ${t}`;
     case "tender pricing":
       if (e.action === "created") return `priced tender ${t}`;
       if (e.action === "deleted") return `removed the pricing of tender ${t}`;
       return `changed the pricing of tender ${t}: ${changed}`;
+    case "tender message":
+      return `deleted a${c.visibility === "shared" ? " shared" : "n internal"} message${c.written_by ? ` by ${String(c.written_by)}` : ""}: ${t}`;
+    case "tender clarification":
+      if (e.action === "created") return `added clarification ${t}`;
+      if (e.action === "deleted") return `removed clarification ${t}`;
+      return `changed clarification ${t}: ${changed}`;
+    case "tender submission":
+      if (e.action === "signed off") return `signed off the bid for ${t}`;
+      if (e.action === "sign-off undone") return `undid the sign-off of ${t}`;
+      return `recorded the submission of ${t}${c.reference ? ` (receipt ${value("reference", c.reference)})` : ""}`;
+    case "tender outcome":
+      return `${e.action === "updated" ? "changed the outcome of" : "recorded the outcome of"} ${t}${c.outcome ? `: ${String(c.outcome).replace("no_bid", "no bid")}` : ""}`;
+    case "tender export":
+      return `exported ${e.title}${c.with_pricing ? " with pricing" : ""}`;
     case "tender import":
       return `imported ${t}: ${c.new ?? 0} new, ${c.updated ?? 0} updated, ${c.cancelled ?? 0} cancelled${c.via === "token" ? " (feed)" : ""}`;
     case "site":

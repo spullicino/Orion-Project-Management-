@@ -17,6 +17,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-06-tender-workflow",
+    date: "2027-01-06",
+    title: "📄 Tenders: messages, clarifications, sign-off and outcome",
+    body: "Each tender now has a Messages thread — internal (Orion only) or shared with the JV / external partners on it — with @ tags and attachments; a Clarifications log with owners, ask-by dates and answers; and a submission checklist by category. The approver signs off the bid, then the e-PPS receipt reference, date and time are recorded. Close it as Won, Lost or No bid with the reason, the competitor and winning price if known, and lessons learned; a won tender makes its client, site, project and maintenance plan in one go. CSV and PDF exports only hold what you may see, and are recorded.",
+    help: "/help#tenders",
+  },
+  {
     id: "2027-01-05-tender-inbox",
     date: "2027-01-05",
     title: "📄 Tender Inbox",

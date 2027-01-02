@@ -13,7 +13,7 @@ import { MATERIAL_STATUS, TICKET_STATUS } from "@/lib/status";
 import type { createClient } from "@/lib/supabase/server";
 import { isOverdue, notPosted } from "@/lib/today";
 import { fullName } from "@/lib/utils";
-import { tenderAttention, type Tender } from "@/lib/tenders";
+import { clarificationDue, tenderAttention, type Tender } from "@/lib/tenders";
 import { dailyUpdateDueAt, inScope, mergeVisits, overdueTicketSeverity, type AttentionItem, type InboxAction, type WorkItem, type WorkScope } from "@/lib/work";
 import type { GeneralTask } from "@/types/general-tasks";
 import type { MaterialListItem } from "@/types/materials";
@@ -54,7 +54,7 @@ const collect = <T,>(parts: Part<T>[]) => ({ rows: parts.flatMap((p) => p.rows),
 // ---------------------------------------------------------------------------
 // Approvals waiting for me (My Work and Inbox share them)
 // ---------------------------------------------------------------------------
-type Approval = { key: string; kind: "people" | "leave" | "fix" | "order" | "discount" | "tender"; title: string; detail: string | null; since: string; day: string | null; href: string };
+type Approval = { key: string; kind: "people" | "leave" | "fix" | "order" | "discount" | "tender" | "tender-signoff"; title: string; detail: string | null; since: string; day: string | null; href: string };
 
 async function loadApprovals(supabase: Db, me: Me, access: WorkAccess): Promise<Part<Approval>[]> {
   const parts: Promise<Part<Approval>>[] = [];
@@ -160,6 +160,34 @@ async function loadApprovals(supabase: Db, me: Me, access: WorkAccess): Promise<
         day: t.submission_deadline ? new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Malta" }).format(new Date(t.submission_deadline)) : null,
         href: `/tenders/${t.id}`,
       }));
+    }),
+  );
+  // Bids ready for my sign-off (database update 0079): I'm the approver, every required checklist item is ticked.
+  parts.push(
+    part("bids to sign off", async () => {
+      const r = await supabase
+        .from("tenders")
+        .select("id, number, reference, title, updated_at, submission_deadline, tender_checklist_items(required, done_at), tender_submissions(signed_off_at)")
+        .eq("status", "accepted")
+        .eq("approver_id", me.id)
+        .limit(100);
+      if (r.error) return notYet(r.error) ? [] : need(r);
+      return need(r)
+        .filter((t) => {
+          const items = (t.tender_checklist_items as unknown as { required: boolean; done_at: string | null }[]) ?? [];
+          const sub = t.tender_submissions as unknown as { signed_off_at: string | null } | { signed_off_at: string | null }[] | null;
+          const signed = Array.isArray(sub) ? sub.some((x) => x.signed_off_at) : !!sub?.signed_off_at;
+          return items.length > 0 && items.every((i) => !i.required || i.done_at) && !signed;
+        })
+        .map((t) => ({
+          key: `tender-signoff:${t.id}`,
+          kind: "tender-signoff" as const,
+          title: `Sign off the bid: TND-${t.number} · ${t.reference}`,
+          detail: t.title,
+          since: t.updated_at,
+          day: t.submission_deadline ? new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Malta" }).format(new Date(t.submission_deadline)) : null,
+          href: `/tenders/${t.id}#submission`,
+        }));
     }),
   );
   return Promise.all(parts);
@@ -329,6 +357,38 @@ export async function loadMyWork(supabase: Db, me: Me, access: WorkAccess, nowMs
           owner: k.assignee_id,
           ownerName: null,
           action: { label: "Open", href: `/tenders/${k.tender_id}` },
+        };
+      });
+    }),
+  );
+  // Tender clarifications (database update 0079): the ones I own that aren't answered yet.
+  parts.push(
+    part("tender clarifications", async () => {
+      let q = supabase
+        .from("tender_clarifications")
+        .select("id, number, question, status, deadline, owner_id, tender_id, tenders!inner(number, reference, status)")
+        .in("status", ["draft", "asked"])
+        .in("tenders.status", ["accepted", "new", "watch"])
+        .order("deadline", { nullsFirst: false })
+        .limit(300);
+      if (mine) q = q.eq("owner_id", me.id);
+      else q = q.not("owner_id", "is", null);
+      const r = await q;
+      if (r.error && notYet(r.error)) return [];
+      return need(r).map((c) => {
+        const t = c.tenders as unknown as { number: number; reference: string };
+        return {
+          key: `tender-clar:${c.id}`,
+          type: "tender" as const,
+          title: `${c.status === "draft" ? "Ask" : "Chase the answer to"} Q${c.number} · TND-${t.number}`,
+          context: `${t.reference} · ${c.question.slice(0, 80)}`,
+          due: c.status === "draft" ? c.deadline : null,
+          timed: c.status === "draft" && !!c.deadline,
+          overdue: c.status === "draft" && !!c.deadline && Date.parse(c.deadline) < nowMs,
+          status: c.status === "draft" ? "To ask" : "Asked",
+          owner: c.owner_id,
+          ownerName: null,
+          action: { label: "Open", href: `/tenders/${c.tender_id}#clarifications` },
         };
       });
     }),
@@ -555,13 +615,21 @@ export async function loadInboxActions(supabase: Db, me: Me, access: WorkAccess)
     ...p,
     rows: p.rows.map((a) => ({
       key: a.key,
-      type: a.kind === "people" ? ("people" as const) : a.kind === "order" ? ("materials" as const) : a.kind === "tender" ? ("tenders" as const) : ("attendance" as const),
+      type: a.kind === "people" ? ("people" as const) : a.kind === "order" ? ("materials" as const) : a.kind === "tender" || a.kind === "tender-signoff" ? ("tenders" as const) : ("attendance" as const),
       title: a.title,
       detail: a.detail,
       since: a.since,
       href: a.href,
-      action: a.kind === "people" ? "Approve or decline" : a.kind === "order" ? "Order or reject" : a.kind === "tender" ? "Accept, reject or watch" : "Approve or decline",
-      clears: a.kind === "order" ? "Clears when it's ordered or rejected" : a.kind === "tender" ? "Clears when it's accepted or rejected" : "Clears when it's decided",
+      action:
+        a.kind === "people" ? "Approve or decline" : a.kind === "order" ? "Order or reject" : a.kind === "tender" ? "Accept, reject or watch" : a.kind === "tender-signoff" ? "Sign off" : "Approve or decline",
+      clears:
+        a.kind === "order"
+          ? "Clears when it's ordered or rejected"
+          : a.kind === "tender"
+            ? "Clears when it's accepted or rejected"
+            : a.kind === "tender-signoff"
+              ? "Clears when you sign it off"
+              : "Clears when it's decided",
     })),
   }));
   if (access.aftersales)
@@ -780,6 +848,38 @@ export async function loadNeedsAttention(supabase: Db, me: Me, access: WorkAcces
           action: "Open",
           owner: t.owner_id,
           severity: kind === "decide" ? "medium" : "high",
+        });
+      }
+      return out;
+    }),
+  );
+
+  // Tender clarifications not asked yet, with the ask-by date passed or within two days (database update 0079).
+  parts.push(
+    part<AttentionItem>("tender clarifications", async () => {
+      const r = await supabase
+        .from("tender_clarifications")
+        .select("id, number, status, deadline, owner_id, tender_id, tenders!inner(number, reference, title, status)")
+        .eq("status", "draft")
+        .in("tenders.status", ["accepted", "new", "watch"])
+        .lt("deadline", new Date(nowMs + 2 * 86_400_000).toISOString())
+        .limit(200);
+      if (r.error && notYet(r.error)) return [];
+      const out: AttentionItem[] = [];
+      for (const c of need(r)) {
+        const due = clarificationDue(c as { status: "draft"; deadline: string | null }, nowMs);
+        if (!due) continue;
+        const t = c.tenders as unknown as { number: number; reference: string; title: string };
+        out.push({
+          key: `tender-clar:${c.id}`,
+          kind: "tender-deadline" as const,
+          title: `${due === "late" ? "Ask-by date passed" : "Ask soon"}: Q${c.number} on TND-${t.number}`,
+          context: `${t.reference} · ${t.title}`,
+          since: c.deadline as string,
+          href: `/tenders/${c.tender_id}#clarifications`,
+          action: "Open",
+          owner: c.owner_id,
+          severity: due === "late" ? "high" : "medium",
         });
       }
       return out;

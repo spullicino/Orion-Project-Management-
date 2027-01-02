@@ -163,6 +163,8 @@ describe("Prompt 23B — staff-only by default, in the app", () => {
         // 24C: a tender's page and the actions anyone on a tender may use (the database decides the rest).
         "src/app/(app)/tenders/[id]/page.tsx",
         "src/app/(app)/tenders/actions.ts",
+        // 24D: messages, clarifications, checklist and outcome — the database checks each.
+        "src/app/(app)/tenders/workflow-actions.ts",
       ].sort(),
     );
   });

@@ -14,6 +14,8 @@ export const TENDER_STATUSES = [
   { key: "submitted", label: "Submitted", tone: "info" },
   { key: "won", label: "Won", tone: "success" },
   { key: "lost", label: "Lost", tone: "neutral" },
+  // 0079: accepted, then decided not to submit.
+  { key: "no_bid", label: "No bid", tone: "neutral" },
 ] as const;
 export type TenderStatus = (typeof TENDER_STATUSES)[number]["key"];
 export const TENDER_STATUS_KEYS = TENDER_STATUSES.map((s) => s.key) as [TenderStatus, ...TenderStatus[]];
@@ -126,6 +128,10 @@ export type TenderRights = {
   pricing_edit: boolean;
   remove: boolean;
   watching: boolean;
+  /** 0079 (absent before it). */
+  export?: boolean;
+  /** Orion-internal (not an external / JV account) — 0079. */
+  internal?: boolean;
 };
 
 // ---------------------------------------------------------------- deadlines
@@ -384,4 +390,153 @@ export function safeFileName(name: string): string {
   const m = clean.match(/^(.*?)(\.[A-Za-z0-9]{1,8})?$/);
   const stem = (m?.[1] || "file").slice(0, 110);
   return `${stem}${m?.[2] ?? ""}` || "file";
+}
+
+// ---------------------------------------------------------------- 24D: messages, clarifications, checklist, outcome, exports
+
+export const VISIBILITIES = [
+  { value: "internal", label: "Internal", hint: "Orion only" },
+  { value: "shared", label: "Shared with partners", hint: "Also the JV / external people on this tender" },
+] as const;
+export type Visibility = (typeof VISIBILITIES)[number]["value"];
+export const VISIBILITY_LABEL: Record<string, string> = Object.fromEntries(VISIBILITIES.map((v) => [v.value, v.label]));
+
+export const CLARIFICATION_STATUSES = [
+  { value: "draft", label: "To ask", tone: "warning" },
+  { value: "asked", label: "Asked", tone: "info" },
+  { value: "answered", label: "Answered", tone: "success" },
+  { value: "closed", label: "Closed", tone: "neutral" },
+] as const;
+export type ClarificationStatus = (typeof CLARIFICATION_STATUSES)[number]["value"];
+export const CLARIFICATION_STATUS_KEYS = CLARIFICATION_STATUSES.map((c) => c.value) as [ClarificationStatus, ...ClarificationStatus[]];
+export const CLARIFICATION_LABEL: Record<string, string> = Object.fromEntries(CLARIFICATION_STATUSES.map((c) => [c.value, c.label]));
+export const CLARIFICATION_TONE: Record<string, "info" | "warning" | "success" | "neutral"> = Object.fromEntries(CLARIFICATION_STATUSES.map((c) => [c.value, c.tone]));
+
+export type Clarification = {
+  id: string;
+  tender_id: string;
+  number: number;
+  question: string;
+  asked_at: string | null;
+  answer: string | null;
+  answered_at: string | null;
+  deadline: string | null;
+  owner_id: string | null;
+  status: ClarificationStatus;
+  visibility: Visibility;
+};
+
+/** A question not asked yet whose deadline has passed or is within two days. */
+export function clarificationDue(c: Pick<Clarification, "status" | "deadline">, nowMs: number): "late" | "soon" | null {
+  if (c.status !== "draft" || !c.deadline) return null;
+  const t = Date.parse(c.deadline);
+  if (t < nowMs) return "late";
+  return t - nowMs <= 2 * DAY ? "soon" : null;
+}
+
+export const WON_REASONS = [
+  { value: "price", label: "Best price" },
+  { value: "relationship", label: "Relationship" },
+  { value: "quality", label: "Quality / brand" },
+  { value: "speed", label: "Speed" },
+  { value: "technical", label: "Technical solution" },
+  { value: "other", label: "Other" },
+] as const;
+export const LOST_REASONS = [
+  { value: "price", label: "Price" },
+  { value: "lost_to_competitor", label: "Lost to a competitor" },
+  { value: "no_decision", label: "No award / cancelled" },
+  { value: "timing", label: "Timing" },
+  { value: "scope_changed", label: "Scope changed" },
+  { value: "not_qualified", label: "Not compliant / not qualified" },
+  { value: "other", label: "Other" },
+] as const;
+export const NO_BID_REASONS = [
+  { value: "no_capacity", label: "No capacity" },
+  { value: "deadline", label: "Not enough time" },
+  { value: "requirements", label: "Can't meet the requirements" },
+  { value: "low_margin", label: "Margin too low" },
+  { value: "risk", label: "Too risky" },
+  { value: "partner", label: "Partner / supplier fell through" },
+  { value: "other", label: "Other" },
+] as const;
+export type Outcome = "won" | "lost" | "no_bid";
+export const OUTCOME_REASONS: Record<Outcome, readonly { value: string; label: string }[]> = { won: WON_REASONS, lost: LOST_REASONS, no_bid: NO_BID_REASONS };
+export const OUTCOME_REASON_LABEL: Record<string, Record<string, string>> = {
+  won: Object.fromEntries(WON_REASONS.map((r) => [r.value, r.label])),
+  lost: Object.fromEntries(LOST_REASONS.map((r) => [r.value, r.label])),
+  no_bid: Object.fromEntries(NO_BID_REASONS.map((r) => [r.value, r.label])),
+};
+export const isClosedStatus = (s: string) => s === "rejected" || s === "won" || s === "lost" || s === "no_bid";
+
+export type ChecklistItem = {
+  id: string;
+  title: string;
+  kind: "document" | "step";
+  required: boolean;
+  hint: string | null;
+  position: number;
+  done_at: string | null;
+  done_by: string | null;
+  file_id: string | null;
+};
+
+/** How far the checklist is: ready when every required item is ticked. */
+export function checklistProgress(items: Pick<ChecklistItem, "required" | "done_at">[]) {
+  const required = items.filter((i) => i.required);
+  const requiredDone = required.filter((i) => i.done_at).length;
+  return { total: items.length, done: items.filter((i) => i.done_at).length, required: required.length, requiredDone, ready: requiredDone === required.length };
+}
+
+/** Whether a submission came in after the deadline. */
+export const submittedLate = (submittedAt: string | null, deadline: string | null) => !!submittedAt && !!deadline && Date.parse(submittedAt) > Date.parse(deadline);
+
+// Exports: only the columns people may see. Pricing columns only when the export includes pricing, and only
+// filled for tenders the database said may show it.
+export type ExportTender = Tender & {
+  category: string | null;
+  owner: string | null;
+  pricing?: { bid_price: number | string | null; cost: number | string | null; margin: number | string | null } | null;
+  submission?: { submitted_at: string | null; receipt_reference: string | null } | null;
+  outcome?: { outcome: string; reason: string; competitor: string | null; winning_price: number | string | null } | null;
+};
+
+export const EXPORT_HEAD = ["Ref", "Reference", "Source", "Title", "Authority", "Category", "Status", "Published estimate (EUR excl. VAT)",
+  "Published", "Clarifications close", "Submission deadline", "Owner", "Fit", "Cancelled", "Submitted", "Receipt", "Outcome reason", "Competitor", "Winning price (EUR)"];
+export const EXPORT_PRICING_HEAD = ["Our bid (EUR excl. VAT)", "Cost (EUR)", "Margin (EUR)"];
+
+/** Malta date and time for an export cell ("2027-03-10 12:00"). */
+export function exportTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Malta", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false })
+    .format(d)
+    .replace(",", "");
+}
+
+export function exportCells(t: ExportTender, withPricing: boolean): unknown[] {
+  const o = t.outcome;
+  const cells: unknown[] = [
+    tenderRef(t.number), t.reference, SOURCE_LABEL[t.source] ?? t.source, t.title, t.authority, t.category, TENDER_STATUS_LABEL[t.status] ?? t.status,
+    t.published_estimate, t.published_on, exportTime(t.clarification_deadline), exportTime(t.submission_deadline), t.owner, t.fit_score,
+    t.cancelled_at ? "Yes" : "", exportTime(t.submission?.submitted_at), t.submission?.receipt_reference ?? "",
+    o ? (OUTCOME_REASON_LABEL[o.outcome]?.[o.reason] ?? o.reason) : t.reject_reason ? (REJECT_LABEL[t.reject_reason] ?? t.reject_reason) : "",
+    o?.competitor ?? "", o?.winning_price ?? "",
+  ];
+  if (withPricing) cells.push(t.pricing?.bid_price ?? "", t.pricing?.cost ?? "", t.pricing?.margin ?? "");
+  return cells;
+}
+
+const cell = (v: unknown): string => {
+  let s = v === null || v === undefined ? "" : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // no formulas in Excel
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+export function tendersCsv(rows: ExportTender[], withPricing: boolean): string {
+  const head = withPricing ? [...EXPORT_HEAD, ...EXPORT_PRICING_HEAD] : EXPORT_HEAD;
+  const lines = [head.map(cell).join(",")];
+  for (const t of rows) lines.push(exportCells(t, withPricing).map(cell).join(","));
+  return "\uFEFF" + lines.join("\r\n") + "\r\n";
 }

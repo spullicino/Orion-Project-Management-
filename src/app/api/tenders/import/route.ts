@@ -28,7 +28,18 @@ export async function POST(req: NextRequest) {
   if (parsed.rows.length > IMPORT_LIMIT) return json({ error: `At most ${IMPORT_LIMIT} tenders at a time` }, 400);
   const hash = createHash("sha256").update(m[1]).digest("hex");
   // The database checks the token itself (this key only lets the server call that one function).
-  const { data, error } = await createAdminClient().rpc("tender_import_token", { p_hash: hash, p_rows: parsed.rows as unknown as Json });
-  if (error) return /Token not valid/.test(error.message) ? json({ error: "Token not valid" }, 401) : json({ error: "Import failed" }, 500);
+  let admin: ReturnType<typeof createAdminClient>;
+  try {
+    admin = createAdminClient();
+  } catch {
+    return json({ error: "The import isn't set up on this server yet" }, 503);
+  }
+  const { data, error } = await admin.rpc("tender_import_token", { p_hash: hash, p_rows: parsed.rows as unknown as Json });
+  if (error) {
+    if (/Token not valid/.test(error.message)) return json({ error: "Token not valid" }, 401);
+    // Before database update 0078: the feed isn't there yet — a clear "not set up", not a crash.
+    if (/does not exist|schema cache|Could not find the function|PGRST202/i.test(`${error.message} ${error.code ?? ""}`)) return json({ error: "Tender import isn't set up yet — run database update 0078" }, 503);
+    return json({ error: "Import failed" }, 500);
+  }
   return json({ ok: true, ...(data as Record<string, unknown>), ignored_columns: parsed.ignored });
 }

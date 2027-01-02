@@ -39,8 +39,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Working on a tender",
         steps: [
-          "Open **Tenders** and tap the tender. You see its details and deadlines, the people on it, its tasks, contacts, files and notes.",
-          "Tick **your tasks** when they're done, add **notes** for the team, and press **Watch** to hear about any change or cancellation.",
+          "Open **Tenders** and tap the tender. You see its details and deadlines, the people on it, its tasks, contacts, files and messages.",
+          "Tick **your tasks** when they're done, write in **Messages** (type @ to tag someone), attach files to your message, and press **Watch** to hear about any change or cancellation.",
+          "If you're an **external / JV partner**, you see only what Orion **shared with partners**: shared messages, shared files and shared clarifications. Orion's internal messages, checklist, sign-off, submission and pricing stay with Orion. Everything you write is seen by Orion and the other partners on the tender.",
           "Download files if Orion gave you the Download right — every download is recorded. Pricing is only shown if Orion gave you a pricing right.",
           "You get a notification when you're added to a tender, when its deadlines are close, and the day before one of your tasks is due.",
         ],
@@ -51,7 +52,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: "tenders",
     title: "Tender Inbox: accept, reject or watch tenders",
     icon: "FileText",
-    summary: "Bring in the tenders Scott found on e-PPS, decide on them, and run the bid: tasks, people, contacts, files, notes and pricing — each seen only by the people allowed.",
+    summary: "Bring in the tenders Scott found on e-PPS, decide on them, and run the bid: tasks, messages, clarifications, the submission checklist, sign-off, receipt, outcome and exports — each seen only by the people allowed.",
     where: "Menu → CRM → Tenders (tender-only and external accounts: Tenders)",
     guides: [
       {
@@ -79,7 +80,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           "**Accept** (needs the Accept / reject right and CRM) makes exactly **one** opportunity in the Pipeline and six tasks: download documents, clarifications, site visit, pricing, internal approval and submission — with dates worked back from the deadlines. Pressing it twice never makes two.",
           "**Reject** asks why (not our work, too small, no capacity…) and an optional note. **Back to New** undoes it.",
           "**Watch** follows the tender: you're told when an import changes it or the authority cancels it. A New tender you may decide on becomes **Watching**.",
-          "After Accept: **Mark submitted**, then **Won** or **Lost** with the reason — its opportunity follows.",
+          "After Accept: tick the **submission checklist**, the approver **signs off**, then **Record the submission** with its e-PPS receipt — and finally **Won**, **Lost** or **No bid** with the reason. Its opportunity follows.",
         ],
       },
       {
@@ -96,6 +97,46 @@ export const HELP_TOPICS: HelpTopic[] = [
           "**Tender contacts** and **notes** are only for the people on the tender.",
           "**Our bid** (bid price, cost and margin, euro excluding VAT) is only shown to people with a pricing grant for that tender. Search, notifications and lists never show it.",
           "The internal approval task can only be ticked by someone with the Approve right; the submission task by someone with the Submit right.",
+        ],
+      },
+      {
+        title: "Messages: internal or shared with partners",
+        steps: [
+          "**Messages** is the tender's thread. Choose **Internal — Orion only** (the default) or **Shared with partners** — shared ones are also seen by the JV / external people on the tender.",
+          "Type **@** and pick a name to tag someone: they're told. You can only tag people who can read that message.",
+          "**Attach** files to a message: they get the message's visibility and, like every tender file, each download is recorded.",
+          "In **Files**, the globe button shares a file with partners (the lock makes it internal again). New files are internal.",
+        ],
+      },
+      {
+        title: "Clarifications",
+        steps: [
+          "Press **Question** to log a clarification: the question, who owns it, and the date to ask by (it starts at the tender's clarification deadline).",
+          "Move it from **To ask** to **Asked** when it's sent on e-PPS, then add the **answer** — the dates are kept. The owner can add the answer too.",
+          "Questions still **to ask** within two days of their date show in **Needs attention**, and the owner and the tender's people are told once. Your open questions are in **My Work**.",
+        ],
+      },
+      {
+        title: "Submission checklist, sign-off and receipt",
+        steps: [
+          "Accepting a tender adds the **checklist** for its category (or the general one): ESPD, tender form, bill of quantities, technical offer, compliance, bid bond, JV declarations and a final review. Editors can add or remove items; a document can be ticked with the file it's in.",
+          "When every **required** item is ticked, the tender's **approver** (or an administrator) presses **Sign off the bid** — it shows in their Inbox.",
+          "After submitting on e-PPS, press **Record the submission** and type the **receipt reference** and the date and time. A late submission is flagged. This closes the checklist and marks the tender Submitted.",
+          "Administrators change the checklists in **Tenders → Checklists**. Changes apply to tenders accepted from then on.",
+        ],
+      },
+      {
+        title: "Outcome: Won, Lost or No bid",
+        steps: [
+          "**No bid** (after Accept, before submitting) or **Won** / **Lost** (after) asks why, and — if known — the competitor and the winning price, plus **lessons learned**. Partners never see it.",
+          "A **won** tender can make its **client**, **site**, **project**, **aftersales ticket** and **maintenance plan** in one go, from its opportunity — all linked back to the tender. It never makes a second project or plan.",
+        ],
+      },
+      {
+        title: "Exports",
+        steps: [
+          "With the **Export** right, the Inbox has **CSV** and **PDF** buttons (they export the tenders as filtered) and each tender a **PDF** button.",
+          "An export only has what you may see: pricing columns only with a pricing grant, and never Orion's internal work for partners. Every export is in the audit log.",
         ],
       },
     ],

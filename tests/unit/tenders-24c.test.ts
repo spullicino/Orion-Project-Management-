@@ -270,8 +270,9 @@ describe("Prompt 24C — the app", () => {
     expect(CATEGORIES.some((c) => c.key === "tenders")).toBe(true);
     for (const e of ["tender", "tender person", "tender file", "tender pricing", "tender import"]) expect(AUDIT_ENTITIES.some((x) => x.value === e), e).toBe(true);
     expect(describeAudit({ action: "downloaded", entity: "tender file", title: "spec.pdf · TND-3", changes: {} })).toBe("downloaded “spec.pdf · TND-3”");
-    expect(WHATS_NEW[0]).toMatchObject({ id: "2027-01-05-tender-inbox", help: "/help#tenders" });
-    expect(HELP_TOPICS.find((t) => t.id === "tenders")?.guides.map((g) => g.title)).toEqual(["Bring tenders in", "Who gets it", "Decide: Accept, Reject or Watch", "Deadlines and reminders", "Files, contacts, notes and pricing"]);
+    expect(WHATS_NEW.findIndex((w) => w.id === "2027-01-05-tender-inbox")).toBeLessThan(2);
+    expect(WHATS_NEW.find((w) => w.id === "2027-01-05-tender-inbox")).toMatchObject({ help: "/help#tenders" });
+    expect(HELP_TOPICS.find((t) => t.id === "tenders")?.guides.map((g) => g.title).slice(0, 5)).toEqual(["Bring tenders in", "Who gets it", "Decide: Accept, Reject or Watch", "Deadlines and reminders", "Files, contacts, notes and pricing"]);
     expect(HELP_TOPICS.find((t) => t.id === "tender-account")?.guides.some((g) => g.title === "Working on a tender")).toBe(true);
   });
 });

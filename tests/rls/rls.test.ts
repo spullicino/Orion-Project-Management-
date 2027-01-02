@@ -5665,14 +5665,13 @@ describe("Tender Inbox (0078)", () => {
       insert into public.tender_people (tender_id, user_id, added_by) values ('${T1}', '${TO}', '${USERS.admin}');`, TO, async (db) => {
       expect(await db.fails(`select public.tender_accept('${T1}')`)).toMatch(/you need CRM/);
     });
-    // Submitted, then won: the opportunity follows.
+    // Won: the opportunity follows. (0079: "submitted" needs its receipt — tender_submit, tested in 24D.)
     await withSetup(`${decider} ${grants(USERS.manager, ["tender.submit", "tender.outcome"], "category", "cctv")}`, USERS.manager, async (db) => {
       const [r] = await db.query<Row>(`select public.tender_accept('${T1}') as opp`);
-      await db.query(`select public.tender_set_status('${T1}', 'submitted')`);
+      expect(await db.fails(`select public.tender_set_status('${T1}', 'submitted')`)).toMatch(/Record the submission/);
       expect(await db.fails(`select public.tender_set_status('${T1}', 'won')`)).toMatch(/Choose why/);
       await db.query(`select public.tender_set_status('${T1}', 'won', 'price', 'Lowest compliant bid')`);
       expect((await db.query<Row>(`select stage, outcome_reason from public.crm_opportunities where id = '${r.opp}'`))[0]).toEqual({ stage: "won", outcome_reason: "price" });
-      expect((await db.query<Row>(`select done_at is not null as done from public.tender_tasks where tender_id = '${T1}' and kind = 'submission'`))[0].done).toBe(true);
     });
   });
 
@@ -5769,5 +5768,253 @@ describe("Tender Inbox (0078)", () => {
       expect(await db.fails(`select public.tender_import_token('${hash}', '[]'::jsonb)`)).toMatch(/Token not valid/);
     });
     await withSetup(setup, USERS.manager, async (db) => expect(await count(db, "select 1 from public.tender_import_tokens")).toBe(0));
+  });
+});
+
+describe("Tender workflow (0079)", () => {
+  type Row = Record<string, unknown>;
+  const TO = "00000000-0000-4000-8000-0000000000e1"; // tender-only specialist (Orion-internal)
+  const EX = "00000000-0000-4000-8000-0000000000e2"; // external (JV partner)
+  const T1 = "79000000-0000-4000-8000-000000000001"; // CCTV
+  const T2 = "79000000-0000-4000-8000-000000000002"; // fire alarm
+  const F1 = "79000000-0000-4000-8000-0000000000f1"; // internal file on T1
+  const F2 = "79000000-0000-4000-8000-0000000000f2"; // shared file on T1
+  const grant = (u: string, perm: string, type: string, id: string) =>
+    `insert into public.access_grants (user_id, permission, scope_type, scope_id, reason) values ('${u}', '${perm}', '${type}', '${id}', 'Works on it');`;
+  const grants = (u: string, perms: string[], type: string, id: string) => perms.map((p) => grant(u, p, type, id)).join("\n");
+  const as = (u: string) => `select set_config('request.jwt.claims', '{"sub":"${u}","role":"authenticated"}', true);`;
+  const world = `
+    insert into auth.users (id, email, raw_user_meta_data) values
+      ('${TO}', 'tara@specialist.test', '{"full_name":"Tara Tender"}'), ('${EX}', 'eric@partner.test', '{"full_name":"Eric External"}');
+    update public.profiles set status = 'active', account_kind = 'tender_only' where id = '${TO}';
+    update public.profiles set status = 'active', account_kind = 'external' where id = '${EX}';
+    update public.crm_categories set owner_id = '${USERS.manager}', approver_id = '${USERS.manager}' where id = 'cctv';
+    insert into public.tenders (id, number, source, reference, authority, title, category_id, published_estimate, submission_deadline, clarification_deadline, created_by) values
+      ('${T1}', 7901, 'epps', 'CT 2027/001', 'Ministry for Health', 'CCTV at Mater Dei car park', 'cctv', 30000, now() + interval '20 days', now() + interval '10 days', '${USERS.admin}'),
+      ('${T2}', 7902, 'epps', 'CT 2027/002', 'Transport Malta', 'Fire alarm at the Valletta terminus', 'fire_alarm', 200000, now() + interval '2 days', null, '${USERS.admin}');
+    insert into public.tender_pricing (tender_id, bid_price, cost) values ('${T1}', 27500, 21000), ('${T2}', 180000, 150000);
+    insert into public.tender_files (id, tender_id, storage_path, file_name, uploaded_by, visibility) values
+      ('${F1}', '${T1}', '${T1}/pricing-notes.pdf', 'pricing-notes.pdf', '${USERS.admin}', 'internal'),
+      ('${F2}', '${T1}', '${T1}/spec.pdf', 'spec.pdf', '${USERS.admin}', 'shared');
+    ${grants(TO, ["tender.view", "tender.download"], "category", "cctv")}
+    ${grants(EX, ["tender.view", "tender.download"], "tender", T1)}
+    insert into public.tender_people (tender_id, user_id, added_by) values ('${T1}', '${TO}', '${USERS.admin}'), ('${T1}', '${EX}', '${USERS.admin}');`;
+  const mgr = (perms: string[]) => `${world} ${grants(USERS.manager, ["tender.view", ...perms], "category", "cctv")}`;
+  const ids = async (db: { query: <T = Row>(s: string) => Promise<T[]> }, sql: string) => (await db.query<Row>(sql)).map((r) => Object.values(r)[0] as string).sort();
+
+  it("messages: internal vs shared with partners; mentions only of people who can see it; attachments keep the message's visibility", async () => {
+    await withSetup(mgr(["tender.edit"]), USERS.manager, async (db) => {
+      const [m1] = await db.query<Row>(`insert into public.tender_messages (tender_id, body, visibility, mentions) values ('${T1}', 'Our margin target is 20%', 'internal', array['${TO}']::uuid[]) returning id, author_id`);
+      expect(m1.author_id).toBe(USERS.manager);
+      expect(await db.fails(`insert into public.tender_messages (tender_id, body, visibility, mentions) values ('${T1}', 'Eric, see this', 'internal', array['${EX}']::uuid[])`)).toMatch(/Eric External can't see this message/);
+      await db.query(`insert into public.tender_messages (tender_id, body, visibility, mentions) values ('${T1}', 'Eric — the site visit is on Monday', 'shared', array['${EX}']::uuid[])`);
+      expect(await ids(db, `select id from public.tender_message_people('${T1}', 'internal')`)).toEqual([USERS.manager, TO].sort());
+      expect(await ids(db, `select id from public.tender_message_people('${T1}', 'shared')`)).toEqual([USERS.manager, TO, EX].sort());
+      expect(await count(db, `select 1 from public.tender_message_people('${T2}', 'shared')`)).toBe(0); // not their tender
+      // Writing as someone else, or as a copied note, is refused.
+      expect(await db.fails(`insert into public.tender_messages (tender_id, body, author_id) values ('${T1}', 'x', '${USERS.admin}')`)).toMatch(/row-level security/);
+      expect(await db.fails(`insert into public.tender_messages (tender_id, body, from_note) values ('${T1}', 'x', gen_random_uuid())`)).toMatch(/row-level security/);
+      await db.query("reset role");
+      expect((await db.query<Row>(`select user_id, type from public.notifications where type = 'tender_mention' order by user_id`)).map((r) => r.user_id)).toEqual([TO, EX].sort());
+    });
+    const posted = `${mgr([])}
+      insert into public.tender_messages (tender_id, body, visibility, author_id) values ('${T1}', 'Internal: our price', 'internal', '${USERS.manager}'), ('${T1}', 'Shared: site visit Monday', 'shared', '${USERS.manager}');
+      insert into public.tender_events (tender_id, kind, detail) values ('${T1}', 'checklist', '{"item":"Bill of quantities","done":true}'), ('${T1}', 'outcome', '{"to":"lost"}'),
+        ('${T1}', 'file_added', '{"file":"pricing-notes.pdf"}'), ('${T1}', 'signed_off', '{"on":true}');`;
+    // The JV partner: shared messages and shared files only; their own messages are always shared.
+    await withSetup(posted, EX, async (db) => {
+      expect((await db.query<Row>("select body from public.tender_messages")).map((r) => r.body)).toEqual(["Shared: site visit Monday"]);
+      expect(await ids(db, "select id from public.tender_files")).toEqual([F2]);
+      expect(await db.fails(`select * from public.tender_file_download('${F1}')`)).toMatch(/doesn't exist/);
+      expect(await count(db, `select 1 from public.tender_file_download('${F2}')`)).toBe(1);
+      expect(await count(db, `select 1 from public.tender_message_people('${T1}', 'internal')`)).toBe(0);
+      const [m] = await db.query<Row>(`insert into public.tender_messages (tender_id, body, visibility) values ('${T1}', 'Our quote for the cabling', 'internal') returning id, visibility`);
+      expect(m.visibility).toBe("shared");
+      await db.query(`insert into public.tender_files (tender_id, storage_path, file_name, uploaded_by, message_id, visibility) values ('${T1}', '${T1}/m/${m.id}/quote.pdf', 'quote.pdf', auth.uid(), '${m.id}', 'shared')`);
+      expect(await db.fails(`insert into public.tender_files (tender_id, storage_path, file_name, uploaded_by, message_id, visibility) values ('${T1}', '${T1}/m/${m.id}/x.pdf', 'x.pdf', auth.uid(), '${m.id}', 'internal')`)).toMatch(/row-level security/);
+      expect(await db.fails(`insert into public.tender_files (tender_id, storage_path, file_name, uploaded_by) values ('${T1}', '${T1}/loose.pdf', 'loose.pdf', auth.uid(), 'shared')`)).not.toBeNull();
+      // Internal work is not theirs.
+      for (const t of ["tender_clarifications", "tender_checklist_items", "tender_submissions", "tender_outcomes", "tender_checklist_templates"]) {
+        expect(await count(db, `select 1 from public.${t}`), t).toBe(0);
+      }
+      expect((await db.query<Row>(`select internal from public.tender_rights(array['${T1}']::uuid[])`))[0].internal).toBe(false);
+      // Their history: shared messages only — no internal message, checklist, sign-off, outcome or internal file names.
+      const kinds = (await db.query<Row>("select kind, detail ->> 'visibility' as v from public.tender_events")).map((r) => `${r.kind}:${r.v ?? ""}`);
+      expect(kinds).toContain("message:shared");
+      expect(kinds).not.toContain("message:internal");
+      expect(kinds.filter((k) => /^(checklist|signed_off|submitted|outcome|converted|exported|file_added|file_downloaded|accepted):/.test(k))).toEqual([]);
+      // Someone else's message can't be deleted.
+      expect(await db.query("delete from public.tender_messages where author_id <> auth.uid() returning id")).toEqual([]);
+    });
+    // The tender-only specialist is Orion-internal: both messages and both files.
+    await withSetup(posted, TO, async (db) => {
+      expect(await count(db, "select 1 from public.tender_messages")).toBe(2);
+      expect(await count(db, "select 1 from public.tender_events where kind in ('checklist', 'outcome', 'signed_off')")).toBe(3);
+      expect(await count(db, "select 1 from public.tender_events where detail ->> 'file' = 'pricing-notes.pdf'")).toBeGreaterThan(0);
+      expect(await ids(db, "select id from public.tender_files")).toEqual([F1, F2].sort());
+      expect(await count(db, "select 1 from public.tender_pricing")).toBe(0);
+    });
+    // Someone who doesn't see the tender: nothing, and nothing to mention.
+    await withSetup(posted, USERS.tech1, async (db) => {
+      expect(await count(db, "select 1 from public.tender_messages")).toBe(0);
+      expect(await count(db, `select 1 from public.tender_message_people('${T1}', 'shared')`)).toBe(0);
+    });
+  });
+
+  it("clarifications: numbered, the tender's deadline by default, owners who can see it, answered needs an answer, alerts", async () => {
+    await withSetup(`${mgr(["tender.edit"])} ${grant(USERS.tech1, "tender.view", "category", "cctv")}`, USERS.manager, async (db) => {
+      const [q1] = await db.query<Row>(`insert into public.tender_clarifications (tender_id, question, owner_id) values ('${T1}', 'Is the existing cabling reusable?', '${USERS.tech1}') returning number, deadline = (select clarification_deadline from public.tenders where id = '${T1}') as same`);
+      expect(q1).toEqual({ number: 1, same: true });
+      const [q2] = await db.query<Row>(`insert into public.tender_clarifications (tender_id, question) values ('${T1}', 'Which VMS brand?') returning number`);
+      expect(q2.number).toBe(2);
+      expect(await db.fails(`insert into public.tender_clarifications (tender_id, question, owner_id) values ('${T1}', 'x', '${EX}')`)).toMatch(/can't see this tender's internal work/);
+      expect(await db.fails(`update public.tender_clarifications set status = 'answered' where number = 2`)).toMatch(/Write the answer/);
+      await db.query("reset role");
+      expect(await count(db, `select 1 from public.notifications where user_id = '${USERS.tech1}' and type = 'tender_clarification'`)).toBe(1);
+      expect(await count(db, "select 1 from public.audit_log where entity = 'tender clarification'")).toBe(2);
+    });
+    const asked = `${mgr(["tender.edit"])} ${grant(USERS.tech1, "tender.view", "category", "cctv")}
+      insert into public.tender_clarifications (tender_id, question, owner_id, status) values ('${T1}', 'Is the cabling reusable?', '${USERS.tech1}', 'asked');`;
+    // The owner (not an editor) answers it; can't add one.
+    await withSetup(asked, USERS.tech1, async (db) => {
+      const [r] = await db.query<Row>(`update public.tender_clarifications set answer = 'Yes, Cat6 throughout', status = 'answered' returning asked_at is not null as asked, answered_at is not null as answered`);
+      expect(r).toEqual({ asked: true, answered: true });
+      expect(await db.fails(`insert into public.tender_clarifications (tender_id, question) values ('${T1}', 'x')`)).toMatch(/row-level security/);
+    });
+    // Tender-only specialist on it sees it (internal); the partner doesn't.
+    await withSetup(asked, TO, async (db) => expect(await count(db, "select 1 from public.tender_clarifications")).toBe(1));
+    // Not asked yet, two days before its deadline: the owner is told, once a day.
+    await withSetup(`${asked} select set_config('app.tender_decide', 'on', true); update public.tenders set status = 'watch' where id = '${T1}';
+      insert into public.tender_clarifications (tender_id, question, owner_id, deadline) values ('${T1}', 'Warranty period?', '${USERS.tech1}', now() + interval '1 day');`, USERS.admin, async (db) => {
+      await db.query("reset role");
+      const before = await count(db, `select 1 from public.notifications where user_id = '${USERS.tech1}' and title like 'Ask by%'`);
+      await db.query("select public.tender_deadline_run()");
+      await db.query("select public.tender_deadline_run()");
+      expect((await count(db, `select 1 from public.notifications where user_id = '${USERS.tech1}' and title like 'Ask by%'`)) - before).toBe(1);
+    });
+  });
+
+  it("checklist, sign-off and submission: required items, the named approver, the receipt reference and time", async () => {
+    const team = mgr(["tender.edit", "tender.accept_reject", "tender.approve", "tender.submit"]);
+    await withSetup(team, USERS.manager, async (db) => {
+      const [r] = await db.query<Row>(`select public.tender_accept('${T1}') as opp`);
+      // The duplicate in My Work: Accept no longer sets the opportunity's next action.
+      expect((await db.query<Row>(`select next_action from public.crm_opportunities where id = '${r.opp}'`))[0].next_action).toBeNull();
+      expect(await count(db, `select 1 from public.tender_checklist_items where tender_id = '${T1}'`)).toBe(8);
+      expect(await db.query<Row>(`select public.tender_checklist_apply('${T1}') as n`)).toEqual([{ n: 0 }]); // never twice
+      expect(await db.fails(`select public.tender_sign_off('${T1}')`)).toMatch(/Tick the required checklist items first: ESPD completed/);
+      expect(await db.fails(`select public.tender_submit('${T1}', 'EPPS-1')`)).toMatch(/needs its sign-off/);
+      expect(await db.fails(`select public.tender_checklist_tick(id, true, '${F1}') from public.tender_checklist_items where tender_id = '${T1}' and position = 1`)).toBeNull();
+      expect(await db.fails(`select public.tender_checklist_tick(id, true, gen_random_uuid()) from public.tender_checklist_items where tender_id = '${T1}' and position = 2`)).toMatch(/isn't on this tender/);
+      await db.query(`select public.tender_checklist_tick(id) from public.tender_checklist_items where tender_id = '${T1}' and required`);
+      await db.query(`select public.tender_sign_off('${T1}', 'Checked against the clarifications')`);
+      expect((await db.query<Row>(`select done_at is not null as done from public.tender_tasks where tender_id = '${T1}' and kind = 'approval'`))[0].done).toBe(true);
+      expect(await db.fails(`select public.tender_checklist_tick(id, false) from public.tender_checklist_items where tender_id = '${T1}' and position = 1`)).toMatch(/undo the sign-off first/);
+      expect(await db.fails(`select public.tender_submit('${T1}', '  ')`)).toMatch(/receipt reference/);
+      expect(await db.fails(`select public.tender_submit('${T1}', 'EPPS-1', now() + interval '1 day')`)).toMatch(/can't be in the future/);
+      await db.query(`select public.tender_submit('${T1}', 'EPPS-2027-00123', now() - interval '5 minutes', 'Uploaded all lots')`);
+      expect((await db.query<Row>(`select status from public.tenders where id = '${T1}'`))[0].status).toBe("submitted");
+      expect((await db.query<Row>(`select receipt_reference, signed_off_by from public.tender_submissions where tender_id = '${T1}'`))[0])
+        .toEqual({ receipt_reference: "EPPS-2027-00123", signed_off_by: USERS.manager });
+      expect((await db.query<Row>(`select done_at is not null as done from public.tender_tasks where tender_id = '${T1}' and kind = 'submission'`))[0].done).toBe(true);
+      expect(await db.fails(`select public.tender_checklist_tick(id) from public.tender_checklist_items where tender_id = '${T1}' and not required limit 1`)).toMatch(/checklist is closed/);
+      await db.query("reset role");
+      expect((await db.query<Row>("select action from public.audit_log where entity = 'tender submission' order by created_at")).map((a) => a.action)).toEqual(["signed off", "submitted"]);
+      // The sign-off and the receipt are told to Orion people on the tender — never to the external partner.
+      expect(await count(db, `select 1 from public.notifications where user_id = '${TO}' and type = 'tender_status' and body like '%EPPS-2027-00123%'`)).toBe(1);
+      expect(await count(db, `select 1 from public.notifications where user_id = '${EX}' and (body like '%EPPS%' or title like 'Bid signed off%')`)).toBe(0);
+    });
+    // A named approver: someone else with tender.approve can't sign off; no approve right at all can't either.
+    const accepted = `${team} ${as(USERS.manager)} select public.tender_accept('${T1}');
+      update public.tender_checklist_items set done_at = now() where tender_id = '${T1}';`;
+    await withSetup(`${accepted} ${grants(USERS.tech1, ["tender.view", "tender.approve"], "category", "cctv")}`, USERS.tech1, async (db) => {
+      expect(await db.fails(`select public.tender_sign_off('${T1}')`)).toMatch(/Only its approver \(Mark Borg\)/);
+    });
+    await withSetup(accepted, TO, async (db) => {
+      expect(await count(db, `select 1 from public.tender_checklist_items where tender_id = '${T1}'`)).toBe(8); // internal: sees it
+      expect(await db.fails(`select public.tender_sign_off('${T1}')`)).toMatch(/approve tenders/);
+      expect(await db.fails(`select public.tender_checklist_tick(id) from public.tender_checklist_items limit 1`)).toMatch(/can't change this tender/);
+    });
+    await withSetup(accepted, EX, async (db) => expect(await db.fails(`select public.tender_sign_off('${T1}')`)).toMatch(/doesn't exist/));
+    // Templates: administrators only.
+    await withSetup(world, USERS.manager, async (db) => {
+      expect(await count(db, "select 1 from public.tender_checklist_templates")).toBe(1);
+      expect(await db.fails("insert into public.tender_checklist_templates (name) values ('Mine')")).toMatch(/row-level security/);
+    });
+    await withSetup(world, USERS.admin, async (db) => {
+      const [t] = await db.query<Row>("insert into public.tender_checklist_templates (name, category_id) values ('CCTV tenders', 'cctv') returning id");
+      await db.query(`insert into public.tender_checklist_template_items (template_id, title) values ('${t.id}', 'Camera schedule')`);
+      await db.query(`select public.tender_accept('${T1}')`);
+      expect(await db.query<Row>(`select title from public.tender_checklist_items where tender_id = '${T1}'`)).toEqual([{ title: "Camera schedule" }]); // the category's own
+    });
+  });
+
+  it("outcome: won / lost / no bid with the reason, competitor, winning price and lessons — internal only; a won tender converts", async () => {
+    const accepted = `${mgr(["tender.accept_reject", "tender.outcome"])} ${as(USERS.manager)} select public.tender_accept('${T1}');`;
+    await withSetup(accepted, USERS.manager, async (db) => {
+      expect(await db.fails(`select public.tender_record_outcome('${T1}', 'no_bid', 'price')`)).toMatch(/Choose why/);
+      await db.query(`select public.tender_record_outcome('${T1}', 'no_bid', 'no_capacity', 'Both teams booked')`);
+      const [o] = await db.query<Row>(`select o.stage, o.outcome_reason, o.outcome_note from public.crm_opportunities o join public.tenders t on t.opportunity_id = o.id where t.id = '${T1}'`);
+      expect(o).toEqual({ stage: "lost", outcome_reason: "other", outcome_note: "No bid — no capacity: Both teams booked" });
+      expect((await db.query<Row>(`select status from public.tenders where id = '${T1}'`))[0].status).toBe("no_bid");
+    });
+    await withSetup(accepted, USERS.manager, async (db) => {
+      await db.query(`select public.tender_record_outcome('${T1}', 'lost', 'lost_to_competitor', null, 'Bright Security Ltd', 26100, 'Our cabling price was 12% high')`);
+      await db.query(`select public.tender_record_outcome('${T1}', 'lost', 'lost_to_competitor', null, 'Bright Security Ltd', 26100, 'Cabling 12% high; bid the cameras separately next time')`);
+      expect((await db.query<Row>(`select competitor, winning_price, lessons from public.tender_outcomes where tender_id = '${T1}'`))[0])
+        .toEqual({ competitor: "Bright Security Ltd", winning_price: "26100.00", lessons: "Cabling 12% high; bid the cameras separately next time" });
+      expect(await db.fails(`select public.tender_record_outcome('${T1}', 'won', 'price')`)).toMatch(/Only an accepted or submitted tender/);
+      await db.query("reset role");
+      expect((await db.query<Row>("select action from public.audit_log where entity = 'tender outcome' order by created_at")).map((a) => a.action)).toEqual(["recorded", "updated"]);
+    });
+    const lost = `${accepted} select public.tender_record_outcome('${T1}', 'lost', 'price', null, 'Bright Security Ltd', 26100, 'Too high');`;
+    await withSetup(lost, EX, async (db) => expect(await count(db, "select 1 from public.tender_outcomes")).toBe(0));
+    await withSetup(lost, TO, async (db) => expect(await count(db, "select 1 from public.tender_outcomes")).toBe(1));
+    // Without the outcome right.
+    await withSetup(`${mgr(["tender.accept_reject"])} ${as(USERS.manager)} select public.tender_accept('${T1}');`, USERS.manager, async (db) => {
+      expect(await db.fails(`select public.tender_record_outcome('${T1}', 'won', 'price')`)).toMatch(/can't record this tender's outcome/);
+    });
+    // Won → client, site, project and a maintenance plan, linked to the tender; never twice.
+    await withSetup(world, USERS.admin, async (db) => {
+      await db.query(`select public.tender_accept('${T1}')`);
+      expect(await db.fails(`select public.tender_convert('${T1}', null, '{"name": "x"}')`)).toMatch(/Only a won tender/);
+      await db.query(`select public.tender_record_outcome('${T1}', 'won', 'price', 'Lowest compliant bid')`);
+      const [r] = await db.query<Row>(`select public.tender_convert('${T1}', '{"name": "Mater Dei car park"}', '{"name": "Mater Dei CCTV"}', null, '{"every_unit": "months", "every_count": "6"}') as r`);
+      const made = r.r as Record<string, string>;
+      const [t] = await db.query<Row>(`select customer_id, project_id, maint_plan_id from public.tenders where id = '${T1}'`);
+      expect(t).toEqual({ customer_id: made.customer_id, project_id: made.project_id, maint_plan_id: made.maint_plan_id });
+      expect((await db.query<Row>(`select every_unit, every_count, site_id from public.as_maint_plans where id = '${made.maint_plan_id}'`))[0]).toEqual({ every_unit: "months", every_count: 6, site_id: made.site_id });
+      expect(await db.fails(`select public.tender_convert('${T1}', null, '{"name": "Again"}')`)).toMatch(/already converted into a project/);
+      expect(await db.fails(`select public.tender_convert('${T1}', null, null, null, '{}')`)).toMatch(/already has a maintenance plan/);
+      expect(await count(db, `select 1 from public.tender_events where tender_id = '${T1}' and kind = 'converted'`)).toBe(1);
+    });
+  });
+
+  it("exports: only tenders you may export, pricing only where granted, always audited", async () => {
+    const viewer = `${world} ${grant(USERS.manager, "tender.view", "module", "tenders")}`;
+    await withSetup(viewer, USERS.manager, async (db) => {
+      expect(await db.fails(`select * from public.tender_export_log(array['${T1}', '${T2}']::uuid[], 'csv')`)).toMatch(/can't export these tenders/);
+    });
+    await withSetup(`${viewer} ${grants(USERS.manager, ["tender.export", "pricing.view"], "category", "cctv")}`, USERS.manager, async (db) => {
+      expect(await db.fails(`select * from public.tender_export_log(array['${T1}']::uuid[], 'xlsx')`)).toMatch(/CSV or PDF/);
+      expect(await db.query<Row>(`select * from public.tender_export_log(array['${T1}', '${T2}']::uuid[], 'csv')`)).toEqual([{ id: T1, pricing: true, internal: true }]);
+      expect((await db.query<Row>("select inbox.export from (select public.tender_inbox_rights() -> 'export' as export) inbox"))[0].export).toBe(true);
+      await db.query("reset role");
+      const [a] = await db.query<Row>("select action, title, changes from public.audit_log where entity = 'tender export'");
+      expect(a).toEqual({ action: "exported", title: "1 tender · CSV", changes: { format: "csv", what: "list", count: 1, with_pricing: 1, left_out: 1 } });
+      expect(await count(db, `select 1 from public.tender_events where tender_id = '${T1}' and kind = 'exported'`)).toBe(1);
+    });
+    await withSetup(`${world} ${grant(EX, "tender.export", "tender", T1)}`, EX, async (db) => {
+      expect(await db.query<Row>(`select * from public.tender_export_log(array['${T1}', '${T2}']::uuid[], 'pdf', 'tender')`)).toEqual([{ id: T1, pricing: false, internal: false }]);
+    });
+  });
+
+  it("search: the start of a tender number, and references typed with other separators — still only tenders you see", async () => {
+    await withSetup(world, USERS.admin, async (db) => {
+      expect(await ids(db, "select id from public.search_all('TND-79', 20) where kind = 'tender'")).toEqual([T1, T2]);
+      expect(await ids(db, "select id from public.search_all('2027-001', 20) where kind = 'tender'")).toEqual([T1]);
+    });
+    await withSetup(world, TO, async (db) => expect(await ids(db, "select id from public.search_all('TND-79', 20) where kind = 'tender'")).toEqual([T1]));
+    await withSetup(world, USERS.tech1, async (db) => expect(await count(db, "select 1 from public.search_all('TND-79', 20) where kind = 'tender'")).toBe(0));
   });
 });

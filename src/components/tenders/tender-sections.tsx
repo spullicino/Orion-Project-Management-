@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, FileText, Loader2, Plus, Trash2, Upload, UserPlus } from "lucide-react";
+import { Download, FileText, Globe, Loader2, Lock, Plus, Trash2, Upload, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -19,6 +19,8 @@ import {
   saveTenderPricing,
   toggleTask,
 } from "@/app/(app)/tenders/actions";
+import { shareFile } from "@/app/(app)/tenders/workflow-actions";
+import { Clarifications, Messages, OutcomeCard, OutcomeDialog2, Submission } from "@/components/tenders/tender-workflow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -46,6 +48,16 @@ const EVENT_TEXT: Record<string, (d: Record<string, unknown>) => string> = {
   file_added: (d) => `File added: ${String(d.file ?? "")}`,
   file_downloaded: (d) => `File downloaded: ${String(d.file ?? "")}`,
   task_done: (d) => `${d.done ? "Done" : "Reopened"}: ${String(d.task ?? "")}`,
+  // 24D (0079)
+  message: (d) => `${d.visibility === "shared" ? "Shared message" : "Message"}${d.files ? " with files" : ""}`,
+  clarification: (d) => `Q${String(d.number ?? "")}: ${String(d.status ?? "").replace("draft", "to ask")}`,
+  checklist: (d) => `${d.done ? "Ticked" : "Unticked"}: ${String(d.item ?? "")}`,
+  signed_off: (d) => (d.on === false ? "Sign-off undone" : "Bid signed off"),
+  submitted: (d) => `Submitted — receipt ${String(d.reference ?? "")}${d.late ? " (after the deadline)" : ""}`,
+  outcome: (d) => `Outcome: ${d.outcome === "no_bid" ? "No bid" : d.outcome === "won" ? "Won" : "Lost"}`,
+  converted: (d) => `Linked: ${Object.keys((d.made as Record<string, unknown>) ?? d).join(", ").replace(/_id/g, "").replace(/_/g, " ")}`,
+  exported: (d) => `Exported (${String(d.format ?? "").toUpperCase()})`,
+  file_shared: (d) => `${String(d.file ?? "File")} ${d.visibility === "shared" ? "shared with partners" : "made internal"}`,
 };
 
 function Section({ title, children, action, id }: { title: string; children: React.ReactNode; action?: React.ReactNode; id: string }) {
@@ -80,15 +92,22 @@ export function TenderSections({ data, me, staff, nowMs }: { data: TenderPage; m
     return true;
   };
   const name = (id: string | null) => (id ? (data.names[id] ?? "Orion") : "—");
+  const wf = data.workflow;
+  const [outcomeEdit, setOutcomeEdit] = useState<"won" | "lost" | "no_bid" | null>(null);
+  const internal = rights.internal !== false;
+  const wp = wf ? { data, workflow: wf, me, staff, nowMs, busy, run, name } : null;
 
   return (
     <div className="grid gap-5 lg:grid-cols-2">
+      {wp && wp.workflow.outcome && <OutcomeCard {...wp} onEdit={setOutcomeEdit} />}
+      {wp && internal && <Submission {...wp} />}
       <Tasks data={data} me={me} nowMs={nowMs} busy={busy} run={run} name={name} />
       <People data={data} busy={busy} run={run} staff={staff} />
       {data.rights.pricing_view && <PricingCard data={data} run={run} busy={busy} />}
       <Contacts data={data} busy={busy} run={run} />
+      {wp && <Clarifications {...wp} />}
       <Files data={data} run={run} />
-      <Notes data={data} me={me} busy={busy} run={run} name={name} />
+      {wp ? <Messages {...wp} /> : <Notes data={data} me={me} busy={busy} run={run} name={name} />}
       <Section id="history" title="History">
         {data.events.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing yet.</p>
@@ -106,7 +125,12 @@ export function TenderSections({ data, me, staff, nowMs }: { data: TenderPage; m
           </ol>
         )}
       </Section>
-      {!rights.edit && !staff && <p className="text-sm text-muted-foreground lg:col-span-2">You can read this tender, tick your tasks, follow it and add notes. Ask Orion to change anything else.</p>}
+      {!rights.edit && !staff && (
+        <p className="text-sm text-muted-foreground lg:col-span-2">
+          {wf ? "You can read this tender, tick your tasks, follow it and send messages." : "You can read this tender, tick your tasks, follow it and add notes."} Ask Orion to change anything else.
+        </p>
+      )}
+      {outcomeEdit && wf && <OutcomeDialog2 id={data.tender.id} outcome={outcomeEdit} existing={wf.outcome} onClose={() => setOutcomeEdit(null)} onDone={() => router.refresh()} />}
     </div>
   );
 }
@@ -493,6 +517,10 @@ function Contacts({ data, busy, run }: Part) {
 
 function Files({ data, run }: Omit<Part, "busy">) {
   const { tender: t, rights } = data;
+  const wf = !!data.workflow;
+  const internal = rights.internal !== false;
+  // Message attachments are listed with their message.
+  const files = data.files.filter((f) => !f.message_id);
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const upload = async (files: FileList | null) => {
@@ -533,15 +561,22 @@ function Files({ data, run }: Omit<Part, "busy">) {
         )
       }
     >
-      <p className="text-xs text-muted-foreground">Private to this tender. Every download is recorded.</p>
-      {data.files.length === 0 && <p className="text-sm text-muted-foreground">No files yet.</p>}
+      <p className="text-xs text-muted-foreground">
+        Private to this tender. Every download is recorded.{wf && internal ? " New files are internal; share one to let the JV / external partners on the tender see it." : ""}
+      </p>
+      {files.length === 0 && <p className="text-sm text-muted-foreground">No files yet.</p>}
       <ul className="grid gap-1 text-sm">
-        {data.files.map((f) => (
+        {files.map((f) => (
           <li key={f.id} className="flex items-center justify-between gap-2" data-tender-file={f.id}>
             <span className="flex min-w-0 items-center gap-2">
               <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               <span className="break-all">{f.file_name}</span>
               <span className="shrink-0 text-xs text-muted-foreground">{size(f.size_bytes)}</span>
+              {wf && internal && f.visibility === "shared" && (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200" data-file-visibility="shared">
+                  <Globe className="size-3" aria-hidden /> Shared
+                </span>
+              )}
             </span>
             <span className="flex shrink-0 items-center gap-1">
               {rights.download ? (
@@ -552,6 +587,18 @@ function Files({ data, run }: Omit<Part, "busy">) {
                 </Button>
               ) : (
                 <span className="text-xs text-muted-foreground">No download access</span>
+              )}
+              {wf && internal && rights.edit && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={f.visibility === "shared" ? `Make ${f.file_name} internal` : `Share ${f.file_name} with partners`}
+                  title={f.visibility === "shared" ? "Make internal" : "Share with partners"}
+                  onClick={() => run(f.id, () => shareFile(t.id, f.id, f.visibility === "shared" ? "internal" : "shared"))}
+                  data-file-share={f.visibility}
+                >
+                  {f.visibility === "shared" ? <Lock aria-hidden /> : <Globe aria-hidden />}
+                </Button>
               )}
               {rights.edit && (
                 <Button variant="ghost" size="sm" aria-label={`Remove ${f.file_name}`} onClick={() => run(f.id, () => deleteFile(t.id, f.id))}>

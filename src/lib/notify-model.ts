@@ -144,7 +144,7 @@ export function categoryOf(type: string, link?: string | null): Category {
 }
 
 /** Mentions (a "Show" filter on both lists): an @mention, or someone waiting for your reply. */
-export const MENTION_TYPES = ["mention", "comment.nudge"];
+export const MENTION_TYPES = ["mention", "comment.nudge", "tender_mention"];
 /**
  * Notifications that asked you to decide or start something. Their live, still-open versions are the
  * Inbox's Action required (one row per request, however many notifications it had).

@@ -731,10 +731,10 @@ export type Database = {
           id: string; number: number; source: string; reference: string; ref_key: string; authority: string | null; customer_id: string | null;
           project_id: string | null; title: string; category_id: string | null; published_estimate: number | null; published_on: string | null;
           clarification_deadline: string | null; submission_deadline: string | null; url: string | null; documents: Json; fit_score: number | null;
-          fit_reason: string | null; status: "new" | "watch" | "accepted" | "rejected" | "submitted" | "won" | "lost"; reject_reason: string | null;
+          fit_reason: string | null; status: "new" | "watch" | "accepted" | "rejected" | "submitted" | "won" | "lost" | "no_bid"; reject_reason: string | null;
           decision_note: string | null; decided_by: string | null; decided_at: string | null; cancelled_at: string | null; owner_id: string | null;
           backup_id: string | null; approver_id: string | null; team_id: string | null; opportunity_id: string | null; changed_fields: Json;
-          changed_at: string | null; update_count: number; created_by: string | null; created_at: string; updated_at: string;
+          changed_at: string | null; update_count: number; created_by: string | null; created_at: string; updated_at: string; maint_plan_id?: string | null;
         },
         {
           source?: string; reference: string; authority?: string | null; customer_id?: string | null; project_id?: string | null; title: string;
@@ -754,10 +754,39 @@ export type Database = {
         { tender_id: string; kind?: string; title: string; position?: number; due_at?: string | null; assignee_id?: string | null; created_by: string }
       >;
       tender_files: Table<
-        { id: string; tender_id: string; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string | null; uploaded_at: string },
-        { tender_id: string; storage_path: string; file_name: string; mime_type?: string | null; size_bytes?: number | null; uploaded_by: string }
+        { id: string; tender_id: string; storage_path: string; file_name: string; mime_type: string | null; size_bytes: number | null; uploaded_by: string | null; uploaded_at: string; visibility?: string; message_id?: string | null },
+        { tender_id: string; storage_path: string; file_name: string; mime_type?: string | null; size_bytes?: number | null; uploaded_by: string; visibility?: string; message_id?: string | null }
       >;
       tender_notes: Table<{ id: string; tender_id: string; body: string; author_id: string | null; created_at: string }, { tender_id: string; body: string; author_id: string }>;
+      // 24D (database update 0079)
+      tender_messages: Table<
+        { id: string; tender_id: string; body: string; visibility: string; mentions: string[]; author_id: string | null; from_note: string | null; created_at: string },
+        { tender_id: string; body: string; visibility?: string; mentions?: string[]; author_id: string }
+      >;
+      tender_clarifications: Table<
+        { id: string; tender_id: string; number: number; question: string; asked_at: string | null; answer: string | null; answered_at: string | null; deadline: string | null; owner_id: string | null; status: string; visibility: string; created_by: string | null; created_at: string; updated_at: string },
+        { tender_id: string; question: string; answer?: string | null; deadline?: string | null; owner_id?: string | null; status?: string; visibility?: string }
+      >;
+      tender_checklist_templates: Table<
+        { id: string; name: string; category_id: string | null; archived_at: string | null; created_by: string | null; created_at: string; updated_at: string },
+        { name: string; category_id?: string | null; archived_at?: string | null }
+      >;
+      tender_checklist_template_items: Table<
+        { id: string; template_id: string; position: number; title: string; kind: string; required: boolean; hint: string | null },
+        { template_id: string; position?: number; title: string; kind?: string; required?: boolean; hint?: string | null }
+      >;
+      tender_checklist_items: Table<
+        { id: string; tender_id: string; template_item_id: string | null; position: number; title: string; kind: string; required: boolean; hint: string | null; done_at: string | null; done_by: string | null; file_id: string | null; created_by: string | null; created_at: string },
+        { tender_id: string; position?: number; title: string; kind?: string; required?: boolean; hint?: string | null }
+      >;
+      tender_submissions: Table<
+        { tender_id: string; signed_off_by: string | null; signed_off_at: string | null; sign_off_note: string | null; submitted_by: string | null; submitted_at: string | null; receipt_reference: string | null; receipt_file_id: string | null; note: string | null; updated_at: string },
+        never
+      >;
+      tender_outcomes: Table<
+        { tender_id: string; outcome: string; reason: string; note: string | null; competitor: string | null; winning_price: number | null; lessons: string | null; recorded_by: string | null; recorded_at: string; updated_at: string },
+        never
+      >;
       tender_pricing: Table<
         { tender_id: string; bid_price: number | null; cost: number | null; margin: number | null; note: string | null; updated_by: string | null; updated_at: string },
         { tender_id: string; bid_price?: number | null; cost?: number | null; note?: string | null }
@@ -1280,9 +1309,22 @@ export type Database = {
       tender_assignable_people: { Args: { p_tender: string }; Returns: { id: string; name: string; kind: string }[] };
       tender_rights: {
         Args: { p_ids: string[] };
-        Returns: { id: string; edit: boolean; assign: boolean; decide: boolean; submit: boolean; outcome: boolean; approve: boolean; download: boolean; pricing_view: boolean; pricing_edit: boolean; remove: boolean; watching: boolean }[];
+        Returns: { id: string; edit: boolean; assign: boolean; decide: boolean; submit: boolean; outcome: boolean; approve: boolean; download: boolean; pricing_view: boolean; pricing_edit: boolean; remove: boolean; watching: boolean; export?: boolean; internal?: boolean }[];
       };
-      tender_inbox_rights: { Args: Record<string, never>; Returns: { admin: boolean; staff: boolean; create: boolean } };
+      tender_inbox_rights: { Args: Record<string, never>; Returns: { admin: boolean; staff: boolean; create: boolean; export?: boolean } };
+      // 24D (database update 0079)
+      tender_checklist_apply: { Args: { p_tender: string; p_template?: string | null }; Returns: number };
+      tender_checklist_tick: { Args: { p_item: string; p_done?: boolean; p_file?: string | null }; Returns: undefined };
+      tender_sign_off: { Args: { p_tender: string; p_note?: string | null; p_on?: boolean }; Returns: undefined };
+      tender_submit: { Args: { p_tender: string; p_reference: string; p_at?: string | null; p_note?: string | null; p_file?: string | null }; Returns: undefined };
+      tender_record_outcome: {
+        Args: { p_tender: string; p_outcome: string; p_reason: string; p_note?: string | null; p_competitor?: string | null; p_winning_price?: number | null; p_lessons?: string | null };
+        Returns: undefined;
+      };
+      tender_convert: { Args: { p_tender: string; p_site?: Json | null; p_project?: Json | null; p_ticket?: Json | null; p_maintenance?: Json | null }; Returns: Json };
+      tender_file_share: { Args: { p_file: string; p_visibility: string }; Returns: undefined };
+      tender_message_people: { Args: { p_tender: string; p_visibility?: string }; Returns: { id: string; name: string; kind: string }[] };
+      tender_export_log: { Args: { p_ids: string[]; p_format: string; p_what?: string }; Returns: { id: string; pricing: boolean; internal: boolean }[] };
       tender_decisions_waiting: { Args: Record<string, never>; Returns: string[] };
       tender_categories: { Args: Record<string, never>; Returns: { id: string; name: string; archived: boolean }[] };
       tender_deadline_run: { Args: Record<string, never>; Returns: number };

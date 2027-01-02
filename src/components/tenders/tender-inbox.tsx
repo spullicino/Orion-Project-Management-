@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, CalendarClock, FileUp, Plus, RefreshCw, Search } from "lucide-react";
+import { Ban, CalendarClock, ClipboardList, Download, FileText, FileUp, Plus, RefreshCw, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -52,6 +52,8 @@ export function TenderInbox({
   filters,
   me,
   canCreate,
+  canExport = false,
+  isAdmin = false,
   staff,
   nowMs,
 }: {
@@ -63,6 +65,10 @@ export function TenderInbox({
   filters: InboxFilters;
   me: string;
   canCreate: boolean;
+  /** 0079: an export grant on at least one tender. */
+  canExport?: boolean;
+  /** 0079: administrators look after the checklist templates. */
+  isAdmin?: boolean;
   staff: boolean;
   nowMs: number;
 }) {
@@ -89,6 +95,11 @@ export function TenderInbox({
     router.push(`${pathname}${p.toString() ? `?${p}` : ""}`);
   };
   const view = filters.view ?? "open";
+  const exportQs = (format: "csv" | "pdf") => {
+    const p = new URLSearchParams({ format });
+    for (const [k, v] of Object.entries({ view: filters.view, status: filters.status, category: filters.category, q: filters.q, mine: filters.mine ? "1" : undefined })) if (v) p.set(k, v);
+    return `/api/tenders/export?${p}`;
+  };
 
   return (
     <div className="grid gap-4" data-tender-inbox>
@@ -141,7 +152,7 @@ export function TenderInbox({
             Only mine
           </label>
         </div>
-        {(staff || canCreate) && (
+        {(staff || canCreate || canExport) && (
           <div className="flex flex-wrap gap-2">
             {canCreate && (
               <Button onClick={() => setAdding(true)} data-tender-add>
@@ -152,6 +163,27 @@ export function TenderInbox({
               <Button variant="outline" asChild>
                 <Link href="/tenders/import" data-tender-import-link>
                   <FileUp aria-hidden /> Import list
+                </Link>
+              </Button>
+            )}
+            {canExport && shown.length > 0 && (
+              <>
+                <Button variant="outline" asChild>
+                  <a href={exportQs("csv")} data-tender-export="csv">
+                    <Download aria-hidden /> CSV
+                  </a>
+                </Button>
+                <Button variant="outline" asChild>
+                  <a href={exportQs("pdf")} data-tender-export="pdf">
+                    <FileText aria-hidden /> PDF
+                  </a>
+                </Button>
+              </>
+            )}
+            {isAdmin && (
+              <Button variant="outline" asChild>
+                <Link href="/tenders/checklists" data-tender-checklists-link>
+                  <ClipboardList aria-hidden /> Checklists
                 </Link>
               </Button>
             )}

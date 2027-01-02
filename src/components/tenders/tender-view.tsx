@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Check, ExternalLink, Eye, EyeOff, Pencil, RefreshCw, RotateCcw, Send, ThumbsDown, Trash2, Trophy, X } from "lucide-react";
+import { Ban, Check, ExternalLink, Eye, EyeOff, FileText, Hand, Pencil, RefreshCw, RotateCcw, Send, ThumbsDown, Trash2, Trophy, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { acceptTender, deleteTender, rejectTender, setTenderStatus, watchTender } from "@/app/(app)/tenders/actions";
 import { TenderDialog } from "@/components/tenders/tender-dialog";
 import { TenderSections } from "@/components/tenders/tender-sections";
+import { OutcomeDialog2 } from "@/components/tenders/tender-workflow";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm";
@@ -54,7 +55,8 @@ export function TenderView({ data, me, staff, nowMs }: { data: TenderPage; me: s
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [rejecting, setRejecting] = useState(false);
-  const [outcome, setOutcome] = useState<"won" | "lost" | null>(null);
+  const [outcome, setOutcome] = useState<"won" | "lost" | "no_bid" | null>(null);
+  const wf = data.workflow;
   const { confirm, dialog } = useConfirm();
   const undecided = isUndecided(t.status);
   const ds = deadlineState(t.submission_deadline, nowMs);
@@ -134,9 +136,14 @@ export function TenderView({ data, me, staff, nowMs }: { data: TenderPage; me: s
             <RotateCcw aria-hidden /> Back to New
           </Button>
         )}
-        {t.status === "accepted" && rights.submit && staff && (
+        {t.status === "accepted" && rights.submit && staff && !wf && (
           <Button onClick={() => run("submitted", () => setTenderStatus({ id: t.id, status: "submitted" }))} disabled={!!busy} data-tender-submitted>
             <Send aria-hidden /> Mark submitted
+          </Button>
+        )}
+        {t.status === "accepted" && rights.outcome && staff && wf && (
+          <Button variant="outline" onClick={() => setOutcome("no_bid")} disabled={!!busy} data-tender-nobid>
+            <Hand aria-hidden /> No bid
           </Button>
         )}
         {(t.status === "accepted" || t.status === "submitted") && rights.outcome && staff && (
@@ -150,6 +157,13 @@ export function TenderView({ data, me, staff, nowMs }: { data: TenderPage; me: s
           </>
         )}
         <div className="ml-auto flex flex-wrap gap-2">
+          {wf && rights.export && (
+            <Button variant="outline" asChild>
+              <a href={`/api/tenders/export?format=pdf&id=${t.id}`} data-tender-export="pdf">
+                <FileText aria-hidden /> PDF
+              </a>
+            </Button>
+          )}
           {rights.edit && staff && (
             <Button variant="outline" onClick={() => setEditing(true)} data-tender-edit>
               <Pencil aria-hidden /> Change details
@@ -226,6 +240,7 @@ export function TenderView({ data, me, staff, nowMs }: { data: TenderPage; me: s
                 {t.fit_reason}
               </Row>
             )}
+            {t.status === "no_bid" && !wf?.outcome && <Row label="No bid">{t.decision_note ?? "—"}</Row>}
             {t.status === "rejected" && (
               <Row label="Rejected">
                 {REJECT_LABEL[t.reject_reason ?? ""] ?? t.reject_reason}
@@ -249,7 +264,8 @@ export function TenderView({ data, me, staff, nowMs }: { data: TenderPage; me: s
 
       {editing && <TenderDialog tender={t} categories={data.categories} onClose={() => setEditing(false)} />}
       {rejecting && <RejectDialog id={t.id} onClose={() => setRejecting(false)} onDone={() => router.refresh()} />}
-      {outcome && <OutcomeDialog id={t.id} outcome={outcome} onClose={() => setOutcome(null)} onDone={() => router.refresh()} />}
+      {outcome && wf && <OutcomeDialog2 id={t.id} outcome={outcome} existing={wf.outcome} onClose={() => setOutcome(null)} onDone={() => router.refresh()} />}
+      {outcome && !wf && outcome !== "no_bid" && <OutcomeDialog id={t.id} outcome={outcome} onClose={() => setOutcome(null)} onDone={() => router.refresh()} />}
       {dialog}
     </div>
   );

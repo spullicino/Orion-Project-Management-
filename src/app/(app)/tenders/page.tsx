@@ -4,7 +4,7 @@ import { TenderInbox } from "@/components/tenders/tender-inbox";
 import { TendersPlaceholder } from "@/components/tenders/tenders-placeholder";
 import { isStaff, SKIP_OFFLINE_META } from "@/lib/access/account";
 import { requireAccount } from "@/lib/auth/session";
-import { loadInbox, tendersReady } from "@/lib/data/tenders";
+import { loadInbox, tendersReady, workflowReady } from "@/lib/data/tenders";
 import { createClient } from "@/lib/supabase/server";
 import { parseInboxFilters } from "@/lib/tenders";
 
@@ -20,7 +20,7 @@ export default async function TendersPage({ searchParams }: { searchParams: Prom
   const [me, sp] = await Promise.all([requireAccount(), searchParams]);
   if (!(await tendersReady())) return <TendersPlaceholder />;
   const supabase = await createClient();
-  const data = await loadInbox(supabase);
+  const [data, v79] = await Promise.all([loadInbox(supabase), workflowReady()]);
   const staff = isStaff(me);
   return (
     <>
@@ -38,6 +38,8 @@ export default async function TendersPage({ searchParams }: { searchParams: Prom
         filters={parseInboxFilters(sp)}
         me={me.id}
         canCreate={data.rights.create}
+        canExport={v79 && !!data.rights.export}
+        isAdmin={v79 && me.role === "admin"}
         staff={staff}
         nowMs={nowMs()}
       />
