@@ -1,5 +1,7 @@
 "use client";
 
+import { QuotesCard } from "@/components/crm/quotes-card";
+import type { QuoteListItem } from "@/lib/data/quotes";
 import { CustomerDetail } from "@/components/aftersales/customers-view";
 import { AccountCard, ContactCrmInfo, SiteContacts, TimelineCard, type CrmAccountView, type CrmContactView, type SiteContactView } from "@/components/crm/client-crm";
 import { ChartNoAxesColumn, ShieldAlert } from "lucide-react";
@@ -24,6 +26,8 @@ export type CrmView = {
   openLog: ActivityKind | null;
   /** Database update 0077 is in: offer New opportunity here. */
   pipeline?: boolean;
+  /** 25A: this client's quotes (null before database update 0080). */
+  quotes?: QuoteListItem[] | null;
   /** 24E: this client's opportunities and possible duplicates. */
   opportunities?: { id: string; number: number; title: string; stage: string; next_action: string | null; next_action_at: string | null }[];
   duplicates?: { id: string; name: string; reasons: string }[];
@@ -84,6 +88,7 @@ export function ClientPage({
               <AccountCard account={crm.account} parent={crm.parent} groupCompanies={crm.children} people={crm.people} customers={lookups.customers.map((c) => ({ id: c.id, name: c.name }))} canEdit={canEdit} headerEdit={canEdit} />
               <QualityCard customerId={customer.id} issues={clientIssues(crm, contacts.length)} duplicates={crm.duplicates ?? []} manager={crm.level === "manager"} />
               {crm.pipeline && <OpportunitiesCard customerId={customer.id} items={crm.opportunities ?? []} canAdd={canEdit} />}
+              {crm.quotes && <QuotesCard quotes={crm.quotes} newHref={canEdit ? `/crm/quotes/new?client=${customer.id}` : null} />}
             </div>
             <div className="grid content-start gap-4 lg:row-span-2">
               <TimelineCard

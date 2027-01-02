@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { TenderView } from "@/components/tenders/tender-view";
 import { isStaff, SKIP_OFFLINE_META } from "@/lib/access/account";
 import { requireAccount } from "@/lib/auth/session";
+import { loadQuotes, quotesReady } from "@/lib/data/quotes";
 import { loadTender, tendersReady, workflowReady } from "@/lib/data/tenders";
 import { createClient } from "@/lib/supabase/server";
 import { tenderRef } from "@/lib/tenders";
@@ -25,6 +26,11 @@ export default async function TenderPage({ params }: { params: Promise<{ id: str
   if (!data) notFound();
   data.isAdmin = me.role === "admin";
   const t = data.tender;
+  // 25A: price the bid as a quote on its opportunity (staff who see the opportunity; database update 0080).
+  const quote =
+    staff && data.opportunity && (await quotesReady())
+      ? { existing: (await loadQuotes(supabase, { opportunity: data.opportunity.id, limit: 20 })).filter((q) => q.tender_id === id), newHref: `/crm/quotes/new?tender=${id}` }
+      : null;
   return (
     <>
       <meta name={SKIP_OFFLINE_META.name} content={SKIP_OFFLINE_META.content} />
@@ -32,7 +38,7 @@ export default async function TenderPage({ params }: { params: Promise<{ id: str
         <ChevronLeft className="size-4" aria-hidden /> Tenders
       </Link>
       <PageHeader title={t.title} description={`${tenderRef(t.number)} · ${t.reference}${t.authority ? ` · ${t.authority}` : ""}`} />
-      <TenderView data={data} me={me.id} staff={staff} nowMs={nowMs()} />
+      <TenderView data={data} me={me.id} staff={staff} nowMs={nowMs()} quote={quote ? { ids: quote.existing.map((q) => ({ id: q.id, number: q.number })), newHref: quote.newHref } : null} />
     </>
   );
 }

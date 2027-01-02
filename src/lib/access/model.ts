@@ -23,13 +23,20 @@ export const PERMISSIONS = [
   { key: "opportunity.view", label: "See opportunities", group: "Opportunities" },
   { key: "opportunity.edit", label: "Change opportunities", group: "Opportunities" },
   { key: "opportunity.export", label: "Export opportunities", group: "Opportunities" },
+  // Quotes (database update 0080). CRM staff only. Seeing a quote follows the opportunity; its customer
+  // prices use pricing.view / pricing.edit; cost, margin and supplier need cost.view.
+  { key: "quote.edit", label: "Change quotes", group: "Quotes" },
+  { key: "quote.approve", label: "Approve quotes (later)", group: "Quotes" },
+  { key: "quote.send", label: "Send quotes (later)", group: "Quotes" },
+  { key: "quote.export", label: "Export quotes (later)", group: "Quotes" },
+  { key: "cost.view", label: "See costs & margin", group: "Quotes" },
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number]["key"];
 export const PERMISSION_KEYS = PERMISSIONS.map((p) => p.key) as [Permission, ...Permission[]];
 export const PERMISSION_LABEL = Object.fromEntries(PERMISSIONS.map((p) => [p.key, p.label])) as Record<Permission, string>;
-export const PERMISSION_GROUPS = ["Record", "Pricing", "People", "Decisions", "Opportunities"] as const;
+export const PERMISSION_GROUPS = ["Record", "Pricing", "People", "Decisions", "Opportunities", "Quotes"] as const;
 /** Permissions tender-only / external people can never use (they never have CRM). */
-export const isCrmPermission = (p: string) => p.startsWith("opportunity.");
+export const isCrmPermission = (p: string) => p.startsWith("opportunity.") || p.startsWith("quote.") || p === "cost.view";
 
 export const SCOPES = [
   { key: "module", label: "A whole module" },
@@ -43,10 +50,11 @@ export type ScopeType = (typeof SCOPES)[number]["key"];
 export const SCOPE_KEYS = SCOPES.map((s) => s.key) as [ScopeType, ...ScopeType[]];
 export const SCOPE_LABEL = Object.fromEntries(SCOPES.map((s) => [s.key, s.label])) as Record<ScopeType, string>;
 
-/** What "A whole module" can mean: all tenders, or all opportunities (database update 0077). */
+/** What "A whole module" can mean: all tenders, all opportunities (0077) or all quotes (0080). */
 export const MODULE_SCOPES = [
   { id: "tenders", label: "All tenders" },
   { id: "opportunities", label: "All opportunities" },
+  { id: "quotes", label: "All quotes" },
 ] as const;
 export type ModuleScope = (typeof MODULE_SCOPES)[number]["id"];
 

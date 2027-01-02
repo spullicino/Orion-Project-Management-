@@ -10,12 +10,13 @@ const labels = (a: Access, key: string) => moreGroups(a).find((g) => g.key === k
 const src = (f: string) => readFileSync(f, "utf8");
 
 describe("Prompt 24E — CRM menu (computers and phones)", () => {
-  it("CRM: Clients & sites, Pipeline, Tenders, Follow-ups, Quotes (last, marked Later) — sidebar and More alike", () => {
+  it("CRM: Clients & sites, Pipeline, Tenders, Follow-ups, Quotes (last; live since 25A) — sidebar and More alike", () => {
     for (const a of [MGR, CRM_MGR, { role: "technician", crm: true }] as Access[]) {
       const side = sidebarGroups(a).find((g) => g.key === "crm")!;
       expect(side.items.map((i) => i.label), a.role).toEqual(CRM_ORDER);
       expect(labels(a, "crm"), a.role).toEqual(CRM_ORDER);
-      expect(side.items.at(-1)?.later).toBe(true);
+      expect(side.items.at(-1)?.label).toBe("Quotes");
+      expect(side.items.at(-1)?.later).toBeFalsy();
       expect(moreNav(a).filter((i) => i.href === "/clients")).toHaveLength(1);
     }
   });

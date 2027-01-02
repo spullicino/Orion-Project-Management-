@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { loadQuotes, quotesReady } from "@/lib/data/quotes";
 import { notFound, redirect } from "next/navigation";
 import { CustomerLogo } from "@/components/aftersales/customer-logo";
 import { ClientPage, type CrmView } from "@/components/crm/client-page";
@@ -71,6 +72,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           people,
           openLog: ACTIVITY_KINDS.some((k) => k.value === sp.log) ? (sp.log as ActivityKind) : null,
           pipeline: await pipelineReady(),
+          quotes: (await quotesReady()) ? await loadQuotes(supabase, { customer: id, limit: 50 }) : null,
           ...(await loadClientExtras(supabase, id)),
         }
       : null;

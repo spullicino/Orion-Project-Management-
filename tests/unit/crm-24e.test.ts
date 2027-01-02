@@ -157,7 +157,7 @@ describe("24E — Pipeline, Create, Search", () => {
     const a: Access = { role: "manager", crm: true, aftersales: true, tenderCreate: true };
     const groups = createGroups(createActions(a, { pathname: "/home", desktop: true }));
     expect(groups.map((g) => g.label)).toEqual(["Work", "CRM", "Operations"]);
-    expect(groups.find((g) => g.key === "crm")!.actions.map((x) => x.key)).toEqual(["customer", "follow_up", "opportunity", "tender"]);
+    expect(groups.find((g) => g.key === "crm")!.actions.map((x) => x.key)).toEqual(["customer", "follow_up", "opportunity", "quote", "tender"]);
     expect(createActions({ ...a, tenderCreate: false }, { pathname: "/home", desktop: true }).some((x) => x.key === "tender")).toBe(false);
     expect(createActions({ role: "technician", crm: false, tenderCreate: true }, { pathname: "/home", desktop: true }).some((x) => x.key === "tender")).toBe(false);
   });
@@ -177,6 +177,6 @@ describe("24E — Pipeline, Create, Search", () => {
     expect(src("src/components/layout/search.tsx")).toMatch(/find clients, sites, tenders, opportunities, follow-ups/);
   });
   it("What's new and help", () => {
-    expect(WHATS_NEW[0]).toMatchObject({ id: "2027-01-07-crm-polish", help: "/help#crm" });
+    expect(WHATS_NEW.slice(0, 2).find((w) => w.id === "2027-01-07-crm-polish")).toMatchObject({ id: "2027-01-07-crm-polish", help: "/help#crm" });
   });
 });

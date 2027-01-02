@@ -80,7 +80,7 @@ export function AccessForm({
 
   const errs = {
     subject: !subjectId ? `Choose the ${subjectType === "user" ? "person" : "team"}` : null,
-    perms: !perms.length ? "Tick at least one" : limited && perms.some(isCrmPermission) ? "Tender-only and external people can't have opportunities" : null,
+    perms: !perms.length ? "Tick at least one" : limited && perms.some(isCrmPermission) ? "Tender-only and external people can't have opportunities or quotes" : null,
     scope: scopeType !== "module" && !scopeId.trim() ? "Choose where it applies" : scopeType === "tender" && !/^[0-9a-f-]{36}$/i.test(scopeId.trim()) ? "Choose the tender" : null,
     end: limited && !endDate ? "Tender-only and external access must end — choose a date" : endDate && endDate <= new Date().toISOString().slice(0, 10) ? "Choose a day after today" : null,
     value: maxValue && !(Number(maxValue) >= 0) ? "A number in euro, e.g. 250000" : null,

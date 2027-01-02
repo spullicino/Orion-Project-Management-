@@ -220,7 +220,7 @@ describe("Prompt 24A — help, what's new, audit", () => {
   it("a guide, a What's new entry at the top, and the audit log knows merges and categories", () => {
     // Near the top (24B's Pipeline and 24C's Tender Inbox entries are above it).
     expect(WHATS_NEW.find((w) => w.id === "2027-01-03-crm-base")).toMatchObject({ help: "/help#crm", minRole: "manager" });
-    expect(WHATS_NEW.findIndex((w) => w.id === "2027-01-03-crm-base")).toBeLessThan(5);
+    expect(WHATS_NEW.findIndex((w) => w.id === "2027-01-03-crm-base")).toBeLessThan(6);
     const t = HELP_TOPICS.find((x) => x.id === "crm")!;
     expect(t.guides.map((g) => g.title)).toEqual(["Who has CRM", "A client's page (Client 360)", "Follow-ups", "Contacts and site contacts", "Data quality and merging duplicates (CRM managers)", "Work categories"]);
     expect(AUDIT_ENTITIES.map((e) => e.value)).toEqual(expect.arrayContaining(["crm activity", "crm category"]));

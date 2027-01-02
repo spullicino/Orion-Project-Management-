@@ -52,7 +52,20 @@ function changeText(field: string, v: unknown, categories: TenderPage["categorie
  * Won / Lost), its tasks, people, contacts, files, notes, pricing (pricing grants only) and history. Each
  * button shows only when the database would allow it (and the database checks again).
  */
-export function TenderView({ data, me, staff, nowMs }: { data: TenderPage; me: string; staff: boolean; nowMs: number }) {
+export function TenderView({
+  data,
+  me,
+  staff,
+  nowMs,
+  quote = null,
+}: {
+  data: TenderPage;
+  me: string;
+  staff: boolean;
+  nowMs: number;
+  /** 25A: the quotes pricing this tender, and where to start one (staff who see its opportunity). */
+  quote?: { ids: { id: string; number: number }[]; newHref: string } | null;
+}) {
   const router = useRouter();
   const { tender: t, rights } = data;
   const [busy, setBusy] = useState<string | null>(null);
@@ -268,6 +281,20 @@ export function TenderView({ data, me, staff, nowMs }: { data: TenderPage; me: s
                 <Link className="text-primary underline-offset-2 hover:underline" href={`/crm/opportunities/${data.opportunity.id}`} data-tender-opportunity>
                   OPP-{data.opportunity.number}
                 </Link>
+              </Row>
+            )}
+            {quote && (
+              <Row label="Quote">
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1" data-tender-quote>
+                  {quote.ids.map((q) => (
+                    <Link key={q.id} className="text-primary underline-offset-2 hover:underline" href={`/crm/quotes/${q.id}`}>
+                      QUO-{q.number}
+                    </Link>
+                  ))}
+                  <Link className="inline-flex min-h-11 items-center text-primary underline-offset-2 hover:underline" href={quote.newHref}>
+                    {quote.ids.length ? "Another quote" : "Price as a quote"}
+                  </Link>
+                </span>
               </Row>
             )}
             {!data.opportunity && t.opportunity_id && <Row label="Opportunity">Made when it was accepted</Row>}

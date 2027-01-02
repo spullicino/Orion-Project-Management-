@@ -34,6 +34,7 @@ const ICONS: Record<SearchKind, typeof Search> = {
   task: SquareCheckBig,
   material: Package,
   opportunity: ChartNoAxesColumn,
+  quote: FileText,
   tender: FileText,
   follow_up: BellRing,
   help: CircleHelp,
@@ -172,7 +173,7 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
       setBusy(true);
       const supabase = createClient();
       const variants = codeVariants(text);
-      const [{ data, error }, byCode, followUps] = await Promise.all([
+      const [{ data, error }, byCode, followUps, quotes] = await Promise.all([
         supabase.rpc("search_all", { p_q: text, p_limit: 6 }),
         // 24E: open follow-ups by subject (CRM; the database shows only those the person may read).
         crm && text.length >= 3
@@ -200,12 +201,14 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
               .limit(4)
               .then((r) => (r.data ?? []) as Parameters<typeof projectCodeHits>[0])
           : Promise.resolve([]),
+        // 25A: quotes (database update 0080; before it the function isn't there and nothing is added). No prices.
+        crm ? supabase.rpc("search_quotes", { p_q: text, p_limit: 6 }).then((r) => (r.error ? [] : ((r.data ?? []) as SearchHit[]))) : Promise.resolve([] as SearchHit[]),
       ]);
       if (mine !== seq.current) return;
       setBusy(false);
       setMissing(!!error && /search_all/.test(error.message));
       const found = error ? [] : ((data ?? []) as SearchHit[]).map(tidyHit);
-      setHits(rankExactRef([...found, ...projectCodeHits(byCode as unknown as Parameters<typeof projectCodeHits>[0], text, found), ...(followUps as unknown as SearchHit[])], text));
+      setHits(rankExactRef([...found, ...projectCodeHits(byCode as unknown as Parameters<typeof projectCodeHits>[0], text, found), ...(followUps as unknown as SearchHit[]), ...(quotes as SearchHit[])], text));
       setDoneFor(text);
       setActive(0);
     }, 200);

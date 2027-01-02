@@ -1331,6 +1331,21 @@ export type Database = {
       crm_pipeline_rights: { Args: Record<string, never>; Returns: { crm: boolean; add: boolean; admin: boolean; export: boolean; pricing: boolean } };
       crm_merge_customers: { Args: { p_keep: string; p_merge: string; p_reason: string }; Returns: string };
       crm_unmerge_customers: { Args: { p_merge: string; p_reason: string }; Returns: undefined };
+      // 25A (database update 0080)
+      quote_create: { Args: { p_opportunity: string; p_title?: string | null; p_tender?: string | null; p_ticket?: string | null }; Returns: string };
+      quote_create_for_client: {
+        Args: { p_customer: string; p_title: string; p_site?: string | null; p_contact?: string | null; p_category?: string | null; p_ticket?: string | null };
+        Returns: string;
+      };
+      quote_save: { Args: { p_revision: string; p_version: number; p_doc: unknown }; Returns: number };
+      quote_new_revision: { Args: { p_quote: string; p_note?: string | null }; Returns: string };
+      quote_set_status: { Args: { p_quote: string; p_status: string; p_note?: string | null }; Returns: undefined };
+      quote_totals: { Args: { p_revision: string }; Returns: unknown };
+      quote_summaries: {
+        Args: { p_ids: string[] };
+        Returns: { id: string; edit: boolean; pricing_view: boolean; pricing_edit: boolean; cost_view: boolean; sell_excl: number | null; sell_incl: number | null }[];
+      };
+      search_quotes: { Args: { p_q: string; p_limit?: number }; Returns: { kind: string; id: string; title: string; subtitle: string | null; link: string; score: number }[] };
       client_contacts: {
         Args: { p_ids?: string[] | null };
         Returns: { id: string; contact_name: string | null; contact_email: string | null; contact_phone: string | null; notes: string | null }[];

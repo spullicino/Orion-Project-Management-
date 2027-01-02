@@ -321,8 +321,9 @@ describe("Integrations", () => {
     expect(search).not.toMatch(/pricing|\.value/);
   });
   it("access rights: opportunity permissions, All opportunities, never for tender-only", () => {
-    expect(PERMISSIONS.filter((p) => isCrmPermission(p.key)).map((p) => p.key)).toEqual(["opportunity.view", "opportunity.edit", "opportunity.export"]);
-    expect(MODULE_SCOPES.map((m) => m.id)).toEqual(["tenders", "opportunities"]);
+    // 0080 adds the quote permissions and cost.view — CRM only too.
+    expect(PERMISSIONS.filter((p) => isCrmPermission(p.key)).map((p) => p.key)).toEqual(["opportunity.view", "opportunity.edit", "opportunity.export", "quote.edit", "quote.approve", "quote.send", "quote.export", "cost.view"]);
+    expect(MODULE_SCOPES.map((m) => m.id)).toEqual(["tenders", "opportunities", "quotes"]);
     expect(scopeText("module", "opportunities")).toBe("All opportunities");
     expect(scopeText("module", "tenders")).toBe("All tenders");
     for (const p of ["opportunity.view", "opportunity.edit", "opportunity.export"]) expect(MIG).toContain(`'${p}'`);
@@ -336,7 +337,7 @@ describe("Integrations", () => {
   it("help and what's new", () => {
     // Near the top (24C's Tender Inbox entry is above it).
     const i = WHATS_NEW.findIndex((w) => w.id === "2027-01-04-pipeline");
-    expect(i).toBeLessThan(4);
+    expect(i).toBeLessThan(5);
     expect(WHATS_NEW[i].help).toBe("/help#pipeline");
     expect(HELP_TOPICS.some((t) => t.id === "pipeline")).toBe(true);
   });

@@ -103,8 +103,8 @@ describe("Prompt 23B — grants in plain words", () => {
   });
 
   it("the app's permissions are exactly the database's", () => {
-    // The latest definition: 0077 added the opportunity permissions.
-    const LATEST = src("supabase/migrations/20270127000077_opportunities.sql");
+    // The latest definition: 0077 added the opportunity permissions, 0080 the quote ones and cost.view.
+    const LATEST = src("supabase/migrations/20270130000080_quotes_base.sql");
     const db = /array\[([^\]]+)\]/.exec(LATEST.slice(LATEST.indexOf("function app.access_permissions()")))![1].match(/'([^']+)'/g)!.map((s) => s.slice(1, -1));
     expect([...PERMISSION_KEYS].sort()).toEqual(db.sort());
   });

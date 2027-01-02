@@ -1,4 +1,7 @@
-import { ChartNoAxesColumn } from "lucide-react";
+import { ChartNoAxesColumn, FileText } from "lucide-react";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { quotesReady } from "@/lib/data/quotes";
 import type { Metadata } from "next";
 import { SKIP_OFFLINE_META } from "@/lib/access/account";
 import { CrmPlaceholder } from "@/components/crm/crm-placeholder";
@@ -36,7 +39,19 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     <>
       {/* Pricing: never saved on the device for offline use. */}
       <meta name={SKIP_OFFLINE_META.name} content={SKIP_OFFLINE_META.content} />
-      <PageHeader title="Pipeline" description="Opportunities from lead to won. Values are excluding VAT, and only shown where you have a pricing grant." />
+      <PageHeader
+        title="Pipeline"
+        description="Opportunities from lead to won. Values are excluding VAT, and only shown where you have a pricing grant."
+        actions={
+          (await quotesReady()) ? (
+            <Button asChild variant="outline" className="h-11" data-pipeline-quotes>
+              <Link href="/crm/quotes">
+                <FileText className="size-4" aria-hidden /> Quotes
+              </Link>
+            </Button>
+          ) : null
+        }
+      />
       <PipelineView
         opportunities={data.opportunities}
         pricing={data.pricing}

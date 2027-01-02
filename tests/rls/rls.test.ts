@@ -5446,7 +5446,7 @@ describe("Opportunities and pipeline (0077)", () => {
     await withSetup(world, USERS.admin, async (db) => {
       expect(await ids(db, `select public.crm_opportunity_export(array['${O1}', '${O2}', '${O3}']::uuid[], true)`)).toEqual([O1, O2, O3]);
       await db.query(`insert into public.access_grants (user_id, permission, scope_type, scope_id, reason) values ('${USERS.manager}', 'opportunity.view', 'module', 'opportunities', 'Sales lead')`);
-      expect(await db.fails(`insert into public.access_grants (user_id, permission, scope_type, scope_id, reason) values ('${USERS.manager}', 'opportunity.view', 'module', 'quotes', 'x')`)).toMatch(/Unknown module/);
+      expect(await db.fails(`insert into public.access_grants (user_id, permission, scope_type, scope_id, reason) values ('${USERS.manager}', 'opportunity.view', 'module', 'invoices', 'Sales lead')`)).toMatch(/Unknown module/);
       await db.query(`delete from public.crm_opportunities where id = '${O2}'`);
       await db.query("reset role");
       expect(await count(db, "select 1 from public.audit_log where entity = 'opportunity' and action = 'deleted'")).toBe(1);
@@ -6016,5 +6016,226 @@ describe("Tender workflow (0079)", () => {
     });
     await withSetup(world, TO, async (db) => expect(await ids(db, "select id from public.search_all('TND-79', 20) where kind = 'tender'")).toEqual([T1]));
     await withSetup(world, USERS.tech1, async (db) => expect(await count(db, "select 1 from public.search_all('TND-79', 20) where kind = 'tender'")).toBe(0));
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("Quotes, step 1: quotes, revisions and the builder (0080)", () => {
+  type Row = Record<string, unknown>;
+  const TO = "00000000-0000-4000-8000-0000000000e1";
+  const ACME = "80000000-0000-4000-8000-0000000000a1";
+  const OTHER = "80000000-0000-4000-8000-0000000000a2";
+  const SITE = "80000000-0000-4000-8000-0000000000b1";
+  const OTHER_SITE = "80000000-0000-4000-8000-0000000000b2";
+  const TEAM = "80000000-0000-4000-8000-0000000000f1";
+  const O1 = "80000000-0000-4000-8000-000000000001"; // admin's CCTV at Acme, €20,000
+  const O2 = "80000000-0000-4000-8000-000000000002"; // fire team's, €80,000
+  const O3 = "80000000-0000-4000-8000-000000000003"; // the manager's own lead, €5,000
+  const L1 = "80000000-0000-4000-8000-00000000c001";
+  const L2 = "80000000-0000-4000-8000-00000000c002";
+  const L3 = "80000000-0000-4000-8000-00000000c003";
+  const claims = (u: string) => `select set_config('request.jwt.claims', '{"sub":"${u}","role":"authenticated"}', true);`;
+  const grantModule = (u: string, level: string, m = "crm") =>
+    `insert into public.module_access (user_id, module, level, granted_by) values ('${u}', '${m}', '${level}', '${USERS.admin}');`;
+  const grant = (u: string, perm: string, type: string, id: string, max = "null") =>
+    `insert into public.access_grants (user_id, permission, scope_type, scope_id, max_value, reason) values ('${u}', '${perm}', '${type}', '${id}', ${max}, 'Quotes');`;
+  const world = `
+    insert into auth.users (id, email, raw_user_meta_data) values ('${TO}', 'tara@specialist.test', '{"full_name":"Tara Tender"}');
+    update public.profiles set status = 'active', account_kind = 'tender_only' where id = '${TO}';
+    insert into public.as_customers (id, name, created_by) values ('${ACME}', 'Acme Hotels', '${USERS.admin}'), ('${OTHER}', 'Other Ltd', '${USERS.admin}');
+    insert into public.as_sites (id, customer_id, name) values ('${SITE}', '${ACME}', 'Sliema hotel'), ('${OTHER_SITE}', '${OTHER}', 'Elsewhere');
+    insert into public.access_teams (id, name) values ('${TEAM}', 'Fire team');
+    insert into public.crm_opportunities (id, number, title, category_id, customer_id, site_id, owner_id, team_id, created_by) values
+      ('${O1}', 8001, 'CCTV upgrade 40 cameras', 'cctv', '${ACME}', '${SITE}', '${USERS.admin}', null, '${USERS.admin}'),
+      ('${O2}', 8002, 'Fire alarm replacement', 'fire_alarm', '${ACME}', null, '${USERS.admin}', '${TEAM}', '${USERS.admin}');
+    insert into public.crm_opportunities (id, number, title, prospect_name, owner_id, created_by) values
+      ('${O3}', 8003, 'New hotel ELV package', 'Seaview Hotel Ltd', '${USERS.manager}', '${USERS.manager}');
+    insert into public.crm_opportunity_pricing (opportunity_id, value, cost) values ('${O1}', 20000, 15000), ('${O2}', 80000, 60000), ('${O3}', 5000, null);
+    select setval('public.quote_number_seq', 8100, true);
+    ${claims(USERS.admin)}
+    select public.quote_create('${O1}');
+    ${claims(USERS.manager)}
+    select public.quote_create('${O3}');
+    ${claims(USERS.admin)}
+    do $$ declare r uuid; s uuid; begin
+      select q.current_revision_id into r from public.quotes q where q.number = 8101;
+      select id into s from public.quote_sections where revision_id = r;
+      perform public.quote_save(r, 1, jsonb_build_object('lines', jsonb_build_array(
+        jsonb_build_object('id', '${L1}', 'section_id', s, 'position', 0, 'kind', 'material', 'description', 'Camera 4MP', 'qty', 40, 'unit', 'pcs',
+                           'unit_sell', 250, 'discount_pct', 5, 'unit_cost', 180, 'supplier', 'Hikvision'),
+        jsonb_build_object('id', '${L2}', 'section_id', s, 'position', 1, 'kind', 'labour', 'description', 'Install and commission', 'qty', 80, 'unit', 'h',
+                           'unit_sell', 35, 'vat_code', 'R7', 'unit_cost', 22),
+        jsonb_build_object('id', '${L3}', 'section_id', s, 'position', 2, 'kind', 'note', 'description', 'Cabling by others'))));
+    end $$;`;
+  const rev = (n: number) => `(select current_revision_id from public.quotes where number = ${n})`;
+  const nums = async (db: { query: <T = Row>(s: string) => Promise<T[]> }) => (await db.query<Row>("select number from public.quotes order by 1")).map((r) => r.number);
+
+  it("who sees a quote: exactly who sees its opportunity — never staff without CRM, tender-only or external", async () => {
+    await withSetup(world, USERS.admin, async (db) => expect(await nums(db)).toEqual([8101, 8102]));
+    await withSetup(world, USERS.manager, async (db) => {
+      expect(await nums(db)).toEqual([8102]); // a CRM agent: their own opportunity's quote only
+      expect(await count(db, `select 1 from public.quote_lines where revision_id = ${rev(8101)}`)).toBe(0);
+    });
+    await withSetup(`${world} ${grant(USERS.manager, "opportunity.view", "category", "cctv")}`, USERS.manager, async (db) => {
+      expect(await nums(db)).toEqual([8101, 8102]);
+      expect(await count(db, `select 1 from public.quote_lines where revision_id = ${rev(8101)}`)).toBe(3);
+    });
+    await withSetup(world, USERS.tech2, async (db) => {
+      for (const t of ["quotes", "quote_revisions", "quote_lines", "quote_line_prices", "quote_line_costs", "quote_events", "vat_rates"]) {
+        expect(await count(db, `select 1 from public.${t}`), t).toBe(0);
+      }
+      expect(await count(db, "select 1 from public.search_quotes('camera', 20)")).toBe(0);
+      expect((await db.query<Row>(`select public.quote_totals(${rev(8101)}) as t`))[0].t).toBeNull();
+    });
+    // Tender-only / external: no CRM, so nothing — even with every grant.
+    const all = ["opportunity.view", "pricing.view", "cost.view", "quote.edit"].map((p) => grant(TO, p, "module", p === "opportunity.view" ? "opportunities" : "quotes")).join(" ");
+    await withSetup(`${world} ${all}`, TO, async (db) => {
+      for (const t of ["quotes", "quote_lines", "quote_line_prices", "quote_line_costs", "quote_milestones"]) expect(await count(db, `select 1 from public.${t}`), t).toBe(0);
+      expect(await count(db, `select 1 from public.quote_summaries(array(select id from public.quotes))`)).toBe(0);
+      expect((await db.query<Row>(`select public.quote_totals(${rev(8101)}) as t`))[0].t).toBeNull();
+      expect(await db.fails(`select public.quote_create('${O1}')`)).toMatch(/doesn't exist/);
+    });
+  });
+
+  it("customer prices need pricing.view, costs cost.view — within scope and value limit; the totals follow", async () => {
+    const seen = `${world} ${grant(USERS.manager, "opportunity.view", "category", "cctv")}`;
+    const totals = async (db: { query: <T = Row>(s: string) => Promise<T[]> }) =>
+      ((await db.query<Row>(`select public.quote_totals(${rev(8101)}) as t`))[0].t as { pricing: boolean; cost: boolean; options: Row[] });
+    await withSetup(seen, USERS.manager, async (db) => {
+      expect(await count(db, "select 1 from public.quote_line_prices")).toBe(0);
+      expect(await count(db, "select 1 from public.quote_line_costs")).toBe(0);
+      const t = await totals(db);
+      expect(t).toMatchObject({ pricing: false, cost: false });
+      expect(t.options[0]).toMatchObject({ lines: 2, sell_excl: null, sell_incl: null, cost: null, margin: null });
+      expect(await db.query<Row>(`select sell_excl, pricing_view from public.quote_summaries(array(select id from public.quotes where number = 8101))`)).toEqual([{ sell_excl: null, pricing_view: false }]);
+    });
+    await withSetup(`${seen} ${grant(USERS.manager, "pricing.view", "category", "cctv")}`, USERS.manager, async (db) => {
+      expect(await count(db, "select 1 from public.quote_line_prices")).toBe(2);
+      expect(await count(db, "select 1 from public.quote_line_costs")).toBe(0);
+      const t = await totals(db);
+      expect(t).toMatchObject({ pricing: true, cost: false });
+      // 40 × €250 − 5% = €9,500 at 18%; 80 h × €35 = €2,800 at 7%; VAT per rate, rounded to the cent.
+      expect(t.options[0]).toMatchObject({ sell_excl: 12300, vat_total: 1906, sell_incl: 14206, cost: null, margin: null, max_discount: 5 });
+      expect(t.options[0].vat).toEqual([
+        { code: "S18", rate: 18, kind: "standard", base: 9500, vat: 1710 },
+        { code: "R7", rate: 7, kind: "reduced", base: 2800, vat: 196 },
+      ]);
+    });
+    await withSetup(`${seen} ${grant(USERS.manager, "pricing.view", "category", "cctv")} ${grant(USERS.manager, "cost.view", "category", "cctv")}`, USERS.manager, async (db) => {
+      expect(await count(db, "select 1 from public.quote_line_costs")).toBe(2);
+      expect((await totals(db)).options[0]).toMatchObject({ cost: 8960, margin: 3340, margin_pct: 27.2 });
+    });
+    // Cost without price: the cost, but no margin (it would give the price away).
+    await withSetup(`${seen} ${grant(USERS.manager, "cost.view", "category", "cctv")}`, USERS.manager, async (db) => {
+      expect((await totals(db)).options[0]).toMatchObject({ sell_excl: null, cost: 8960, margin: null });
+    });
+    // The value limit is the opportunity's value (€20,000): a €10,000 limit doesn't cover it.
+    await withSetup(`${seen} ${grant(USERS.manager, "pricing.view", "module", "opportunities", "10000")}`, USERS.manager, async (db) => {
+      expect(await count(db, "select 1 from public.quote_line_prices")).toBe(0);
+    });
+    // "All quotes" covers quotes (and the opportunity's own scopes do too).
+    await withSetup(`${seen} ${grant(USERS.manager, "pricing.view", "module", "quotes")}`, USERS.manager, async (db) => {
+      expect(await count(db, "select 1 from public.quote_line_prices")).toBe(2);
+      expect(await count(db, "select 1 from public.crm_opportunity_pricing")).toBe(0); // …but not the opportunities' own pricing
+      // Search never shows a price.
+      const s = JSON.stringify(await db.query("select * from public.search_quotes('QUO-8101', 20)"));
+      expect(s).toContain("QUO-8101 · CCTV upgrade 40 cameras");
+      expect(s).not.toMatch(/250|12300|14206/);
+    });
+  });
+
+  it("changes only through the quote functions, by people who may change the quote; money keys need their grants", async () => {
+    const own = `(select current_revision_id from public.quotes where number = 8102)`;
+    const sec = `(select id from public.quote_sections where revision_id = ${own} limit 1)`;
+    const line = (extra: string) =>
+      `select public.quote_save(${own}, (select version from public.quote_revisions where id = ${own}), jsonb_build_object('lines', jsonb_build_array(jsonb_build_object('id', '80000000-0000-4000-8000-00000000d001', 'section_id', ${sec}, 'description', 'Intercom', 'qty', 2${extra}))))`;
+    await withSetup(`${world} ${grant(USERS.manager, "opportunity.view", "category", "cctv")}`, USERS.manager, async (db) => {
+      expect(await db.fails(`insert into public.quote_lines (id, quote_id, revision_id, section_id) select gen_random_uuid(), quote_id, revision_id, id from public.quote_sections limit 1`)).toMatch(/permission denied/);
+      expect(await db.fails("update public.quotes set title = 'x'")).toMatch(/permission denied/);
+      expect(await db.fails(`select public.quote_save(${rev(8101)}, 2, '{"lines": []}')`)).toMatch(/can't change this quote/); // sees it, may not change it
+      expect(await db.fails(line(""))).toBeNull(); // their own: the work and quantities, no money
+      expect(await db.fails(line(", 'unit_sell', 100"))).toMatch(/needs a pricing grant/);
+      expect(await db.fails(line(", 'unit_cost', 60"))).toMatch(/cost grant/);
+      expect(await db.fails(`select public.quote_save(${own}, 1, '{}')`)).toMatch(/Someone else changed this quote \(Mark/); // stale version
+      expect(await db.fails(`select public.quote_create('${O2}')`)).toMatch(/doesn't exist/);
+    });
+    await withSetup(`${world} ${grant(USERS.manager, "pricing.edit", "module", "quotes")} ${grant(USERS.manager, "pricing.view", "module", "quotes")}`, USERS.manager, async (db) => {
+      expect(await db.fails(line(", 'unit_sell', 100, 'discount_pct', 12.5"))).toBeNull();
+      expect(await db.query<Row>("select unit_sell, discount_pct from public.quote_line_prices")).toEqual([{ unit_sell: "100.00", discount_pct: "12.50" }]);
+      // Leaving the price keys out keeps the price.
+      expect(await db.fails(line(""))).toBeNull();
+      expect(await db.query<Row>("select unit_sell from public.quote_line_prices")).toEqual([{ unit_sell: "100.00" }]);
+    });
+    // A CRM viewer reads, never changes or adds.
+    await withSetup(`${world} ${grantModule(USERS.tech1, "viewer")} ${grant(USERS.tech1, "opportunity.view", "module", "opportunities")} ${grant(USERS.tech1, "quote.edit", "module", "quotes")}`, USERS.tech1, async (db) => {
+      expect(await nums(db)).toEqual([8101, 8102]);
+      expect(await db.fails(`select public.quote_save(${rev(8101)}, 2, '{}')`)).toMatch(/can't change this quote/);
+      expect(await db.fails(`select public.quote_create('${O1}')`)).toMatch(/can't add a quote/);
+    });
+    // quote.edit lets a CRM agent change a quote they only see.
+    await withSetup(`${world} ${grant(USERS.manager, "opportunity.view", "category", "cctv")} ${grant(USERS.manager, "quote.edit", "category", "cctv")}`, USERS.manager, async (db) => {
+      expect(await db.fails(`select public.quote_save(${rev(8101)}, 2, '{"revision": {"intro": "Dear Sir"}}')`)).toBeNull();
+    });
+  });
+
+  it("a locked revision never changes; New revision copies everything (money included) and becomes the draft", async () => {
+    await withSetup(world, USERS.admin, async (db) => {
+      const [{ id: q }] = await db.query<Row>("select id from public.quotes where number = 8101");
+      const [{ a }] = await db.query<Row>(`select current_revision_id as a from public.quotes where id = '${q}'`);
+      await db.query(`select public.quote_new_revision('${q}', 'Fewer cameras')`);
+      expect(await db.query<Row>(`select rev, status, frozen_at is not null as locked from public.quote_revisions where quote_id = '${q}' order by seq`)).toEqual([
+        { rev: "A", status: "superseded", locked: true },
+        { rev: "B", status: "draft", locked: false },
+      ]);
+      const b = `(select current_revision_id from public.quotes where id = '${q}')`;
+      expect(await count(db, `select 1 from public.quote_lines where revision_id = ${b}`)).toBe(3);
+      expect(await count(db, `select 1 from public.quote_line_prices where revision_id = ${b}`)).toBe(2);
+      expect(await count(db, `select 1 from public.quote_line_costs where revision_id = ${b}`)).toBe(2);
+      expect(((await db.query<Row>(`select public.quote_totals(${b}) as t`))[0].t as { options: Row[] }).options[0].sell_excl).toBe(12300);
+      expect(await db.fails(`select public.quote_save('${a}', 2, '{"lines": []}')`)).toMatch(/Revision A is locked/);
+      await db.query("reset role"); // even the database owner can't change it
+      expect(await db.fails(`update public.quote_lines set qty = 1 where revision_id = '${a}'`)).toMatch(/locked/);
+      expect(await db.fails(`delete from public.quote_line_prices where revision_id = '${a}'`)).toMatch(/locked/);
+      expect(await db.fails(`update public.quote_revisions set intro = 'x' where id = '${a}'`)).toMatch(/locked/);
+      expect(await db.fails(`delete from public.quotes where id = '${q}'`)).toMatch(/locked revision — withdraw it instead/);
+    });
+  });
+
+  it("from a client: the opportunity is made at stage Quote; a closed opportunity can't be quoted; withdraw and reopen", async () => {
+    await withSetup(world, USERS.manager, async (db) => {
+      const [{ q }] = await db.query<Row>(`select public.quote_create_for_client('${ACME}', 'Intercom upgrade', '${SITE}') as q`);
+      const [o] = await db.query<Row>(`select o.stage, o.owner_id, o.customer_id, o.site_id from public.quotes x join public.crm_opportunities o on o.id = x.opportunity_id where x.id = '${q}'`);
+      expect(o).toEqual({ stage: "quote", owner_id: USERS.manager, customer_id: ACME, site_id: SITE });
+      expect(await db.fails(`select public.quote_create_for_client('${ACME}', 'Wrong site', '${OTHER_SITE}')`)).toMatch(/isn't this client's/);
+      expect(await db.fails(`select public.quote_set_status('${q}', 'withdrawn', 'Client went elsewhere')`)).toBeNull();
+      expect(await db.fails(`select public.quote_save((select current_revision_id from public.quotes where id = '${q}'), 1, '{}')`)).toMatch(/withdrawn — reopen/);
+      expect(await db.fails(`select public.quote_set_status('${q}', 'accepted')`)).toMatch(/withdrawn or reopened/);
+      expect(await db.fails(`select public.quote_set_status('${q}', 'draft')`)).toBeNull();
+      expect(await db.query<Row>(`select kind from public.quote_events where quote_id = '${q}' order by kind`)).toEqual([{ kind: "created" }, { kind: "reopened" }, { kind: "withdrawn" }]);
+    });
+    await withSetup(`${world} update public.crm_opportunities set stage = 'lost', outcome_reason = 'price' where id = '${O2}';`, USERS.admin, async (db) => {
+      expect(await db.fails(`select public.quote_create('${O2}')`)).toMatch(/closed — reopen it to quote/);
+    });
+    await withSetup(world, USERS.tech2, async (db) => expect(await db.fails(`select public.quote_create_for_client('${ACME}', 'x')`)).toMatch(/can't add quotes/));
+  });
+
+  it("VAT rates and thresholds: CRM reads, administrators change (audited); history and audit never hold amounts", async () => {
+    await withSetup(world, USERS.manager, async (db) => {
+      expect((await db.query<Row>("select code from public.vat_rates order by position")).map((r) => r.code)).toEqual(["S18", "R7", "R5", "Z0", "EX", "RC"]);
+      expect(await db.query<Row>("select max_discount_pct, min_margin_pct, approval_above_value from public.quote_thresholds")).toEqual([
+        { max_discount_pct: "10.00", min_margin_pct: "20.00", approval_above_value: "50000.00" },
+      ]);
+      expect(await db.query("update public.vat_rates set rate = 1 where code = 'S18' returning 1")).toEqual([]);
+    });
+    await withSetup(world, USERS.admin, async (db) => {
+      await db.query("update public.quote_thresholds set max_discount_pct = 12");
+      expect(await db.fails("update public.vat_rates set rate = 5 where code = 'EX'")).toMatch(/vat_rates_no_tax/);
+      await db.query("reset role");
+      expect(await count(db, "select 1 from public.audit_log where entity = 'quote threshold'")).toBe(1);
+      const audit = JSON.stringify(await db.query("select title, changes from public.audit_log where entity in ('quote', 'quote revision')"));
+      expect(audit).toContain("QUO-8101");
+      expect(audit).not.toMatch(/250|12300|180|8960/);
+      expect(JSON.stringify(await db.query("select * from public.quote_events"))).not.toMatch(/250|12300|180/);
+    });
   });
 });

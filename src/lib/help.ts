@@ -207,6 +207,72 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "quotes",
+    title: "Quotes: lines, options and revisions",
+    icon: "FileText",
+    summary: "Start a quote for an opportunity, build its sections and lines, add options, VAT and payment milestones, and lock a revision before changing it.",
+    where: "Menu → CRM → Quotes",
+    minRole: "manager",
+    guides: [
+      {
+        title: "Start a quote",
+        steps: [
+          "Press **New quote** on Quotes (or **+ Create → Quote**, **New quote** on an opportunity or a client, or **Price as a quote** on an accepted tender).",
+          "Choose **An opportunity** already in the Pipeline — or **A client**: then the opportunity is made for you at stage **Quoted**, so the pipeline stays complete.",
+          "The quote starts as **QUO-1001 rev A**, with a **Base** option and one section, **Works**. It is valid for 30 days unless you change the date.",
+        ],
+      },
+      {
+        title: "Add lines (computer)",
+        steps: [
+          "Each section is a grid: **Type**, **Description**, **Qty**, **Unit**, **Unit price** (excl. VAT), **Disc %**, **VAT**, the line **Total** and, if you may see costs, **Unit cost**.",
+          "**Enter** moves to the same column on the next line (a new line after the last); **Shift+Enter** moves up. **Alt+↑ / Alt+↓** moves the line you are on (or **⋯ → Move up / down**); the arrows by a section's title move the section.",
+          "**Paste from Excel**: copy rows with the columns Description, Qty, Unit, Price, Cost and paste them into a description cell — one line per row.",
+          "**⋯** opens the line's details: supplier, duplicate, and **Show this line on the customer's quote** (off: counted in the total but not listed).",
+        ],
+      },
+      {
+        title: "Add lines (phone)",
+        steps: [
+          "Each line is a card — tap it to edit everything. **+ Line** adds one and opens it; **Note** adds a line of text without a price.",
+          "The option's total including VAT stays at the bottom of the screen.",
+        ],
+      },
+      {
+        title: "Options, VAT and totals",
+        steps: [
+          "The tabs above the sections are the **options**: the **Base**, **alternatives** (instead of the Base) and **optional add-ons** (on top of it). **+ Option** adds one; change its name and kind above its sections.",
+          "VAT is **18% by default**. Change the quote's default under **Details & terms**, or a line's VAT in its VAT column: 7%, 5%, 0%, exempt or reverse charge. VAT is worked out per rate on the total at that rate, to the cent. The rates and rounding are provisional until the accountant signs them off.",
+          "The totals panel shows excl. VAT, VAT by rate and incl. VAT, and — with cost access — cost and margin. It warns about a discount over 10%, a margin under 20% and a value over €50,000 excl. VAT (provisional; approval comes with sending).",
+        ],
+      },
+      {
+        title: "Details, terms and payment",
+        steps: [
+          "**Details & terms** holds the title, owner, site, contact, valid-until date, how prices appear on the quote, the introduction, scope, exclusions, assumptions and terms.",
+          "Add **payment milestones** as percentages (deposit, on delivery, on completion…); it shows when they add up to 100%.",
+        ],
+      },
+      {
+        title: "Saving, revisions and withdrawing",
+        steps: [
+          "The quote **saves by itself** a moment after each change (**Saved** at the top). If someone else saved it first, it stops and asks you to **Reload** — nothing is overwritten.",
+          "**New revision** locks the current revision for good (rev A → rev B) and copies everything into the new one, which you then edit. Locked revisions are under **History → Revisions** and can be opened but never changed.",
+          "**Withdraw** moves a quote to the Withdrawn list; **Reopen** brings it back.",
+        ],
+      },
+      {
+        title: "Who sees what",
+        steps: [
+          "You see a quote if you see its opportunity. Tender-only and external accounts never see quotes.",
+          "Customer prices and totals need **See pricing** (and **Change pricing** to change them); **cost, margin and supplier** need **See costs & margin** — Admin → Access rights, for all quotes, all opportunities, a category, a client or a team. Without them the columns aren't there at all.",
+          "Changing a quote is for CRM agents and managers who may change its opportunity, the quote's owner, or people with **Change quotes**. History and the audit log never hold amounts.",
+          "Sending to the customer, PDFs, approval and the customer's answer come in the next steps.",
+        ],
+      },
+    ],
+  },
+  {
     id: "crm",
     title: "CRM: clients, notes and follow-ups",
     icon: "Handshake",

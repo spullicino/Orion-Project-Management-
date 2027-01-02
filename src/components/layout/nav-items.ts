@@ -69,12 +69,12 @@ export function secondaryNav(role: AppRole, aftersales = false, crm = false): Na
   );
 }
 
-/** CRM (database update 0076): its own menu group. Quotes isn't built yet (last, with a "Later" tag). */
+/** CRM (database update 0076): its own menu group. Quotes: database update 0080 (before it, the page says so). */
 export const CRM_ITEMS: NavItem[] = [
   { href: "/crm", label: "Pipeline", icon: ChartNoAxesColumn, description: "Opportunities from lead to won, and the forecast" },
   { href: "/tenders", label: "Tenders", icon: Gavel, description: "Tenders from e-PPS: decide, bid and record the result" },
   { href: "/crm/follow-ups", label: "Follow-ups", icon: BellRing, description: "Calls and emails to make, by due date" },
-  { href: "/crm/quotes", label: "Quotes", icon: FileText, description: "Coming later", later: true },
+  { href: "/crm/quotes", label: "Quotes", icon: FileText, description: "Quotes for opportunities: lines, options and revisions" },
 ];
 /** CRM setup: Data quality (CRM managers) and Work categories (everyone with CRM; administrators edit). */
 export const DATA_QUALITY_ITEM: NavItem = { href: "/crm/data-quality", label: "Data quality", icon: ShieldAlert, description: "Duplicates and gaps to fix, client by client" };
@@ -226,7 +226,7 @@ export function moreGroups(a: Access): MoreGroup[] {
 }
 
 /** An action in + Create (phone sheet, computer menu and Ctrl K), linking to the existing create flow. */
-export type CreateAction = { key: "task" | "ticket" | "daily" | "material" | "visit" | "project" | "customer" | "follow_up" | "opportunity" | "tender"; label: string; description: string; href: string; icon: LucideIcon };
+export type CreateAction = { key: "task" | "ticket" | "daily" | "material" | "visit" | "project" | "customer" | "follow_up" | "opportunity" | "quote" | "tender"; label: string; description: string; href: string; icon: LucideIcon };
 
 /** + Create in three groups (24E): Work · CRM · Operations, in the order the actions come. */
 const CREATE_GROUP: Record<CreateAction["key"], "work" | "crm" | "operations"> = {
@@ -238,6 +238,7 @@ const CREATE_GROUP: Record<CreateAction["key"], "work" | "crm" | "operations"> =
   customer: "crm",
   follow_up: "crm",
   opportunity: "crm",
+  quote: "crm",
   tender: "crm",
   material: "operations",
 };
@@ -312,6 +313,15 @@ export function createActions(a: Access, opts: { pathname?: string; desktop?: bo
       description: ctx.customerId ? "For this client" : "A lead, enquiry or quote to win",
       href: ctx.customerId ? `/crm?new=1&client=${ctx.customerId}` : "/crm?new=1",
       icon: ChartNoAxesColumn,
+    });
+  // CRM: a new quote (for this client on its page; it always belongs to an opportunity). Database update 0080.
+  if (a.crm && (opts.desktop || ctx.customerId))
+    out.push({
+      key: "quote",
+      label: "Quote",
+      description: ctx.customerId ? "For this client" : "For an opportunity or a client",
+      href: ctx.customerId ? `/crm/quotes/new?client=${ctx.customerId}` : "/crm/quotes/new",
+      icon: FileText,
     });
   // CRM: a tender added by hand (people who may add tenders; most come from Scott's e-PPS list).
   if (a.crm && a.tenderCreate && opts.desktop) out.push({ key: "tender", label: "Tender", description: "Add one by hand (most come from the e-PPS list)", href: "/tenders?new=1", icon: Gavel });

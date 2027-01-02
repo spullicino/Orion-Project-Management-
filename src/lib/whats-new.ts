@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-08-quotes-builder",
+    date: "2027-01-08",
+    title: "🧾 Quotes: build a quote for an opportunity",
+    body: "CRM → Quotes is live. Start a quote from an opportunity, a client or a tender — it always belongs to an opportunity. Add sections and lines (material, labour, subcontract, equipment, provisional sums, notes) in a spreadsheet grid on a computer — Enter moves down, and you can paste rows straight from Excel — or as cards on a phone. Offer a Base with alternatives and optional add-ons, set VAT per line (18% by default), payment milestones, exclusions and terms. It saves by itself. Customer prices are only shown with a pricing grant, and cost and margin only with the new See costs & margin grant. New revision locks the current one (rev A, B…) for good. Sending, approval and PDFs come next.",
+    help: "/help#quotes",
+    minRole: "manager",
+  },
+  {
     id: "2027-01-07-crm-polish",
     date: "2027-01-07",
     title: "🧭 CRM: easier to find, quicker to act",

@@ -4,8 +4,10 @@ import { SKIP_OFFLINE_META } from "@/lib/access/account";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { OpportunityView } from "@/components/crm/opportunity-view";
+import { QuotesCard } from "@/components/crm/quotes-card";
 import { PageHeader } from "@/components/layout/page-header";
 import { loadOpportunity, pipelineReady } from "@/lib/data/opportunities";
+import { loadQuotes, quotesReady } from "@/lib/data/quotes";
 import { requireCrm } from "@/lib/modules";
 import { oppRef } from "@/lib/opportunities";
 import { createClient } from "@/lib/supabase/server";
@@ -23,6 +25,9 @@ export default async function OpportunityPage({ params, searchParams }: { params
   // Not there, or not one this person may see: the same answer either way.
   if (!data) notFound();
   const { opp } = data;
+  // Quotes (database update 0080): only once it's in.
+  const quotes = (await quotesReady()) ? await loadQuotes(supabase, { opportunity: id }) : null;
+  const open = opp.stage !== "won" && opp.stage !== "lost";
   const categoryNames = Object.fromEntries(data.categories.map((c) => [c.id, c.name]));
   return (
     <>
@@ -48,6 +53,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
         nowMs={nowMs()}
         openClose={sp.close === "1"}
       />
+      {quotes && <QuotesCard className="mt-5" quotes={quotes} newHref={data.rights.edit && open ? `/crm/quotes/new?opportunity=${opp.id}` : null} />}
     </>
   );
 }
