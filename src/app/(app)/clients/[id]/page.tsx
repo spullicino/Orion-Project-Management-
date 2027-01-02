@@ -71,6 +71,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           people,
           openLog: ACTIVITY_KINDS.some((k) => k.value === sp.log) ? (sp.log as ActivityKind) : null,
           pipeline: await pipelineReady(),
+          ...(await loadClientExtras(supabase, id)),
         }
       : null;
 
@@ -90,4 +91,16 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       crm={crm}
     />
   );
+}
+
+/** 24E: this client's opportunities (the ones the database lets this person see) and possible duplicates. */
+async function loadClientExtras(supabase: Awaited<ReturnType<typeof createClient>>, id: string): Promise<Pick<CrmView, "opportunities" | "duplicates">> {
+  const [opps, dupes] = await Promise.all([
+    supabase.from("crm_opportunities").select("id, number, title, stage, next_action, next_action_at").eq("customer_id", id).order("updated_at", { ascending: false }).limit(20),
+    supabase.rpc("crm_duplicate_candidates", { p_limit: 200 }),
+  ]);
+  const duplicates = ((dupes.error ? [] : (dupes.data ?? [])) as { a: string; a_name: string; b: string; b_name: string; reasons: string[] }[])
+    .filter((d) => d.a === id || d.b === id)
+    .map((d) => (d.a === id ? { id: d.b, name: d.b_name, reasons: (d.reasons ?? []).join(", ") } : { id: d.a, name: d.a_name, reasons: (d.reasons ?? []).join(", ") }));
+  return { opportunities: opps.error ? [] : ((opps.data ?? []) as NonNullable<CrmView["opportunities"]>), duplicates };
 }

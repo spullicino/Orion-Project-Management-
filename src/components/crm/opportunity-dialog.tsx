@@ -11,10 +11,11 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { isoToMaltaLocal } from "@/lib/crm";
-import { SOURCES, type Opportunity } from "@/lib/opportunities";
+import { isOpen, foldClient, similarClients, SOURCES, STAGES, type Opportunity } from "@/lib/opportunities";
 
 type Named = { id: string; name: string };
-export type OpportunityFormLists = { customers: Named[]; categories: Named[]; teams: Named[]; people: Named[] };
+export type OpportunityFormLists = { customers: Named[]; categories: (Named & { owner_id?: string | null })[]; teams: Named[]; people: Named[] };
+
 
 /** New or edit: who it's for (a client, or a prospect's details), the work, owner and team, close date, next action. */
 export function OpportunityDialog({
@@ -54,7 +55,10 @@ export function OpportunityDialog({
     next_action_at: isoToMaltaLocal(opp?.next_action_at),
     published_estimate: opp?.published_estimate != null ? String(opp.published_estimate) : "",
     notes: opp?.notes ?? "",
+    stage: "",
   });
+  const [clientQ, setClientQ] = useState("");
+  const [more, setMore] = useState(!!opp);
   const [prospect, setProspect] = useState(!f.customer_id);
   const [sites, setSites] = useState<Named[]>(initialSites);
   const [contacts, setContacts] = useState<Named[]>(initialContacts);
@@ -151,24 +155,62 @@ export function OpportunityDialog({
             </div>
             {prospect ? (
               <div className="grid gap-3 sm:grid-cols-2">
-                {field("Company or person", <Input value={f.prospect_name} onChange={set("prospect_name")} maxLength={160} />, "Becomes a client when you convert it.")}
+                <div className="grid gap-1 sm:col-span-2">
+                  {field("Company or person", <Input value={f.prospect_name} onChange={set("prospect_name")} maxLength={160} />, "Becomes a client when you convert it.")}
+                  {similarClients(f.prospect_name, lists.customers).map((c) => (
+                    <p key={c.id} className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100" role="status" data-prospect-duplicate>
+                      Already a client: <b>{c.name}</b>.{" "}
+                      <button type="button" className="min-h-11 font-medium underline underline-offset-2" onClick={() => (setProspect(false), setF((x) => ({ ...x, customer_id: c.id, prospect_name: "" })))}>
+                        Use {c.name}
+                      </button>
+                    </p>
+                  ))}
+                </div>
                 {field("Contact name", <Input value={f.prospect_contact} onChange={set("prospect_contact")} maxLength={160} />)}
                 {field("Phone", <Input type="tel" inputMode="tel" value={f.prospect_phone} onChange={set("prospect_phone")} maxLength={40} />)}
                 {field("Email", <Input type="email" inputMode="email" value={f.prospect_email} onChange={set("prospect_email")} maxLength={254} />)}
               </div>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
-                {field(
-                  "Client",
-                  <NativeSelect value={f.customer_id} onChange={(e) => setF((x) => ({ ...x, customer_id: e.target.value, site_id: "", contact_id: "" }))}>
-                    <option value="">Choose…</option>
-                    {lists.customers.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </NativeSelect>,
-                )}
+                <div className="grid gap-1 text-sm font-medium sm:col-span-2" data-client-picker>
+                  <span id="opp-client-label">Client</span>
+                  {f.customer_id ? (
+                    <div className="flex min-h-11 items-center gap-2 rounded-lg border px-3">
+                      <span className="min-w-0 flex-1 truncate" data-client-chosen>
+                        {lists.customers.find((c) => c.id === f.customer_id)?.name ?? "Chosen client"}
+                      </span>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setF((x) => ({ ...x, customer_id: "", site_id: "", contact_id: "" }))}>
+                        Change
+                      </Button>
+                    </div>
+                  ) : (
+                    <>
+                      <Input type="search" value={clientQ} onChange={(e) => setClientQ(e.target.value)} placeholder="Search clients by name" aria-labelledby="opp-client-label" autoComplete="off" data-client-search />
+                      {clientQ.trim().length >= 1 && (
+                        <ul className="grid max-h-48 overflow-y-auto rounded-lg border" aria-label="Matching clients">
+                          {lists.customers
+                            .filter((c) => foldClient(c.name).includes(foldClient(clientQ)))
+                            .slice(0, 8)
+                            .map((c) => (
+                              <li key={c.id}>
+                                <button type="button" className="flex min-h-11 w-full items-center px-3 text-left font-normal hover:bg-accent" onClick={() => (setF((x) => ({ ...x, customer_id: c.id, site_id: "", contact_id: "" })), setClientQ(""))}>
+                                  {c.name}
+                                </button>
+                              </li>
+                            ))}
+                          {!lists.customers.some((c) => foldClient(c.name).includes(foldClient(clientQ))) && (
+                            <li className="p-3 font-normal text-muted-foreground">
+                              No client called that.{" "}
+                              <button type="button" className="min-h-11 text-primary underline-offset-2 hover:underline" onClick={() => (setProspect(true), setF((x) => ({ ...x, prospect_name: clientQ.trim() })))}>
+                                Add “{clientQ.trim()}” as a new prospect
+                              </button>
+                            </li>
+                          )}
+                        </ul>
+                      )}
+                    </>
+                  )}
+                </div>
                 {field(
                   "Site (optional)",
                   <NativeSelect value={f.site_id} onChange={set("site_id")} disabled={!f.customer_id}>
@@ -195,6 +237,18 @@ export function OpportunityDialog({
             )}
           </fieldset>
 
+          {(() => {
+            const cat = lists.categories.find((c) => c.id === f.category_id);
+            const sug = cat?.owner_id && cat.owner_id !== f.owner_id ? lists.people.find((p) => p.id === cat.owner_id) : null;
+            return sug ? (
+              <p className="rounded-lg bg-muted p-2 text-sm" data-owner-suggestion>
+                {cat!.name} is owned by <b>{sug.name}</b>.{" "}
+                <button type="button" className="min-h-11 font-medium text-primary underline-offset-2 hover:underline" onClick={() => setF((x) => ({ ...x, owner_id: sug.id }))}>
+                  Make {sug.name} the owner
+                </button>
+              </p>
+            ) : null;
+          })()}
           <div className="grid gap-3 sm:grid-cols-2">
             {field(
               "Owner",
@@ -206,6 +260,28 @@ export function OpportunityDialog({
                 ))}
               </NativeSelect>,
             )}
+          </div>
+          {/* Next action and when, together. */}
+          <fieldset className="grid gap-3 rounded-xl border p-3 sm:grid-cols-2">
+            <legend className="px-1 text-sm font-medium">Next action</legend>
+            {field("What", <Input value={f.next_action} onChange={set("next_action")} maxLength={200} placeholder="e.g. Book the site survey" />)}
+            {field("When (Malta time)", <Input type="datetime-local" value={f.next_action_at} onChange={set("next_action_at")} disabled={!f.next_action.trim()} />)}
+          </fieldset>
+          <details open={more} onToggle={(e) => setMore((e.target as HTMLDetailsElement).open)} className="rounded-xl border" data-opp-more>
+            <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-medium">More details (optional)</summary>
+            <div className="grid gap-3 border-t p-3 sm:grid-cols-2">
+            {!opp &&
+              field(
+                "Starting stage",
+                <NativeSelect value={f.stage} onChange={set("stage")} data-opp-stage>
+                  <option value="">Lead</option>
+                  {STAGES.filter((x) => x.key !== "lead" && isOpen(x.key)).map((x) => (
+                    <option key={x.key} value={x.key}>
+                      {x.label}
+                    </option>
+                  ))}
+                </NativeSelect>,
+              )}
             {field(
               "Team (optional)",
               <NativeSelect value={f.team_id} onChange={set("team_id")}>
@@ -219,18 +295,17 @@ export function OpportunityDialog({
               "The team's members see and work on it.",
             )}
             {field("Expected close", <Input type="date" value={f.expected_close} onChange={set("expected_close")} />)}
-            {opp && field("Probability %", <Input type="number" inputMode="numeric" min={0} max={100} value={f.probability} onChange={set("probability")} />, "Set by the stage; change it if you know better.")}
-            {field(
-              "Published estimate (€, optional)",
-              <Input inputMode="decimal" value={f.published_estimate} onChange={set("published_estimate")} maxLength={20} placeholder="From the tender notice" />,
-              "The public figure in a tender — not our price.",
-            )}
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {field("Next action", <Input value={f.next_action} onChange={set("next_action")} maxLength={200} placeholder="e.g. Book the site survey" />)}
-            {field("When (Malta time)", <Input type="datetime-local" value={f.next_action_at} onChange={set("next_action_at")} disabled={!f.next_action.trim()} />)}
-          </div>
-          {field("Notes", <Textarea value={f.notes} onChange={set("notes")} maxLength={8000} rows={3} />)}
+            {field("Probability %", <Input type="number" inputMode="numeric" min={0} max={100} value={f.probability} onChange={set("probability")} placeholder="From the stage" />, "Set by the stage; change it if you know better.")}
+            {/* 24E: the published estimate belongs to tenders only. */}
+            {(f.source === "tender" || f.published_estimate !== "") &&
+              field(
+                "Published estimate (€, optional)",
+                <Input inputMode="decimal" value={f.published_estimate} onChange={set("published_estimate")} maxLength={20} placeholder="From the tender notice" />,
+                "The public figure in a tender — not our price.",
+              )}
+            <div className="sm:col-span-2">{field("Notes", <Textarea value={f.notes} onChange={set("notes")} maxLength={8000} rows={3} />)}</div>
+            </div>
+          </details>
           {error && (
             <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
               {error}

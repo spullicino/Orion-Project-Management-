@@ -3,7 +3,8 @@ import { DataQualityTabs } from "@/components/crm/data-quality-tabs";
 import { MergeCompare, MergeHistory, QualityQueue } from "@/components/crm/data-quality-view";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { loadDataQuality, loadMergePair, loadMerges } from "@/lib/data/crm";
+import { loadCrmPeople, loadDataQuality, loadMergePair, loadMerges } from "@/lib/data/crm";
+import { qualityByClient } from "@/lib/crm";
 import { requireCrm } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 
@@ -16,11 +17,11 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const supabase = await createClient();
   const comparing = sp.a && sp.b && UUID.test(sp.a) && UUID.test(sp.b) && sp.a !== sp.b;
-  const [queue, merges, pair] = await Promise.all([loadDataQuality(supabase), loadMerges(supabase), comparing ? loadMergePair(supabase, sp.a!, sp.b!) : Promise.resolve(null)]);
+  const [queue, merges, pair, people] = await Promise.all([loadDataQuality(supabase), loadMerges(supabase), comparing ? loadMergePair(supabase, sp.a!, sp.b!) : Promise.resolve(null), loadCrmPeople(supabase)]);
   const tab = sp.tab === "merges" ? "merges" : "queue";
   return (
     <>
-      <PageHeader title="Data quality" description="Clients with gaps, possible duplicates, and merges — so everyone works from one clean list." />
+      <PageHeader title="Data quality" description="Client by client: possible duplicates first, then missing contacts, owners and types — with what was found. Tick clients to set an owner or type at once." />
       {!queue.ok && (
         <Alert variant="destructive" className="mb-4">
           <AlertDescription>The queue couldn&apos;t be loaded. Refresh to try again.</AlertDescription>
@@ -33,8 +34,8 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
             <AlertDescription>One of those clients no longer exists, or was already merged.</AlertDescription>
           </Alert>
         )}
-        <DataQualityTabs tab={tab} counts={{ queue: queue.items.length, merges: merges.filter((m) => !m.undone_at).length }} />
-        {tab === "queue" ? <QualityQueue items={queue.items} /> : <MergeHistory merges={merges} />}
+        <DataQualityTabs tab={tab} counts={{ queue: qualityByClient(queue.items).clients.length, merges: merges.filter((m) => !m.undone_at).length }} />
+        {tab === "queue" ? <QualityQueue items={queue.items} people={people} /> : <MergeHistory merges={merges} />}
       </div>
     </>
   );

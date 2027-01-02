@@ -26,7 +26,7 @@ export type PipelineData = {
   pricing: Record<string, Pricing>;
   customers: Named[];
   customerNames: Record<string, string>;
-  categories: Named[];
+  categories: (Named & { owner_id?: string | null })[];
   teams: Named[];
   people: Person[];
   rights: PipelineRights;
@@ -59,7 +59,7 @@ export async function loadPipeline(supabase: Db): Promise<PipelineData> {
     pricing,
     customers: (customers.data ?? []) as Named[],
     customerNames,
-    categories: categories.filter((c) => !c.archived_at).map((c) => ({ id: c.id, name: c.name })),
+    categories: categories.filter((c) => !c.archived_at).map((c) => ({ id: c.id, name: c.name, owner_id: c.owner_id })),
     teams: (teams.data ?? []) as Named[],
     people,
     rights: (rights.data as PipelineRights | null) ?? { crm: true, add: false, admin: false, export: false, pricing: false },

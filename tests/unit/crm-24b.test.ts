@@ -336,7 +336,7 @@ describe("Integrations", () => {
   it("help and what's new", () => {
     // Near the top (24C's Tender Inbox entry is above it).
     const i = WHATS_NEW.findIndex((w) => w.id === "2027-01-04-pipeline");
-    expect(i).toBeLessThan(3);
+    expect(i).toBeLessThan(4);
     expect(WHATS_NEW[i].help).toBe("/help#pipeline");
     expect(HELP_TOPICS.some((t) => t.id === "pipeline")).toBe(true);
   });

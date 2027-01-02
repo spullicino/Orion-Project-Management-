@@ -1,7 +1,7 @@
 // What Ctrl K / ⌘K shows: create actions, places, your assigned work, recent and search results.
 import { isOpenTask } from "@/lib/board";
 import { ticketRef } from "@/lib/aftersales";
-import { fold, groupHits, looksLikeCode, type SearchHit, type SearchKind } from "@/lib/search";
+import { exactRef, fold, groupHits, looksLikeCode, type SearchHit, type SearchKind } from "@/lib/search";
 import { TICKET_STATUS } from "@/lib/status";
 import type { MyTask } from "@/types/board";
 
@@ -18,7 +18,7 @@ export type PaletteDest = { href: string; label: string; description?: string };
 /** "Ticket", "Task"… shown beside mixed results (Recent, Assigned to me). */
 export const KIND_LABEL: Record<SearchKind, string> = {
   ticket: "Ticket",
-  customer: "Customer",
+  customer: "Client",
   site: "Site",
   contact: "Contact",
   project: "Project",
@@ -26,6 +26,7 @@ export const KIND_LABEL: Record<SearchKind, string> = {
   material: "Material request",
   opportunity: "Opportunity",
   tender: "Tender",
+  follow_up: "Follow-up",
   help: "Help",
 };
 
@@ -91,6 +92,9 @@ export function paletteSections(o: {
     const p = groups.findIndex((g) => g.key === "projects");
     if (looksLikeCode(q) && p > 0 && groups[p].hits[0].score >= 0.9 && !(groups[0].hits[0]?.score >= 2)) groups.unshift(...groups.splice(p, 1));
     for (const g of groups) out.push({ key: g.key, label: g.label, items: g.hits.map(record) });
+    // 24E: an exact reference (TND-101, OPP-12, OGT-1024) opens at the top — above Create and Go to.
+    const ref = exactRef(q) ? out.findIndex((s) => s.items[0]?.type === "record" && s.items[0].hit.score >= 3) : -1;
+    if (ref > 0) out.unshift(...out.splice(ref, 1));
   }
   return out.filter((s) => s.items.length);
 }

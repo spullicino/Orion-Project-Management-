@@ -1,5 +1,7 @@
 "use server";
 
+import { defaultProbability } from "@/lib/opportunities";
+
 import { revalidatePath } from "next/cache";
 import { requireActiveProfile } from "@/lib/auth/session";
 import { canEditCrm } from "@/lib/crm";
@@ -54,7 +56,7 @@ export async function saveOpportunity(input: unknown): Promise<Result<{ id: stri
   if (!me) return fail(NO_CRM);
   const parsed = opportunitySchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { id, published_estimate, next_action_at, ...v } = parsed.data;
+  const { id, published_estimate, next_action_at, stage, ...v } = parsed.data;
   const when = toIso(next_action_at);
   if (next_action_at && !when) return fail("Choose when the next action is");
   const row = {
@@ -75,7 +77,7 @@ export async function saveOpportunity(input: unknown): Promise<Result<{ id: stri
   }
   const { data, error } = await supabase
     .from("crm_opportunities")
-    .insert({ ...row, owner_id: row.owner_id ?? me.id, created_by: me.id })
+    .insert({ ...row, ...(stage ? { stage, probability: row.probability ?? defaultProbability(stage) } : {}), owner_id: row.owner_id ?? me.id, created_by: me.id })
     .select("id, customer_id")
     .single();
   if (error) return fail(error);

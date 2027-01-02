@@ -23,6 +23,8 @@ import {
   CHANNELS,
   CONSENT_SOURCES,
   CONTACT_ROLES,
+  EDIT_ACCOUNT_EVENT,
+  LOG_ACTIVITY_EVENT,
   SITE_CONTACT_ROLES,
   TIMELINE_FILTERS,
   TIMELINE_KINDS,
@@ -79,7 +81,10 @@ export function AccountCard({
   people,
   customers,
   canEdit,
+  headerEdit = false,
 }: {
+  /** The page's Edit menu opens the editor (no second Edit button here). */
+  headerEdit?: boolean;
   account: CrmAccountView;
   parent: { id: string; name: string } | null;
   groupCompanies: { id: string; name: string }[];
@@ -88,6 +93,12 @@ export function AccountCard({
   canEdit: boolean;
 }) {
   const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (!canEdit) return;
+    const open = () => setEditing(true);
+    window.addEventListener(EDIT_ACCOUNT_EVENT, open);
+    return () => window.removeEventListener(EDIT_ACCOUNT_EVENT, open);
+  }, [canEdit]);
   const owner = people.find((p) => p.id === account.owner_id)?.name;
   const rows: [string, React.ReactNode][] = [
     ["Type", label(ACCOUNT_TYPES, account.account_type) ?? <span className="text-muted-foreground">Not set</span>],
@@ -101,7 +112,7 @@ export function AccountCard({
         <CardTitle className="flex items-center gap-2 text-base">
           <Building2 className="size-5 text-primary" aria-hidden /> Account
         </CardTitle>
-        {canEdit && (
+        {canEdit && !headerEdit && (
           <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
             <Pencil aria-hidden /> Edit
           </Button>
@@ -302,6 +313,7 @@ export function TimelineCard({
   level,
   nowMs,
   openLog,
+  headerActions = false,
   pipeline = false,
 }: {
   customerId: string;
@@ -315,6 +327,8 @@ export function TimelineCard({
   nowMs: number;
   /** ?log=follow_up (from + Create → Follow-up): open that form straight away. */
   openLog?: ActivityKind | null;
+  /** The page header already has + Follow-up and + Opportunity (24E): don't repeat them here. */
+  headerActions?: boolean;
   pipeline?: boolean;
 }) {
   const router = useRouter();
@@ -326,6 +340,13 @@ export function TimelineCard({
   const shown = useMemo(() => timeline.filter((e) => inFilter(e.kind, filter)), [timeline, filter]);
   const personName = (id: string | null) => (id === me ? "you" : (people.find((p) => p.id === id)?.name ?? "someone"));
 
+  // The page's + Follow-up (24E) opens the form here.
+  useEffect(() => {
+    if (!canEdit) return;
+    const open = (e: Event) => setAdding(((e as CustomEvent).detail as ActivityKind) ?? "follow_up");
+    window.addEventListener(LOG_ACTIVITY_EVENT, open);
+    return () => window.removeEventListener(LOG_ACTIVITY_EVENT, open);
+  }, [canEdit]);
   // Drop ?log= from the address so going back or refreshing doesn't open the form again.
   useEffect(() => {
     if (!openLog) return;
@@ -349,7 +370,7 @@ export function TimelineCard({
           <CardTitle className="flex items-center gap-2 text-base">
             <CalendarClock className="size-5 text-primary" aria-hidden /> Next action
           </CardTitle>
-          {canEdit && (
+          {canEdit && !headerActions && (
             <span className="flex flex-wrap justify-end gap-2">
               {pipeline && (
                 <Button size="sm" variant="outline" asChild>

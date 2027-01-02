@@ -15,12 +15,15 @@ import { cn, fullName } from "@/lib/utils";
 import type { Profile } from "@/types/database";
 import { activeHref, badgeText, createActions, railLabel, SIDEBAR_COOKIE, sidebarGroups, type NavItem } from "./nav-items";
 import { CreateMenu } from "./create-menu";
-import { CountBadge } from "./bottom-tabs";
+import { CountBadge, LaterTag } from "./bottom-tabs";
 import { SyncIndicator } from "@/components/sync/sync-centre";
 import { RefreshButton } from "@/components/pwa/refresh";
 import { SearchButton } from "./search";
 
-export type Badges = { newRequests: number; ticketCount: number; punchedIn: boolean; inboxActions: number; workOverdue: number };
+export type Badges = { newRequests: number; ticketCount: number; punchedIn: boolean; inboxActions: number; workOverdue: number; tendersToDecide: number; followUpsDue: number; dataQuality: number };
+/** The CRM badges (24E), null = not known this time. */
+export type CrmCounts = { tendersToDecide: number | null; followUpsDue: number | null; dataQuality: number | null };
+const NO_CRM: CrmCounts = { tendersToDecide: null, followUpsDue: null, dataQuality: null };
 
 /** What an item's badge counts, from data the app already loads (0: no badge). */
 function badgeFor(href: string, badges: Badges, notifications: number, unread: number): { count: number; label: string } | null {
@@ -30,6 +33,9 @@ function badgeFor(href: string, badges: Badges, notifications: number, unread: n
   if (href === "/aftersales") return { count: badges.ticketCount, label: "tickets for you" };
   if (href === "/inbox") return { count: badges.inboxActions, label: "decisions waiting for you" };
   if (href === "/work") return { count: badges.workOverdue, label: "overdue" };
+  if (href === "/tenders") return { count: badges.tendersToDecide, label: "tenders to decide" };
+  if (href === "/crm/follow-ups") return { count: badges.followUpsDue, label: "follow-ups overdue or due today" };
+  if (href === "/crm/data-quality") return { count: badges.dataQuality, label: "clients to fix" };
   return null;
 }
 
@@ -71,6 +77,7 @@ function NavLink({ item, active, badges, notifications, unread, collapsed, sourc
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
         // Collapsed: icons only — but on wide screens there's room for a short name under each (Prompt 15B).
         collapsed ? "justify-center px-0 2xl:h-auto 2xl:min-h-14 2xl:flex-col 2xl:gap-1 2xl:py-1.5" : "px-3",
+        item.later && !active && "opacity-70",
         active
           ? "bg-primary/10 font-semibold text-primary before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-full before:bg-primary"
           : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -83,13 +90,14 @@ function NavLink({ item, active, badges, notifications, unread, collapsed, sourc
       {collapsed ? (
         <>
           <span className="sr-only">{item.label}</span>
-          <span aria-hidden className="hidden max-w-full truncate px-1 text-center text-xs leading-tight 2xl:block" data-rail-label>
+          <span aria-hidden className="hidden max-w-full hyphens-auto break-words px-1 text-center text-xs leading-tight 2xl:block" data-rail-label>
             {railLabel(item.label)}
           </span>
         </>
       ) : (
         <span className="min-w-0 flex-1 truncate">{item.label}</span>
       )}
+      {!collapsed && item.later && <LaterTag />}
       {!collapsed && <ItemBadge href={item.href} badges={badges} notifications={notifications} unread={unread} collapsed={false} />}
     </Link>
   );
@@ -120,6 +128,8 @@ export function Sidebar({
   punchedIn = null,
   inboxActions = null,
   workOverdue = null,
+  crmCounts = NO_CRM,
+  tenderCreate = false,
   initialCollapsed = false,
 }: {
   profile: Profile;
@@ -130,18 +140,21 @@ export function Sidebar({
   aftersales?: boolean;
   /** Can use Time & Attendance. */
   attendance?: boolean;
-  /** The CRM module (database update 0076). */
-  crm?: boolean;
+  /** The CRM module (database update 0076): true/level, "manager" for CRM managers. */
+  crm?: boolean | "viewer" | "agent" | "manager";
   ticketCount?: number | null;
   punchedIn?: boolean | null;
   inboxActions?: number | null;
   workOverdue?: number | null;
+  crmCounts?: CrmCounts;
+  tenderCreate?: boolean;
   /** From the cookie: the menu was collapsed last time on this device. */
   initialCollapsed?: boolean;
 }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
-  const groups = sidebarGroups({ role: profile.role, aftersales, attendance, crm });
+  const crmManager = crm === "manager";
+  const groups = sidebarGroups({ role: profile.role, aftersales, attendance, crm: !!crm, crmManager });
   // While a clicked page loads, only it is lit (not it and the page you're leaving).
   const [going, setGoing] = useState<{ href: string; from: string } | null>(null);
   const current = litHref(pathname, groups.flatMap((g) => g.items.map((i) => i.href)), going);
@@ -157,6 +170,16 @@ export function Sidebar({
   const { count: notifications, source: notificationsSource, refresh: refreshNotifications } = useNotifications();
   const { unread, refresh: refreshUnread } = useUnread();
   const asideRef = useRef<HTMLElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  // The lit item is always in view: a short window opened on a CRM page scrolls the menu to it (24E).
+  useEffect(() => {
+    const lit = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    const nav = navRef.current;
+    if (!lit || !nav) return;
+    const a = lit.getBoundingClientRect();
+    const b = nav.getBoundingClientRect();
+    if (a.top < b.top || a.bottom > b.bottom) lit.scrollIntoView({ block: "center" });
+  }, [current, collapsed]);
   // One highlighted item only: after Back/Forward the link you clicked before still had keyboard
   // focus, and its focus ring looked like a second current page. Let go of it when the page changes.
   useEffect(() => {
@@ -170,14 +193,15 @@ export function Sidebar({
   // on open, on every page change and on coming back to the window — at most every 10 seconds, and
   // only on computers (on phones this menu is hidden; the phone badges are left as they were).
   // Only a proven number replaces a count; an unknown (failed or empty answer) keeps what is shown.
-  const [live, setLive] = useState<Badges>(() => mergeBadges<Badges>({ newRequests: 0, ticketCount: 0, punchedIn: false, inboxActions: 0, workOverdue: 0 }, { newRequests, ticketCount, punchedIn, inboxActions, workOverdue }));
+  const [live, setLive] = useState<Badges>(() => mergeBadges<Badges>({ newRequests: 0, ticketCount: 0, punchedIn: false, inboxActions: 0, workOverdue: 0, tendersToDecide: 0, followUpsDue: 0, dataQuality: 0 }, { newRequests, ticketCount, punchedIn, inboxActions, workOverdue, ...crmCounts }));
+  const { tendersToDecide, followUpsDue, dataQuality } = crmCounts;
   // eslint-disable-next-line react-hooks/set-state-in-effect -- newer proven counts from the server (Refresh) replace ours
-  useEffect(() => setLive((shown) => mergeBadges(shown, { newRequests, ticketCount, punchedIn, inboxActions, workOverdue })), [newRequests, ticketCount, punchedIn, inboxActions, workOverdue]);
+  useEffect(() => setLive((shown) => mergeBadges(shown, { newRequests, ticketCount, punchedIn, inboxActions, workOverdue, tendersToDecide, followUpsDue, dataQuality })), [newRequests, ticketCount, punchedIn, inboxActions, workOverdue, tendersToDecide, followUpsDue, dataQuality]);
   // Unknown from the server after a reload: the last proven counts in this tab; proven ones are saved.
   useEffect(() => {
     const m = recallBadges(profile.id);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage is only readable after mount
-    setLive((shown) => mergeBadges(shown, { newRequests: newRequests ?? (m.newRequests as number | undefined), ticketCount: ticketCount ?? (m.ticketCount as number | undefined), punchedIn: punchedIn ?? (m.punchedIn as boolean | undefined), inboxActions: inboxActions ?? (m.inboxActions as number | undefined), workOverdue: workOverdue ?? (m.workOverdue as number | undefined) }));
+    setLive((shown) => mergeBadges(shown, { newRequests: newRequests ?? (m.newRequests as number | undefined), ticketCount: ticketCount ?? (m.ticketCount as number | undefined), punchedIn: punchedIn ?? (m.punchedIn as boolean | undefined), inboxActions: inboxActions ?? (m.inboxActions as number | undefined), workOverdue: workOverdue ?? (m.workOverdue as number | undefined), tendersToDecide: tendersToDecide ?? (m.tendersToDecide as number | undefined), followUpsDue: followUpsDue ?? (m.followUpsDue as number | undefined), dataQuality: dataQuality ?? (m.dataQuality as number | undefined) }));
     // Only on mount: later props are merged by the effect above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile.id]);
@@ -195,7 +219,7 @@ export function Sidebar({
       const res = await refreshBadges(shown).catch(() => null);
       if (!res?.ok || !res.data) return;
       const c = res.data;
-      setLive((now) => mergeBadges(now, { newRequests: c.newRequests, ticketCount: c.ticketCount, punchedIn: c.punchedIn, inboxActions: c.inboxActions, workOverdue: c.workOverdue }));
+      setLive((now) => mergeBadges(now, { newRequests: c.newRequests, ticketCount: c.ticketCount, punchedIn: c.punchedIn, inboxActions: c.inboxActions, workOverdue: c.workOverdue, tendersToDecide: c.tendersToDecide, followUpsDue: c.followUpsDue, dataQuality: c.dataQuality }));
       // Notifications and Chats live in their providers: they ask again and take only a proven number.
       if (c.notifications !== null && c.notifications !== shown.notifications) refreshNotifications();
       if (c.unread !== null && c.unread !== shown.unread) refreshUnread();
@@ -207,7 +231,7 @@ export function Sidebar({
   }, [pathname, refreshNotifications, refreshUnread]);
   const badges = live;
   // Basic users with nothing to create get no button (not a dead one).
-  const creates = createActions({ role: profile.role, aftersales, attendance, crm }, { pathname, desktop: true });
+  const creates = createActions({ role: profile.role, aftersales, attendance, crm: !!crm, tenderCreate }, { pathname, desktop: true });
 
   function toggle() {
     const next = !collapsed;
@@ -251,7 +275,7 @@ export function Sidebar({
         </div>
       </div>
       {/* Scrolls on its own when the window is shorter than the menu (logo and name stay put). */}
-      <nav aria-label="Main" className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-2 [&>*]:shrink-0", collapsed ? "px-2" : "px-3")}>
+      <nav ref={navRef} aria-label="Main" className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-2 [&>*]:shrink-0", collapsed ? "px-2" : "px-3")}>
         {groups.map((g, n) => (
           <div key={g.key} role="group" aria-labelledby={`nav-group-${g.key}`} className={cn("flex flex-col gap-0.5", n > 0 && "mt-3")}>
             <p id={`nav-group-${g.key}`} className={collapsed ? "sr-only" : "px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80"}>

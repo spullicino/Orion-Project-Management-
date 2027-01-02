@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import {
   accountSchema,
   activityEditSchema,
+  bulkAccountSchema,
   activitySchema,
   categorySchema,
   contactCrmSchema,
@@ -66,6 +67,22 @@ export async function saveAccount(input: unknown): Promise<Result> {
   if (!data?.length) return fail("That client doesn't exist, or you can't change it.");
   refresh(id);
   return { ok: true, message: "Saved" };
+}
+
+/** Data quality (24E), CRM managers: set the owner or the account type of the chosen clients. */
+export async function bulkSetAccount(input: unknown): Promise<Result<{ changed: number }>> {
+  if (!(await crm("manager"))) return fail("Only CRM managers can change clients in bulk.");
+  const parsed = bulkAccountSchema.safeParse(input);
+  if (!parsed.success) return fail(firstIssue(parsed.error));
+  const { field, ids, value } = parsed.data;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("as_customers").update(field === "owner_id" ? { owner_id: value } : { account_type: value }).in("id", ids).is("merged_into_id", null).select("id");
+  if (error) return fail(error);
+  refresh();
+  revalidatePath("/crm/data-quality");
+  const n = data?.length ?? 0;
+  if (!n) return fail("None of those clients could be changed.");
+  return { ok: true, data: { changed: n }, message: `${n} ${n === 1 ? "client" : "clients"} updated` };
 }
 
 export async function saveContactCrm(input: unknown): Promise<Result> {

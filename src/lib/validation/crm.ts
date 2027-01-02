@@ -39,6 +39,12 @@ export const accountSchema = z
   })
   .refine((v) => v.parent_id !== v.id, { message: "A client can't be its own parent company", path: ["parent_id"] });
 
+/** Data quality (24E): one field on many clients at once — an owner, or an account type. */
+export const bulkAccountSchema = z.discriminatedUnion("field", [
+  z.object({ field: z.literal("owner_id"), ids: z.array(uuid).min(1, "Choose at least one client").max(200), value: uuid }),
+  z.object({ field: z.literal("account_type"), ids: z.array(uuid).min(1, "Choose at least one client").max(200), value: z.enum(values(ACCOUNT_TYPES)) }),
+]);
+
 /** A contact's CRM details (role, title, flags, channel, consent). */
 export const contactCrmSchema = z
   .object({

@@ -68,7 +68,10 @@ export default async function AppLayout({
     // Every badge (sidebar, phone tabs and More) from one loader — the sidebar refreshes the same counts later.
     loadBadgeCounts(supabase, profile, "layout"),
   ]);
-  const { unread, notifications: notifCount, newRequests, ticketCount, punchedIn, inboxActions, workOverdue } = badges;
+  const { unread, notifications: notifCount, newRequests, ticketCount, punchedIn, inboxActions, workOverdue, tendersToDecide, followUpsDue, dataQuality } = badges;
+  const crmCounts = { tendersToDecide, followUpsDue, dataQuality };
+  // + Create → Tender (24E): administrators, or anyone with a tender.create grant (the database decides again).
+  const tenderCreate = crm ? await supabase.rpc("tender_inbox_rights").then((r) => !r.error && !!(r.data as { create?: boolean } | null)?.create, () => false) : false;
 
   return (
     <OutboxProvider userId={profile.id}>
@@ -82,7 +85,7 @@ export default async function AppLayout({
           >
             Skip to content
           </a>
-          <Sidebar profile={profile} avatarUrl={avatarUrl} newRequests={newRequests} aftersales={!!aftersales} attendance={!!attendance} crm={!!crm} ticketCount={ticketCount} punchedIn={punchedIn} inboxActions={inboxActions} workOverdue={workOverdue} initialCollapsed={(await cookies()).get(SIDEBAR_COOKIE)?.value === "collapsed"} />
+          <Sidebar profile={profile} avatarUrl={avatarUrl} newRequests={newRequests} aftersales={!!aftersales} attendance={!!attendance} crm={crm ?? false} crmCounts={crmCounts} tenderCreate={tenderCreate} ticketCount={ticketCount} punchedIn={punchedIn} inboxActions={inboxActions} workOverdue={workOverdue} initialCollapsed={(await cookies()).get(SIDEBAR_COOKIE)?.value === "collapsed"} />
           <div className="flex min-w-0 flex-1 flex-col">
             <MobileHeader profile={profile} avatarUrl={avatarUrl} />
             <TopBanner initial={banner} />
@@ -92,14 +95,14 @@ export default async function AppLayout({
               {children}
             </AppMain>
           </div>
-          <BottomTabs role={profile.role} newRequests={newRequests ?? 0} aftersales={!!aftersales} attendance={!!attendance} crm={!!crm} punchedIn={punchedIn ?? false} ticketCount={ticketCount ?? 0} inboxActions={inboxActions ?? 0} workOverdue={workOverdue ?? 0} />
+          <BottomTabs role={profile.role} newRequests={newRequests ?? 0} aftersales={!!aftersales} attendance={!!attendance} crm={crm ?? false} crmCounts={crmCounts} punchedIn={punchedIn ?? false} ticketCount={ticketCount ?? 0} inboxActions={inboxActions ?? 0} workOverdue={workOverdue ?? 0} />
           <InstallPrompt />
           <OfflineWarmup />
           <ActivityPing />
           <AnnouncementGate />
           <PullToRefresh />
           <UpdateBanner />
-          <SearchDialog role={profile.role} userId={profile.id} aftersales={!!aftersales} attendance={!!attendance} crm={!!crm} />
+          <SearchDialog role={profile.role} userId={profile.id} aftersales={!!aftersales} attendance={!!attendance} crm={!!crm} crmManager={crm === "manager"} tenderCreate={tenderCreate} />
         </div>
       </NotificationsProvider>
       </UnreadProvider>

@@ -122,7 +122,7 @@ export function MaintPlanDialog({
   return (
     <FormSheet
       title={plan ? "Edit maintenance plan" : "New maintenance plan"}
-      description="For any customer — a finished project, or an older job that was never in the app."
+      description="For any client — a finished project, or an older job that was never in the app."
       onClose={onClose}
       onSubmit={submit}
       busy={busy}
@@ -178,7 +178,7 @@ export function MaintPlanDialog({
         />
       </Field>
       {customer && (
-        <Field id="mp-site" label="Site" hint={sites.length ? (sites.length === 1 ? "Their only site — filled in." : undefined) : "This customer has no sites yet (add them on the customer's page)."}>
+        <Field id="mp-site" label="Site" hint={sites.length ? (sites.length === 1 ? "Their only site — filled in." : undefined) : "This client has no sites yet (add them on the client's page)."}>
           <SearchPicker
             items={siteItems}
             value={siteId || null}

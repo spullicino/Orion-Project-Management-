@@ -217,7 +217,7 @@ describe("badges never drop to 0 on an unproven answer (5E)", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const { loadBadgeCounts } = await import("@/lib/data/badges");
     const c = await loadBadgeCounts(fakeDb({ as_tickets: 3 }, { anon: true }).db as never, profile, "refresh");
-    expect(c).toEqual({ unread: null, notifications: null, newRequests: null, ticketCount: null, punchedIn: null, inboxActions: null, workOverdue: null });
+    expect(c).toEqual({ unread: null, notifications: null, newRequests: null, ticketCount: null, punchedIn: null, inboxActions: null, workOverdue: null, tendersToDecide: null, followUpsDue: null, dataQuality: null });
     expect(err).toHaveBeenCalledWith(expect.stringContaining("[badges] all counts the database doesn't see you as signed in (answers as a visitor) (refresh, user me)"));
     err.mockRestore();
   });

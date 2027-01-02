@@ -33,6 +33,8 @@ export default async function TendersPage({ searchParams }: { searchParams: Prom
         tenders={data.tenders}
         openTasks={data.openTasks}
         peopleOn={data.peopleOn}
+        names={data.names}
+        teams={data.teams}
         categories={data.categories}
         waiting={data.waiting}
         filters={parseInboxFilters(sp)}
@@ -42,6 +44,7 @@ export default async function TendersPage({ searchParams }: { searchParams: Prom
         isAdmin={v79 && me.role === "admin"}
         staff={staff}
         nowMs={nowMs()}
+        openNew={sp.new === "1" && !!data.rights.create}
       />
     </>
   );

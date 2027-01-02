@@ -77,9 +77,10 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Decide: Accept, Reject or Watch",
         steps: [
-          "**Accept** (needs the Accept / reject right and CRM) makes exactly **one** opportunity in the Pipeline and six tasks: download documents, clarifications, site visit, pricing, internal approval and submission — with dates worked back from the deadlines. Pressing it twice never makes two.",
-          "**Reject** asks why (not our work, too small, no capacity…) and an optional note. **Back to New** undoes it.",
-          "**Watch** follows the tender: you're told when an import changes it or the authority cancels it. A New tender you may decide on becomes **Watching**.",
+          "**Accept** (needs the Accept / reject right and CRM) first shows what it will make: exactly **one** opportunity in the Pipeline (its owner comes from the work category's routing), the submission checklist and six tasks — download documents, clarifications, site visit, pricing, internal approval and submission — with their dates worked back from the deadlines. Press **Accept and create** to go ahead. Pressing it twice never makes two.",
+          "**Reject** asks why (not our work, too small, no capacity…) — you must pick a reason — and an optional note. **Back to New** undoes it.",
+          "**Watch…** (on a New tender) asks when to look at it again: it becomes **Watching** and you get a task for that day. **Follow updates** just tells you when an import changes it or the authority cancels it.",
+          "In the list, tenders waiting for your decision have **Accept… / Reject… / Watch…** on the card, with the owner, team, fit and clarification deadline.",
           "After Accept: tick the **submission checklist**, the approver **signs off**, then **Record the submission** with its e-PPS receipt — and finally **Won**, **Lost** or **No bid** with the reason. Its opportunity follows.",
         ],
       },
@@ -210,7 +211,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: "CRM: clients, notes and follow-ups",
     icon: "Handshake",
     summary: "Account details, the client timeline, follow-ups, contact roles and consent, data quality and merging duplicates.",
-    where: "Menu → CRM (Pipeline, Tenders, Quotes, Clients & sites, Follow-ups)",
+    where: "Menu → CRM (Clients & sites, Pipeline, Tenders, Follow-ups; CRM setup: Data quality, Work categories)",
     minRole: "manager",
     guides: [
       {
@@ -235,7 +236,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
           "On a client's page press **Follow-up** (or **+ Create → Follow-up**, or **CRM → Follow-ups → New follow-up**): what to do, when (Malta time) and who it's for. Giving it to someone else sends them a notification.",
           "Follow-ups due today are on **Today**; all of them are in **My Work**; overdue ones are in **Needs attention** (High after 3 days).",
-          "**CRM → Follow-ups** groups them Overdue · Today · This week · Later. **Mine**, **Given by me** or **Everyone's**.",
+          "**CRM → Follow-ups** groups them Overdue · Today · This week · Later. **Mine**, **Assigned by me** or **Everyone's** (CRM managers open on Everyone's; the app remembers your last choice). Tap **Overdue**, **Today** or **This week** to see just those, and search by client or subject.",
         ],
       },
       {
@@ -249,7 +250,8 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         title: "Data quality and merging duplicates (CRM managers)",
         steps: [
-          "**CRM → Pipeline → Data quality** (or /crm/data-quality) lists clients with no contact, no owner or no type, contacts with no email or phone, tickets and projects with no client, and **possible duplicates** (similar names — accents and capitals ignored — the same VAT number, phone or company email domain).",
+          "**CRM setup → Data quality** lists each client that needs fixing once, with what's wrong — possible duplicates first, then no contact, no owner, no type — and the evidence (which name, phone, VAT number or email domain matched). A client that looks like another client's **site** (same name or address) is flagged too. Tickets and projects with no client are listed below.",
+          "Tick clients and use **Set owner** or **Set type** to fix many at once. **Hide** puts a client aside on this device (the count says how many are hidden, and **show** brings them back).",
           "Tap a duplicate to compare them side by side. Choose the one to keep and press **Merge** with a reason: contacts, sites, tickets, maintenance, notes and projects move to it, and its empty details are filled in from the other. Nothing is deleted — the merged client is kept, hidden, and its old links open the kept one.",
           "Not the same? Press **Not the same** and they won't be suggested again.",
           "**Merges** lists every merge with **Undo**: the merged client comes back with what it had (anything added to the kept one since stays there). Every merge and undo is in the audit log.",

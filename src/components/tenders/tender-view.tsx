@@ -2,10 +2,11 @@
 
 import { Ban, Check, ExternalLink, Eye, EyeOff, FileText, Hand, Pencil, RefreshCw, RotateCcw, Send, ThumbsDown, Trash2, Trophy, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { acceptTender, deleteTender, rejectTender, setTenderStatus, watchTender } from "@/app/(app)/tenders/actions";
+import { acceptTender, deleteTender, rejectTender, saveTask, setTenderStatus, watchTender } from "@/app/(app)/tenders/actions";
+import { Input } from "@/components/ui/input";
 import { TenderDialog } from "@/components/tenders/tender-dialog";
 import { TenderSections } from "@/components/tenders/tender-sections";
 import { OutcomeDialog2 } from "@/components/tenders/tender-workflow";
@@ -20,7 +21,9 @@ import type { TenderPage } from "@/lib/data/tenders";
 import { euro, LOST_REASONS, WON_REASONS } from "@/lib/opportunities";
 import { TONE } from "@/lib/status";
 import {
+  acceptPlan,
   deadlineState,
+  defaultRevisit,
   FIELD_LABEL,
   isUndecided,
   REJECT_LABEL,
@@ -55,6 +58,11 @@ export function TenderView({ data, me, staff, nowMs }: { data: TenderPage; me: s
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [rejecting, setRejecting] = useState(false);
+  const [accepting, setAccepting] = useState(false);
+  const [watching, setWatching] = useState(false);
+  // Quick actions from the Tender Inbox open here (?decide=accept|reject|watch) — only if allowed.
+  const sp = useSearchParams();
+  const decide = sp.get("decide");
   const [outcome, setOutcome] = useState<"won" | "lost" | "no_bid" | null>(null);
   const wf = data.workflow;
   const { confirm, dialog } = useConfirm();
@@ -71,14 +79,15 @@ export function TenderView({ data, me, staff, nowMs }: { data: TenderPage; me: s
     router.refresh();
   };
 
-  const accept = async () => {
-    const ok = await confirm("Accept this tender?", {
-      body: "This makes one CRM opportunity and six tasks: download documents, clarifications, site visit, pricing, internal approval and submission.",
-      confirmLabel: "Accept",
-      tone: "safe",
-    });
-    if (ok) await run("accept", () => acceptTender(t.id));
-  };
+  const accept = () => setAccepting(true);
+  const canDecide = undecided && rights.decide;
+  useEffect(() => {
+    if (!canDecide) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- opened from a link once
+    if (decide === "accept" && staff && !t.cancelled_at) setAccepting(true);
+    else if (decide === "reject") setRejecting(true);
+    else if (decide === "watch" && staff && t.status === "new") setWatching(true);
+  }, [decide, canDecide, staff, t.cancelled_at, t.status]);
   const remove = async () => {
     const ok = await confirm("Delete this tender?", { body: "Its tasks, people, contacts, files, notes and pricing go too. The audit log keeps a record." });
     if (!ok) return;
@@ -116,7 +125,8 @@ export function TenderView({ data, me, staff, nowMs }: { data: TenderPage; me: s
       )}
 
       {/* The decision */}
-      <div className="flex flex-wrap items-center gap-2" data-tender-actions>
+      {/* Sticky on phones while a decision is waiting, so Accept / Reject stay in reach. */}
+      <div className={cn("flex flex-wrap items-center gap-2", canDecide && "sticky top-14 z-20 -mx-4 border-b bg-background/95 px-4 py-2 backdrop-blur md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none")} data-tender-actions data-sticky={canDecide ? "phone" : undefined}>
         <StatusBadge label={TENDER_STATUS_LABEL[t.status]} tone={TONE[TENDER_STATUS_TONE[t.status]]} size="default" srPrefix="Status" />
         {undecided && rights.decide && staff && !t.cancelled_at && (
           <Button onClick={accept} disabled={!!busy} data-tender-accept>
@@ -128,8 +138,13 @@ export function TenderView({ data, me, staff, nowMs }: { data: TenderPage; me: s
             <ThumbsDown aria-hidden /> Reject
           </Button>
         )}
-        <Button variant="outline" onClick={() => run("watch", () => watchTender(t.id, !rights.watching))} disabled={!!busy} data-tender-watch={rights.watching ? "on" : "off"}>
-          {rights.watching ? <EyeOff aria-hidden /> : <Eye aria-hidden />} {rights.watching ? "Stop watching" : "Watch"}
+        {undecided && rights.decide && staff && t.status === "new" && (
+          <Button variant="outline" onClick={() => setWatching(true)} disabled={!!busy} data-tender-watch-decide>
+            <Eye aria-hidden /> Watch…
+          </Button>
+        )}
+        <Button variant="ghost" onClick={() => run("watch", () => watchTender(t.id, !rights.watching))} disabled={!!busy} data-tender-watch={rights.watching ? "on" : "off"}>
+          {rights.watching ? <EyeOff aria-hidden /> : <Eye aria-hidden />} {rights.watching ? "Stop following" : "Follow updates"}
         </Button>
         {(t.status === "rejected" || t.status === "watch") && rights.decide && staff && (
           <Button variant="ghost" onClick={() => run("new", () => setTenderStatus({ id: t.id, status: "new" }))} disabled={!!busy}>
@@ -264,6 +279,8 @@ export function TenderView({ data, me, staff, nowMs }: { data: TenderPage; me: s
 
       {editing && <TenderDialog tender={t} categories={data.categories} onClose={() => setEditing(false)} />}
       {rejecting && <RejectDialog id={t.id} onClose={() => setRejecting(false)} onDone={() => router.refresh()} />}
+      {accepting && <AcceptDialog data={data} nowMs={nowMs} onClose={() => setAccepting(false)} onDone={(opp) => (router.refresh(), opp && toast.message("Opportunity ready", { action: { label: "Open", onClick: () => router.push(`/crm/opportunities/${opp}`) } }))} />}
+      {watching && <WatchDialog data={data} me={me} nowMs={nowMs} onClose={() => setWatching(false)} onDone={() => router.refresh()} />}
       {outcome && wf && <OutcomeDialog2 id={t.id} outcome={outcome} existing={wf.outcome} onClose={() => setOutcome(null)} onDone={() => router.refresh()} />}
       {outcome && !wf && outcome !== "no_bid" && <OutcomeDialog id={t.id} outcome={outcome} onClose={() => setOutcome(null)} onDone={() => router.refresh()} />}
       {dialog}
@@ -277,6 +294,111 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
       <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
       <dd className="break-words">{children}</dd>
     </div>
+  );
+}
+
+/** Accept, with what it will make shown first (24E): the opportunity, its owner, the checklist and six tasks. */
+function AcceptDialog({ data, nowMs, onClose, onDone }: { data: TenderPage; nowMs: number; onClose: () => void; onDone: (opportunityId: string | null) => void }) {
+  const { tender: t } = data;
+  const [busy, setBusy] = useState(false);
+  const plan = acceptPlan(t, nowMs);
+  const owner = t.owner_id ? (data.names[t.owner_id] ?? "the tender's owner") : null;
+  const approver = t.approver_id ? (data.names[t.approver_id] ?? "the approver") : null;
+  const templates = data.workflow?.templates ?? [];
+  const template = templates.find((x) => x.category_id && x.category_id === t.category_id) ?? templates.find((x) => !x.category_id) ?? null;
+  // A date already gone (a tight deadline) is made as it is — the task starts overdue. Say so.
+  const day = (iso: string | null) => (iso ? `${when(iso)}${Date.parse(iso) < nowMs ? " (already past — starts overdue)" : ""}` : "no date yet");
+  const submit = async () => {
+    setBusy(true);
+    const res = await acceptTender(t.id);
+    setBusy(false);
+    if (!res.ok) return void toast.error(res.error);
+    toast.success(res.message ?? "Accepted");
+    onClose();
+    onDone(res.data?.opportunityId ?? null);
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent title="Accept this tender?" description="Accepting makes all of this at once. Check it first — dates and people can be changed afterwards.">
+        <div className="grid gap-3 text-sm" data-accept-preview>
+          <section className="rounded-xl border p-3">
+            <h3 className="font-medium">1 opportunity in the Pipeline</h3>
+            <p className="text-muted-foreground">
+              “{plan.opportunity.title}” · stage {plan.opportunity.stage} · expected close {plan.opportunity.expectedClose ? when(plan.opportunity.expectedClose) : "—"} · source Tender
+            </p>
+            <p className="mt-1" data-accept-owner>
+              Owner: <b>{owner ?? "you"}</b>
+              {owner ? <span className="text-muted-foreground"> (from the category routing — if they don&apos;t have CRM, it&apos;s you)</span> : <span className="text-muted-foreground"> (no owner routed for this category)</span>}
+            </p>
+          </section>
+          <section className="rounded-xl border p-3">
+            <h3 className="font-medium">Submission checklist</h3>
+            <p className="text-muted-foreground">{template ? `Filled in from “${template.name}”.` : data.workflow ? "No checklist template yet — add items on the tender." : "Comes with database update 0079."}</p>
+          </section>
+          <section className="rounded-xl border p-3">
+            <h3 className="font-medium">6 tasks</h3>
+            <ol className="mt-1 grid gap-1">
+              {plan.tasks.map((k) => (
+                <li key={k.kind} className="flex flex-wrap justify-between gap-x-3" data-accept-task={k.kind}>
+                  <span>{k.title}</span>
+                  <span className="text-muted-foreground">
+                    {day(k.due)} · {k.who === "approver" ? (approver ?? owner ?? "you") : (owner ?? "you")}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button onClick={submit} disabled={busy} data-accept-confirm>
+            <Check aria-hidden /> Accept and create
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Watch (24E): not now, look again on a date — a "Revisit" task on that day, for you. */
+function WatchDialog({ data, me, nowMs, onClose, onDone }: { data: TenderPage; me: string; nowMs: number; onClose: () => void; onDone: () => void }) {
+  const { tender: t } = data;
+  const [date, setDate] = useState(() => defaultRevisit(t, nowMs));
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setBusy(true);
+    const res = await watchTender(t.id, true);
+    if (!res.ok) {
+      setBusy(false);
+      return void toast.error(res.error);
+    }
+    const task = date ? await saveTask({ tender_id: t.id, title: "Revisit: accept or reject this tender", due_at: `${date}T09:00`, assignee_id: me }) : { ok: true };
+    setBusy(false);
+    if (!task.ok) toast.warning("Watching — but the revisit reminder couldn't be added (you can't change this tender's tasks).");
+    else toast.success(date ? `Watching — revisit on ${when(`${date}T09:00`)}` : "Watching");
+    onClose();
+    onDone();
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent title="Watch this tender" description="Not a yes or a no yet. It stays in To decide; you get its updates and a reminder to look again.">
+        <label className="grid gap-1 text-sm font-medium" htmlFor="watch-date">
+          Revisit on
+          <Input id="watch-date" type="date" value={date} min={new Date(nowMs).toISOString().slice(0, 10)} max={t.submission_deadline?.slice(0, 10)} onChange={(e) => setDate(e.target.value)} data-watch-date />
+        </label>
+        <p className="text-xs text-muted-foreground">A task “Revisit” on that day, assigned to you — on My Work and Today.</p>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button onClick={submit} disabled={busy} data-watch-confirm>
+            <Eye aria-hidden /> Watch
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -322,7 +444,7 @@ function RejectDialog({ id, onClose, onDone }: { id: string; onClose: () => void
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={busy} data-reject-confirm>
+          <Button onClick={submit} disabled={busy || !reason} data-reject-confirm>
             Reject
           </Button>
         </div>

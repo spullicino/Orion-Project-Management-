@@ -540,3 +540,47 @@ export function tendersCsv(rows: ExportTender[], withPricing: boolean): string {
   for (const t of rows) lines.push(exportCells(t, withPricing).map(cell).join(","));
   return "\uFEFF" + lines.join("\r\n") + "\r\n";
 }
+
+// ---------------------------------------------------------------- 24E: what Accept will make (the same rules as tender_accept)
+const shift = (iso: string | null, days: number) => (iso ? new Date(Date.parse(iso) + days * DAY).toISOString() : null);
+
+/**
+ * The preview shown before Accept: one opportunity (stage Enquiry, closing on the submission date) and the
+ * six tasks with the due dates tender_accept gives them. The owner is the tender's owner from routing when
+ * they have CRM — otherwise the person accepting (the database decides; the preview says so).
+ */
+export function acceptPlan(t: Pick<Tender, "title" | "clarification_deadline" | "submission_deadline" | "owner_id" | "approver_id">, nowMs: number) {
+  const sub = t.submission_deadline;
+  const clar = t.clarification_deadline;
+  const tomorrow = new Date(nowMs + DAY).toISOString();
+  const first = sub && Date.parse(sub) < nowMs + DAY ? sub : tomorrow;
+  return {
+    opportunity: { title: t.title.slice(0, 200), stage: "Enquiry", expectedClose: sub },
+    tasks: [
+      { kind: "documents", title: "Download the tender documents", due: first, who: "owner" as const },
+      { kind: "clarifications", title: "Send clarification questions", due: shift(clar, -1), who: "owner" as const },
+      { kind: "site_visit", title: "Site visit", due: shift(clar ?? sub, -2), who: "owner" as const },
+      { kind: "pricing", title: "Price the bid", due: shift(sub, -5), who: "owner" as const },
+      { kind: "approval", title: "Internal approval of the bid", due: shift(sub, -2), who: "approver" as const },
+      { kind: "submission", title: "Submit the bid on e-PPS", due: sub, who: "owner" as const },
+    ],
+  };
+}
+
+/** Watch: the date to look at it again (default a week, never after the submission deadline). */
+export function defaultRevisit(t: Pick<Tender, "submission_deadline">, nowMs: number): string {
+  let ms = nowMs + 7 * DAY;
+  if (t.submission_deadline) ms = Math.min(ms, Date.parse(t.submission_deadline) - 2 * DAY);
+  return maltaDay(Math.max(ms, nowMs + DAY));
+}
+
+/** The first moment after today in Malta (ISO): "due today or earlier" is due before it. */
+export function endOfMaltaDay(nowMs: number): string {
+  const today = maltaDay(nowMs);
+  // The next Malta day starts between 22:00 and 23:00 UTC of today's date.
+  for (let h = 20; h <= 26; h++) {
+    const t = Date.parse(`${today}T00:00:00Z`) + h * 3600000;
+    if (maltaDay(t) !== today) return new Date(t).toISOString();
+  }
+  return new Date(Date.parse(`${today}T23:00:00Z`)).toISOString();
+}

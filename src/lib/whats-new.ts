@@ -17,6 +17,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-07-crm-polish",
+    date: "2027-01-07",
+    title: "🧭 CRM: easier to find, quicker to act",
+    body: "CRM now has its own group in the menu and on the phone's More — Clients & sites, Pipeline, Tenders, Follow-ups — with counts for tenders to decide, follow-ups due today and clients to fix, and a CRM setup group (Data quality, Work categories). Today and My Work show what needs you next. Tender cards show the owner, fit and clarification deadline with Accept / Reject / Watch, and Accept shows what it will make first. Clients can be filtered (no contact, no owner, no site, possible duplicate, open tickets); Data quality lists each client once with the evidence and bulk Set owner / Set type. New opportunity is shorter, follow-ups have Overdue / Today / This week and search, and + Create is grouped.",
+    help: "/help#crm",
+    minRole: "manager",
+  },
+  {
     id: "2027-01-06-tender-workflow",
     date: "2027-01-06",
     title: "📄 Tenders: messages, clarifications, sign-off and outcome",

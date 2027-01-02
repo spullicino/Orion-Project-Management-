@@ -59,9 +59,10 @@ describe("+ Create", () => {
 
 describe("More", () => {
   it("daily work first; same names as the sidebar; permission-filtered", () => {
-    expect(moreNav(TECH).map((i) => i.label)).toEqual(["Inbox", "My Work", "My Tasks", "Needs attention", "Schedule", "Material requests", "Daily Update", "Chats", "Personal", "Help", "Profile"]);
-    expect(moreNav(MANAGER).map((i) => i.label)).toEqual(["Inbox", "My Work", "My Tasks", "Needs attention", "Schedule", "Material requests", "Daily Update", "Chats", "Time & Attendance", PROJECT_CUSTOMERS, "Personal", "Products", "Help", "Profile"]);
-    expect(moreNav(ADMIN).map((i) => i.label)).toEqual(["Inbox", "My Work", "My Tasks", "Needs attention", "Schedule", "Material requests", "Daily Update", "Chats", "Time & Attendance", CUSTOMERS_AND_SITES, "Personal", "Products", "Help", "Profile", "Admin"]);
+    // 24E: in the sidebar's groups (Today · Work · Operations · People & clients · Admin/Support).
+    expect(moreNav(TECH).map((i) => i.label)).toEqual(["Inbox", "My Work", "My Tasks", "Needs attention", "Daily Update", "Schedule", "Chats", "Material requests", "Personal", "Help", "Profile"]);
+    expect(moreNav(MANAGER).map((i) => i.label)).toEqual(["Inbox", "My Work", "My Tasks", "Needs attention", "Daily Update", "Schedule", "Chats", "Time & Attendance", "Material requests", "Products", PROJECT_CUSTOMERS, "Personal", "Help", "Profile"]);
+    expect(moreNav(ADMIN).map((i) => i.label)).toEqual(["Inbox", "My Work", "My Tasks", "Needs attention", "Daily Update", "Schedule", "Chats", "Time & Attendance", "Material requests", "Products", CUSTOMERS_AND_SITES, "Personal", "Admin", "Help", "Profile"]);
     for (const role of ROLES)
       for (const aftersales of [false, true]) {
         const sidebar = new Map(sidebarGroups({ role, aftersales, attendance: true }).flatMap((g) => g.items).map((i) => [i.href, i.label]));

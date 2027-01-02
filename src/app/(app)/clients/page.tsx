@@ -11,6 +11,8 @@ import { listClients } from "@/lib/data/projects";
 import { loadBookings } from "@/lib/data/schedule";
 import { getModuleLevel } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
+import type { ClientCrm } from "@/lib/client-filters";
+import { fullName } from "@/lib/utils";
 
 /** The title matches the menu: Clients & sites with Aftersales or CRM, Project customers without. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -33,7 +35,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   // without either, managers only (as before 0076).
   const profile = await requireActiveProfile();
   const [aftersales, crm] = await Promise.all([getModuleLevel(profile, "aftersales"), getModuleLevel(profile, "crm")]);
-  if (aftersales || crm) return <AftersalesClients openNew={sp.new === "1"} aftersales={!!aftersales} />;
+  if (aftersales || crm) return <AftersalesClients openNew={sp.new === "1"} aftersales={!!aftersales} crm={!!crm} />;
   const me = await requireRole("manager");
   const clients = await listClients();
   const paths = clients.map((c) => c.logo_path).filter((p): p is string => !!p);
@@ -52,7 +54,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   );
 }
 
-async function AftersalesClients({ openNew, aftersales }: { openNew: boolean; aftersales: boolean }) {
+async function AftersalesClients({ openNew, aftersales, crm }: { openNew: boolean; aftersales: boolean; crm: boolean }) {
   // Checked by the caller: Aftersales or CRM. The database shows CRM-only users no tickets or visits.
   const supabase = await createClient();
   const today = maltaToday();
@@ -61,6 +63,7 @@ async function AftersalesClients({ openNew, aftersales }: { openNew: boolean; af
     loadProjectOptions(supabase),
     aftersales ? supabase.from("as_tickets").select("customer_id").in("status", OPEN_STATUSES).not("customer_id", "is", null).limit(5000) : Promise.resolve({ data: [] as { customer_id: string | null }[] }),
   ]);
+  const crmData = crm ? await loadClientCrm(supabase) : undefined;
   const bookings = aftersales ? ((await loadBookings(supabase, today, shift(today, 90), lookups)) ?? []) : [];
   const openCounts: Record<string, number> = {};
   for (const t of open ?? []) if (t.customer_id) openCounts[t.customer_id] = (openCounts[t.customer_id] ?? 0) + 1;
@@ -75,7 +78,27 @@ async function AftersalesClients({ openNew, aftersales }: { openNew: boolean; af
         title="Clients & sites"
         description={aftersales ? "Everyone you work for — their projects, sites (with warranty dates), contacts, open tickets and next visit." : "Everyone you work for — their projects, sites, contacts and timeline."}
       />
-      <CustomersView lookups={lookups} projectCounts={projectCounts} openCounts={openCounts} nextVisits={nextVisitByClient(bookings, nowIso())} today={today} openNew={openNew} aftersales={aftersales} />
+      <CustomersView lookups={lookups} projectCounts={projectCounts} openCounts={openCounts} nextVisits={nextVisitByClient(bookings, nowIso())} today={today} openNew={openNew} aftersales={aftersales} crm={crmData} />
     </>
   );
+}
+
+/** 24E: owners, each client's next open follow-up and possible duplicates (only what the database lets CRM users read). */
+async function loadClientCrm(supabase: Awaited<ReturnType<typeof createClient>>): Promise<ClientCrm> {
+  const [people, follow, dupes] = await Promise.all([
+    supabase.from("profiles").select("id, first_name, last_name, email").eq("status", "active").limit(2000),
+    supabase.from("crm_activities").select("customer_id, subject, due_at").eq("kind", "follow_up").is("done_at", null).order("due_at").limit(5000),
+    supabase.rpc("crm_duplicate_candidates", { p_limit: 200 }),
+  ]);
+  const owners: ClientCrm["owners"] = {};
+  for (const p of people.data ?? []) owners[p.id] = fullName(p);
+  const next: ClientCrm["next"] = {};
+  for (const f of (follow.data ?? []) as { customer_id: string; subject: string; due_at: string }[]) if (!next[f.customer_id]) next[f.customer_id] = { subject: f.subject, due_at: f.due_at };
+  const duplicates: ClientCrm["duplicates"] = {};
+  for (const d of (dupes.error ? [] : (dupes.data ?? [])) as { a: string; a_name: string; b: string; b_name: string; reasons: string[] }[]) {
+    const reasons = (d.reasons ?? []).join(", ");
+    duplicates[d.a] ??= { id: d.b, name: d.b_name, reasons };
+    duplicates[d.b] ??= { id: d.a, name: d.a_name, reasons };
+  }
+  return { owners, next, duplicates };
 }

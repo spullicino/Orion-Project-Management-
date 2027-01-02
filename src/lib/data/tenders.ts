@@ -34,6 +34,9 @@ export type InboxData = {
   categories: { id: string; name: string; archived: boolean }[];
   waiting: string[];
   rights: InboxRights;
+  /** 24E: owner / team names for the cards — only the ones this person may read (staff). */
+  names: Record<string, string>;
+  teams: Record<string, string>;
 };
 
 /** The Tender Inbox: only the tenders this person may see (the database decides), never pricing. */
@@ -51,7 +54,20 @@ export async function loadInbox(supabase: Db): Promise<InboxData> {
   for (const t of tasks.data ?? []) openTasks[t.tender_id] = (openTasks[t.tender_id] ?? 0) + 1;
   const peopleOn: Record<string, string[]> = {};
   for (const p of people.data ?? []) (peopleOn[p.tender_id] ??= []).push(p.user_id);
+  const list = (tenders.data ?? []) as unknown as Tender[];
+  const ownerIds = [...new Set(list.map((t) => t.owner_id).filter((x): x is string => !!x))];
+  const teamIds = [...new Set(list.map((t) => t.team_id).filter((x): x is string => !!x))];
+  const [owners, teamRows] = await Promise.all([
+    ownerIds.length ? supabase.from("profiles").select("id, first_name, last_name, email").in("id", ownerIds.slice(0, 500)) : Promise.resolve({ data: [] }),
+    teamIds.length ? supabase.from("access_teams").select("id, name").in("id", teamIds.slice(0, 500)) : Promise.resolve({ data: [] }),
+  ]);
+  const names: Record<string, string> = {};
+  for (const p of (owners.data ?? []) as { id: string; first_name: string; last_name: string; email: string }[]) names[p.id] = `${p.first_name} ${p.last_name}`.trim() || p.email;
+  const teams: Record<string, string> = {};
+  for (const m of (teamRows.data ?? []) as { id: string; name: string }[]) teams[m.id] = m.name;
   return {
+    names,
+    teams,
     tenders: (tenders.data ?? []) as unknown as Tender[],
     openTasks,
     peopleOn,

@@ -3,6 +3,10 @@ import { hasRole } from "@/lib/auth/roles";
 import { getModuleLevel } from "@/lib/modules";
 import { loadInboxActions, loadMyWork } from "@/lib/data/work";
 import { overdueCount } from "@/lib/work";
+import { qualityByClient } from "@/lib/crm";
+import { loadDataQuality } from "@/lib/data/crm";
+import { endOfMaltaDay } from "@/lib/tenders";
+
 import type { createClient } from "@/lib/supabase/server";
 import type { Profile } from "@/types/database";
 
@@ -24,6 +28,12 @@ export type BadgeCounts = {
   inboxActions: number | null;
   /** My Work: my overdue rows (the same loader and rules as the page's Overdue group). */
   workOverdue: number | null;
+  /** CRM → Tenders: tenders waiting for my decision (the same list as the Tender Inbox's banner). */
+  tendersToDecide: number | null;
+  /** CRM → Follow-ups: mine, overdue or due today (Malta). */
+  followUpsDue: number | null;
+  /** CRM setup → Data quality (CRM managers): clients with something to fix — clients, not issues. */
+  dataQuality: number | null;
 };
 
 /** Where the counts were asked for (in the logs). */
@@ -81,7 +91,7 @@ export async function signedInAs(supabase: Db, userId: string): Promise<string |
  * is `null` and logged with where it ran and why.
  */
 export async function loadBadgeCounts(supabase: Db, profile: Pick<Profile, "id" | "role" | "status">, where: BadgeWhere = "layout"): Promise<BadgeCounts> {
-  const unknown: BadgeCounts = { unread: null, notifications: null, newRequests: null, ticketCount: null, punchedIn: null, inboxActions: null, workOverdue: null };
+  const unknown: BadgeCounts = { unread: null, notifications: null, newRequests: null, ticketCount: null, punchedIn: null, inboxActions: null, workOverdue: null, tendersToDecide: null, followUpsDue: null, dataQuality: null };
   const note = <T,>(what: string, r: { count: T | null; problem: string | null }) => {
     if (r.problem) logBadge(what, where, profile.id, r.problem);
     return r.count;
@@ -93,7 +103,8 @@ export async function loadBadgeCounts(supabase: Db, profile: Pick<Profile, "id" 
       (r) => note(what, r.failed.length ? { count: null, problem: `couldn't read ${r.failed.join(", ")}` } : { count: count(r), problem: null }),
       (e: unknown) => note(what, { count: null, problem: `failed: ${e instanceof Error ? e.message : String(e)}` }),
     );
-  const [session, unread, notifications, newRequests, ticketCount, punchedIn, inboxActions, workOverdue] = await Promise.all([
+  const crmLevel = getModuleLevel(profile, "crm");
+  const [session, unread, notifications, newRequests, ticketCount, punchedIn, inboxActions, workOverdue, tendersToDecide, followUpsDue, dataQuality] = await Promise.all([
     signedInAs(supabase, profile.id),
     // Badges work once the related database updates have been run; until then they show nothing.
     supabase.rpc("get_unread_total").then((r) =>
@@ -138,11 +149,31 @@ export async function loadBadgeCounts(supabase: Db, profile: Pick<Profile, "id" 
     ),
     queue("inbox actions", async () => loadInboxActions(supabase, profile, await levels), (r) => r.items.length),
     queue("my work overdue", async () => loadMyWork(supabase, profile, await levels, Date.now(), "mine", { lite: true }), (r) => overdueCount(r.items, r.today)),
+    // CRM (24E). Tenders: the database's own "waiting for your decision" list (0 before database update 0078).
+    crmLevel.then((level) =>
+      level
+        ? supabase.rpc("tender_decisions_waiting").then((r) =>
+            r.error && /tender_decisions_waiting|schema cache|does not exist/i.test(r.error.message)
+              ? 0
+              : note("tenders to decide", r.error ? { count: null, problem: `failed: ${describe({ ...r.error, status: r.status })}` } : Array.isArray(r.data) ? { count: r.data.length, problem: null } : { count: null, problem: "came back empty" }),
+          )
+        : 0,
+    ),
+    crmLevel.then((level) =>
+      level
+        ? countRows(supabase.from("crm_activities").select("id", { count: "exact" }).eq("kind", "follow_up").is("done_at", null).eq("assigned_to", profile.id).lt("due_at", endOfMaltaDay(Date.now())).limit(BADGE_ROWS)).then((r) => note("follow-ups due", r))
+        : 0,
+    ),
+    crmLevel.then((level) =>
+      level === "manager"
+        ? loadDataQuality(supabase).then((r) => note("data quality", r.ok ? { count: qualityByClient(r.items).clients.length, problem: null } : { count: null, problem: "the queue couldn't be read" }))
+        : 0,
+    ),
   ]);
   // Counts made without the database seeing the person prove nothing: all unknown.
   if (session) {
     logBadge("all counts", where, profile.id, session);
     return unknown;
   }
-  return { unread, notifications, newRequests, ticketCount, punchedIn, inboxActions, workOverdue };
+  return { unread, notifications, newRequests, ticketCount, punchedIn, inboxActions, workOverdue, tendersToDecide, followUpsDue, dataQuality };
 }

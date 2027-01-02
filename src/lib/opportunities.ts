@@ -9,7 +9,7 @@ export const STAGES = [
   { key: "lead", label: "Lead", probability: 10 },
   { key: "enquiry", label: "Enquiry", probability: 20 },
   { key: "survey", label: "Survey", probability: 40 },
-  { key: "quote", label: "Quote", probability: 60 },
+  { key: "quote", label: "Quoted", probability: 60 },
   { key: "negotiation", label: "Negotiation", probability: 80 },
   { key: "won", label: "Won", probability: 100 },
   { key: "lost", label: "Lost", probability: 0 },
@@ -236,4 +236,22 @@ export function toCsv(rows: ExportRow[], pricing: Record<string, Pricing> | null
     lines.push(cells.map(csvCell).join(","));
   }
   return "\uFEFF" + lines.join("\r\n") + "\r\n";
+}
+
+export const foldClient = (v: string) =>
+  v
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\b(ltd|limited|plc|co)\b/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+/** Existing clients whose name is close to what was typed (the same words, or one containing the other). */
+export function similarClients<T extends { id: string; name: string }>(name: string, customers: T[], limit = 3): T[] {
+  const n = foldClient(name);
+  if (n.length < 3) return [];
+  return customers.filter((c) => {
+    const f = foldClient(c.name);
+    return f === n || (n.length >= 4 && f.length >= 3 && (f.includes(n) || n.includes(f)));
+  }).slice(0, limit);
 }

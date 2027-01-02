@@ -47,6 +47,8 @@ export function TenderInbox({
   tenders,
   openTasks,
   peopleOn,
+  names = {},
+  teams = {},
   categories,
   waiting,
   filters,
@@ -56,10 +58,14 @@ export function TenderInbox({
   isAdmin = false,
   staff,
   nowMs,
+  openNew = false,
 }: {
   tenders: Tender[];
   openTasks: Record<string, number>;
   peopleOn: Record<string, string[]>;
+  /** 24E: owner and team names (staff only). */
+  names?: Record<string, string>;
+  teams?: Record<string, string>;
   categories: Category[];
   waiting: string[];
   filters: InboxFilters;
@@ -71,10 +77,12 @@ export function TenderInbox({
   isAdmin?: boolean;
   staff: boolean;
   nowMs: number;
+  /** + Create → Tender (?new=1). */
+  openNew?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(openNew);
   const [q, setQ] = useState(filters.q ?? "");
   const catName = useMemo(() => Object.fromEntries(categories.map((c) => [c.id, c.name])), [categories]);
   const shown = useMemo(() => applyInboxFilters(tenders, filters, me, peopleOn).sort(byDeadline), [tenders, filters, me, peopleOn]);
@@ -117,7 +125,8 @@ export function TenderInbox({
           label="Show"
           options={[
             { value: "open", label: `Open (${counts.open})` },
-            { value: "decide", label: `To decide (${counts.decide})` },
+            // 24E: while nothing is being bid for, Open and To decide are the same list — one chip, not two.
+            ...(counts.decide !== counts.open || view === "decide" ? [{ value: "decide", label: `To decide (${counts.decide})` }] : []),
             { value: "live", label: `Bidding (${counts.live})` },
             { value: "closed", label: "Closed" },
             { value: "all", label: "All" },
@@ -208,8 +217,8 @@ export function TenderInbox({
             const tasks = openTasks[t.id] ?? 0;
             const cat = t.category_id ? (catName[t.category_id] ?? t.category_id.replace(/_/g, " ")) : null;
             return (
-              <li key={t.id} data-tender={t.id} data-status={t.status}>
-                <Link href={`/tenders/${t.id}`} className="grid gap-1.5 rounded-xl border bg-card p-3 transition-colors hover:bg-muted/40 md:grid-cols-[1fr_auto] md:gap-4">
+              <li key={t.id} data-tender={t.id} data-status={t.status} className="grid overflow-hidden rounded-xl border bg-card">
+                <Link href={`/tenders/${t.id}`} className="grid gap-1.5 p-3 transition-colors hover:bg-muted/40 md:grid-cols-[1fr_auto] md:gap-4">
                   <div className="grid min-w-0 gap-1">
                     <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                       <span>{tenderRef(t.number)}</span>
@@ -231,16 +240,49 @@ export function TenderInbox({
                       {t.changed_at && Date.parse(t.changed_at) > nowMs - 7 * 86_400_000 && t.update_count > 0 && <StatusBadge label="Updated" tone={TONE.info} icon={RefreshCw} />}
                       {isLive(t.status) && tasks > 0 && <span className="text-xs text-muted-foreground">{tasks === 1 ? "1 task open" : `${tasks} tasks open`}</span>}
                     </div>
+                    {staff && (t.owner_id || t.team_id) && (
+                      <span className="text-sm text-muted-foreground" data-tender-owner>
+                        {t.owner_id ? `Owner ${t.owner_id === me ? "you" : (names[t.owner_id] ?? "—")}` : "No owner"}
+                        {t.team_id && teams[t.team_id] ? ` · ${teams[t.team_id]}` : ""}
+                      </span>
+                    )}
                   </div>
                   <div className="grid content-start gap-0.5 text-sm md:text-right">
                     <span className={cn("inline-flex items-center gap-1 md:justify-end", DEADLINE_TONE[ds])} data-deadline={ds}>
                       <CalendarClock className="size-4 shrink-0" aria-hidden />
                       {t.submission_deadline ? `${when(t.submission_deadline)} · ${relativeDays(t.submission_deadline, nowMs)}` : "No deadline yet"}
                     </span>
+                    {t.clarification_deadline && Date.parse(t.clarification_deadline) > nowMs && (
+                      <span className="text-muted-foreground" data-tender-clar>
+                        Clarifications by {when(t.clarification_deadline)}
+                      </span>
+                    )}
                     {t.published_estimate != null && <span className="text-muted-foreground">Published estimate {euro(t.published_estimate)}</span>}
-                    {t.fit_score != null && <span className="text-muted-foreground">Fit {t.fit_score}/100</span>}
+                    {t.fit_score != null && (
+                      <span className="text-muted-foreground" title={t.fit_reason ?? undefined}>
+                        Fit {t.fit_score}/100
+                      </span>
+                    )}
                   </div>
                 </Link>
+                {/* 24E: quick decisions for the person who decides (each opens the tender with its preview). */}
+                {staff && waitingSet.has(t.id) && isUndecided(t.status) && (
+                  <div className="flex flex-wrap gap-2 border-t bg-muted/20 p-2" data-tender-quick>
+                    {!t.cancelled_at && (
+                      <Button size="sm" asChild>
+                        <Link href={`/tenders/${t.id}?decide=accept`}>Accept…</Link>
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" asChild>
+                      <Link href={`/tenders/${t.id}?decide=reject`}>Reject…</Link>
+                    </Button>
+                    {t.status === "new" && (
+                      <Button size="sm" variant="outline" asChild>
+                        <Link href={`/tenders/${t.id}?decide=watch`}>Watch…</Link>
+                      </Button>
+                    )}
+                  </div>
+                )}
               </li>
             );
           })}

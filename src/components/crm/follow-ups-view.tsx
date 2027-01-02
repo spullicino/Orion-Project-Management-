@@ -10,16 +10,25 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FilterChips } from "@/components/ui/filter-chips";
 import { NativeSelect } from "@/components/ui/native-select";
-import { FOLLOW_UP_GROUPS, FOLLOW_UP_SCOPES, groupFollowUps, maltaWhen, type FollowUp, type FollowUpScope } from "@/lib/crm";
+import { Input } from "@/components/ui/input";
+import { FOLLOW_UP_GROUPS, FOLLOW_UP_SCOPE_COOKIE, FOLLOW_UP_SCOPES, groupFollowUps, maltaWhen, searchFollowUps, type FollowUp, type FollowUpGroup, type FollowUpScope } from "@/lib/crm";
 import { cn } from "@/lib/utils";
 
 /** Follow-ups: grouped Overdue · Today · This week · Later (Malta time), each opening its client. */
-export function FollowUpsView({ items, scope, nowMs, canEdit, clients, openNew }: { items: FollowUp[]; scope: FollowUpScope; nowMs: number; canEdit: boolean; clients: { id: string; name: string }[]; openNew: boolean }) {
+export function FollowUpsView({ items, scope, nowMs, canEdit, clients, openNew, initialWhen, initialQ = "" }: { items: FollowUp[]; scope: FollowUpScope; nowMs: number; canEdit: boolean; clients: { id: string; name: string }[]; openNew: boolean; initialWhen?: string; initialQ?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [picking, setPicking] = useState(openNew && canEdit);
   const [client, setClient] = useState("");
-  const groups = groupFollowUps(items, nowMs);
+  const [when, setWhen] = useState<FollowUpGroup | null>(FOLLOW_UP_GROUPS.some((g) => g.key === initialWhen) ? (initialWhen as FollowUpGroup) : null);
+  const [q, setQ] = useState(initialQ);
+  const all = groupFollowUps(items, nowMs);
+  const groups = groupFollowUps(searchFollowUps(items, q), nowMs);
+  const pickScope = (v: FollowUpScope) => {
+    // Remembered on this device (the page opens on it next time).
+    document.cookie = `${FOLLOW_UP_SCOPE_COOKIE}=${v}; path=/; max-age=31536000; samesite=lax`;
+    router.push(`/crm/follow-ups?scope=${v}`);
+  };
   useEffect(() => {
     if (!openNew) return;
     const url = new URL(window.location.href);
@@ -33,7 +42,7 @@ export function FollowUpsView({ items, scope, nowMs, canEdit, clients, openNew }
           label="Whose follow-ups"
           options={FOLLOW_UP_SCOPES.map((s) => ({ value: s.key, label: s.label }))}
           value={scope}
-          onChange={(v) => router.push(v && v !== "mine" ? `/crm/follow-ups?scope=${v}` : "/crm/follow-ups")}
+          onChange={(v) => v && pickScope(v)}
         />
         {canEdit && (
           <Button onClick={() => setPicking(true)}>
@@ -41,13 +50,26 @@ export function FollowUpsView({ items, scope, nowMs, canEdit, clients, openNew }
           </Button>
         )}
       </div>
+      {items.length > 0 && (
+        <div className="grid gap-2 md:flex md:items-center">
+          <FilterChips
+            label="When"
+            clearable
+            options={FOLLOW_UP_GROUPS.filter((g) => g.key !== "later").map((g) => ({ value: g.key, label: `${g.label} (${all[g.key].length})` }))}
+            value={when}
+            onChange={setWhen}
+          />
+          <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search client or subject" aria-label="Search follow-ups" className="md:ml-auto md:w-72" data-follow-up-search />
+        </div>
+      )}
       {items.length === 0 && (
         <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
           {scope === "mine" ? "Nothing to follow up. Add one from a client's page, or press New follow-up." : "No open follow-ups here."}
         </p>
       )}
+      {items.length > 0 && FOLLOW_UP_GROUPS.every((g) => !groups[g.key].length || (when && g.key !== when)) && <p className="text-sm text-muted-foreground">Nothing matches.</p>}
       {FOLLOW_UP_GROUPS.map((g) =>
-        groups[g.key].length ? (
+        groups[g.key].length && (!when || when === g.key) ? (
           <section key={g.key} className="grid gap-2" data-follow-up-group={g.key}>
             <h2 className={cn("text-sm font-semibold", g.key === "overdue" && "text-destructive")}>
               {g.label} ({groups[g.key].length})

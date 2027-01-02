@@ -3,7 +3,7 @@
 import { ArrowLeft, Building2, CalendarClock, Copy, FolderKanban, Globe, KeyRound, Loader2, Mail, MapPin, Pencil, Phone, Plus, Trash2, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { deleteContact, deleteCustomer, deleteSite, saveContact, saveCustomer, saveSite, setPortalShared, siteSold } from "@/app/(app)/aftersales/actions";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,8 @@ import { useConfirm } from "@/components/ui/confirm";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { FilterChips } from "@/components/ui/filter-chips";
+import { clientMatches, CLIENT_FILTERS, type ClientCrm, type ClientFilter } from "@/lib/client-filters";
 import { ActiveFilters, FilterBar, SearchBox, sortChip, SortSelect, useSearchText, useUrlState } from "@/components/lists/list-controls";
 import { pick, type Option } from "@/lib/list-views";
 
@@ -21,6 +23,8 @@ const CUSTOMER_SORTS: Option<"name" | "tickets" | "sites">[] = [
   { key: "sites", label: "Most sites" },
 ];
 import { Switch } from "@/components/ui/switch";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { EDIT_ACCOUNT_EVENT, LOG_ACTIVITY_EVENT } from "@/lib/crm";
 import { Textarea } from "@/components/ui/textarea";
 import { shortWhen } from "@/lib/aftersales-model";
 import { cn, formatDate, codeAndName } from "@/lib/utils";
@@ -59,7 +63,7 @@ function CustomerDialog({ customer, onClose }: { customer: AsCustomer | null; on
             onClose(res.data!.id);
           }}
         >
-          <div className="flex gap-2" role="group" aria-label="Type of customer">
+          <div className="flex gap-2" role="group" aria-label="Type of client">
             {(["company", "person"] as const).map((k) => (
               <Button key={k} type="button" size="sm" variant={f.kind === k ? "default" : "outline"} onClick={() => setF({ ...f, kind: k })}>
                 {k === "company" ? "Company" : "Private person"}
@@ -102,7 +106,7 @@ function ContactDialog({ customerId, contact, onClose }: { customerId: string; c
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent title={contact ? "Edit contact" : "New contact"} description="Emails from this address will be matched to this customer.">
+      <DialogContent title={contact ? "Edit contact" : "New contact"} description="Emails from this address will be matched to this client.">
         <form
           className="grid gap-3"
           onSubmit={async (e) => {
@@ -343,13 +347,13 @@ function PortalCard({ customer, contacts }: { customer: AsCustomer; contacts: As
           <Switch
             checked={!!customer.portal_shared}
             disabled={busy}
-            aria-label="Share requests with everyone at this customer"
+            aria-label="Share requests with everyone at this client"
             onCheckedChange={async (v) => {
               setBusy(true);
               const res = await setPortalShared(customer.id, v);
               setBusy(false);
               if (!res.ok) return void toast.error(res.error);
-              toast.success(v ? "Shared with everyone at this customer" : "Each contact sees only their own");
+              toast.success(v ? "Shared with everyone at this client" : "Each contact sees only their own");
               router.refresh();
             }}
           />
@@ -372,14 +376,24 @@ function crmLine(c: AsCustomer) {
   return parts.filter(Boolean).join(" · ");
 }
 
-export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVisits = {}, today, openNew = false, aftersales = true }: { lookups: AsLookups; projectCounts?: Record<string, number>; openCounts: Record<string, number>; /** Each client's next booked visit (ISO start). */ nextVisits?: Record<string, string>; today: string; /** Opened from + Create → Customer (?new=1). */ openNew?: boolean; /** CRM without Aftersales: no ticket or visit columns. */ aftersales?: boolean }) {
+const CRM_COLS = "@[56rem]:grid @[56rem]:grid-cols-[1.25rem_minmax(0,2fr)_minmax(0,1.25fr)_minmax(0,1.25fr)_minmax(0,1.75fr)_8.5rem] @[56rem]:gap-4";
+
+export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVisits = {}, today, openNew = false, aftersales = true, crm }: { lookups: AsLookups; projectCounts?: Record<string, number>; openCounts: Record<string, number>; /** Each client's next booked visit (ISO start). */ nextVisits?: Record<string, string>; today: string; /** Opened from + Create → Customer (?new=1). */ openNew?: boolean; /** CRM without Aftersales: no ticket or visit columns. */ aftersales?: boolean; /** 24E (CRM): owners, next actions and possible duplicates. */ crm?: ClientCrm }) {
   const router = useRouter();
   // Search and sort in the address (shareable).
   const [params, setUrl] = useUrlState();
   const q = params.get("q") ?? "";
   const search = useSearchText(q, (v) => setUrl({ q: v }));
   const sort = pick(CUSTOMER_SORTS, params.get("sort"), "name");
-  const chips = [...(q ? [{ key: "q", label: `“${q}”`, onRemove: search.clear }] : []), ...sortChip(CUSTOMER_SORTS, sort, "name", () => setUrl({ sort: null }))];
+  const filters = CLIENT_FILTERS.filter((f) => (f.key !== "open_tickets" || aftersales) && (!f.crm || !!crm));
+  const rawFilter = params.get("filter");
+  const filter: ClientFilter | null = filters.some((f) => f.key === rawFilter) ? (rawFilter as ClientFilter) : null;
+  const chips = [
+    ...(q ? [{ key: "q", label: `“${q}”`, onRemove: search.clear }] : []),
+    ...(filter ? [{ key: "filter", label: filters.find((f) => f.key === filter)!.label, onRemove: () => setUrl({ filter: null }) }] : []),
+    ...sortChip(CUSTOMER_SORTS, sort, "name", () => setUrl({ sort: null })),
+  ];
+  const COLS = crm ? CRM_COLS : CUSTOMER_COLS;
   const [adding, setAdding] = useState(openNew);
   // Drop ?new=1 from the address so going back or refreshing doesn't open it again.
   useEffect(() => {
@@ -388,18 +402,20 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVis
     url.searchParams.delete("new");
     window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   }, [openNew]);
-  const matched = useMemo(() => {
+  // Plain computation (the React Compiler memoises it).
+  const matched = (() => {
     const w = search.text.trim().toLowerCase();
-    if (!w) return lookups.customers;
+    const base = filter ? lookups.customers.filter((c) => clientMatches(filter, c, lookups, openCounts, crm)) : lookups.customers;
+    if (!w) return base;
     const viaContact = new Set(lookups.contacts.filter((c) => c.name.toLowerCase().includes(w) || (c.email ?? "").toLowerCase().includes(w) || (c.phone ?? "").includes(w)).map((c) => c.customer_id));
     const viaSite = new Set(lookups.sites.filter((s) => s.name.toLowerCase().includes(w) || (s.address ?? "").toLowerCase().includes(w)).map((s) => s.customer_id));
-    return lookups.customers.filter((c) => c.name.toLowerCase().includes(w) || viaContact.has(c.id) || viaSite.has(c.id));
-  }, [search.text, lookups]);
-  const shown = useMemo(() => {
+    return base.filter((c) => c.name.toLowerCase().includes(w) || viaContact.has(c.id) || viaSite.has(c.id));
+  })();
+  const shown = (() => {
     if (sort === "name") return matched;
     const n = (id: string) => (sort === "tickets" ? (openCounts[id] ?? 0) : lookups.sites.filter((s) => s.customer_id === id).length);
     return [...matched].sort((a, b) => n(b.id) - n(a.id) || a.name.localeCompare(b.name));
-  }, [matched, sort, openCounts, lookups.sites]);
+  })();
 
   return (
     <div className="grid gap-4">
@@ -416,13 +432,22 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVis
       >
         <SortSelect value={sort} options={aftersales ? CUSTOMER_SORTS : CUSTOMER_SORTS.filter((o) => o.key !== "tickets")} onChange={(k) => setUrl({ sort: k === "name" ? null : k })} />
       </FilterBar>
+      {filters.length > 0 && (
+        <FilterChips
+          label="Show clients"
+          clearable
+          options={filters.map((f) => ({ value: f.key, label: `${f.label} (${lookups.customers.filter((c) => clientMatches(f.key, c, lookups, openCounts, crm)).length})` }))}
+          value={filter}
+          onChange={(v) => setUrl({ filter: v })}
+        />
+      )}
       <ActiveFilters
         count={shown.length}
         noun={shown.length === 1 ? "client" : "clients"}
         chips={chips}
         onClearAll={() => {
           search.reset();
-          setUrl({ q: null, sort: null });
+          setUrl({ q: null, sort: null, filter: null });
         }}
       />
       {shown.length ? (
@@ -430,11 +455,12 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVis
         <div className="@container">
         <ul className="grid divide-y overflow-hidden rounded-xl border bg-card">
           <li aria-hidden className="hidden items-center bg-muted/60 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground @[56rem]:flex">
-            <span className={cn(CUSTOMER_COLS, "flex-1")}>
+            <span className={cn(COLS, "flex-1")}>
               <span />
               <span>Client</span>
               <span>Projects &amp; sites</span>
               <span>Contacts</span>
+              {crm && <span>Owner · next action</span>}
               <span>{aftersales && "Next visit"}</span>
             </span>
             <span className="w-28 shrink-0 text-right">{aftersales && "Open tickets"}</span>
@@ -446,9 +472,13 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVis
             const projects = projectCounts[c.id] ? `${projectCounts[c.id]} ${projectCounts[c.id] === 1 ? "project" : "projects"}` : null;
             const siteText = `${sites.length} ${sites.length === 1 ? "site" : "sites"}${underWarranty ? ` (${underWarranty} under warranty)` : ""}`;
             const contactText = contacts.length ? contacts.map((k) => k.name || k.email).join(", ") : null;
+            const owner = crm ? (c.owner_id ? (crm.owners[c.owner_id] ?? "—") : null) : undefined;
+            const next = crm?.next[c.id];
+            const dup = crm?.duplicates[c.id];
+            const ownerText = crm ? `${owner ? `Owner ${owner}` : "No owner"}${next ? ` · ${next.subject} — ${shortWhen(next.due_at, today)}` : ""}` : null;
             return (
               <li key={c.id} className="flex items-center hover:bg-accent/50" data-client-row={c.id}>
-                <Link href={`/clients/${c.id}`} className={cn("flex min-w-0 flex-1 items-center gap-3 p-3 md:px-4", CUSTOMER_COLS)}>
+                <Link href={`/clients/${c.id}`} className={cn("flex min-w-0 flex-1 items-center gap-3 p-3 md:px-4", COLS)}>
                   {c.kind === "company" ? <Building2 className="size-5 shrink-0 text-muted-foreground" aria-hidden /> : <UserRound className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{c.name}</span>
@@ -458,6 +488,17 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVis
                       </span>
                     )}
                     <span className="block truncate text-xs text-muted-foreground @[56rem]:hidden">{[projects, siteText, contactText].filter(Boolean).join(" · ")}</span>
+                    {ownerText && (
+                      <span className={cn("block truncate text-xs @[56rem]:hidden", owner ? "text-muted-foreground" : "text-amber-800 dark:text-amber-300")} data-client-owner>
+                        {ownerText}
+                      </span>
+                    )}
+                    {dup && (
+                      <span className="mt-0.5 block text-xs font-medium text-amber-800 dark:text-amber-300" data-client-dup>
+                        Possible duplicate of {dup.name}
+                        {dup.reasons ? ` (${dup.reasons})` : ""}
+                      </span>
+                    )}
                     {nextVisits[c.id] && (
                       <span className="flex items-center gap-1 text-xs text-foreground @[56rem]:hidden" data-next-visit>
                         <CalendarClock className="size-3.5" aria-hidden /> Next visit {shortWhen(nextVisits[c.id], today)}
@@ -466,6 +507,12 @@ export function CustomersView({ lookups, projectCounts = {}, openCounts, nextVis
                   </span>
                   <span className="hidden min-w-0 truncate text-sm text-muted-foreground @[56rem]:block">{[projects, siteText].filter(Boolean).join(" · ")}</span>
                   <span className="hidden min-w-0 truncate text-sm text-muted-foreground @[56rem]:block" title={contactText ?? undefined}>{contactText ?? "—"}</span>
+                  {crm && (
+                    <span className={cn("hidden min-w-0 text-sm @[56rem]:grid", !owner && "text-amber-800 dark:text-amber-300")} data-client-owner-col>
+                      <span className="truncate">{owner ? owner : "No owner"}</span>
+                      <span className="truncate text-muted-foreground">{next ? `${next.subject} — ${shortWhen(next.due_at, today)}` : "No next action"}</span>
+                    </span>
+                  )}
                   <span className="hidden min-w-0 truncate text-sm @[56rem]:block" data-next-visit-col>
                     {nextVisits[c.id] ? <span className="text-foreground">{shortWhen(nextVisits[c.id], today)}</span> : <span className="text-muted-foreground">—</span>}
                   </span>
@@ -518,6 +565,7 @@ export function CustomerDetail({
   crm,
   contactExtra,
   siteExtra,
+  crmActions,
 }: {
   customer: AsCustomer;
   lookups: AsLookups;
@@ -541,6 +589,8 @@ export function CustomerDetail({
   contactExtra?: (c: AsContact) => React.ReactNode;
   /** CRM: a site's own contacts. */
   siteExtra?: (s: AsSite) => React.ReactNode;
+  /** 24E (CRM): + Follow-up and + Opportunity first, and the account details in the one Edit menu. */
+  crmActions?: { canEdit: boolean; followUpHref: string; opportunityHref?: string };
 }) {
   const router = useRouter();
   const { confirm, dialog } = useConfirm();
@@ -578,11 +628,44 @@ export function CustomerDetail({
           </p>
           {customer.notes && <p className="mt-2 whitespace-pre-wrap text-sm">{customer.notes}</p>}
         </div>
-        <div className="flex flex-wrap gap-2">
-          {aftersales && <NewTicketButton lookups={lookups} presetCustomer={{ id: customer.id, name: customer.name }} openOnLoad={openNewTicket} />}
-          <Button variant="outline" onClick={() => setEditing(true)}>
-            <Pencil aria-hidden /> Edit
-          </Button>
+        <div className="flex flex-wrap gap-2" data-client-actions>
+          {crmActions?.canEdit && (
+            <Button
+              data-client-follow-up
+              onClick={() => {
+                window.dispatchEvent(new CustomEvent(LOG_ACTIVITY_EVENT, { detail: "follow_up" }));
+                document.getElementById("timeline")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+            >
+              <Plus aria-hidden /> Follow-up
+            </Button>
+          )}
+          {crmActions?.canEdit && crmActions.opportunityHref && (
+            <Button asChild data-client-opportunity>
+              <Link href={crmActions.opportunityHref}>
+                <Plus aria-hidden /> Opportunity
+              </Link>
+            </Button>
+          )}
+          {aftersales && <NewTicketButton lookups={lookups} presetCustomer={{ id: customer.id, name: customer.name }} openOnLoad={openNewTicket} variant={crmActions?.canEdit ? "outline" : "default"} />}
+          {crmActions?.canEdit ? (
+            // One Edit: the client's name and details, or its CRM account (type, owner, tags…).
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" data-client-edit>
+                  <Pencil aria-hidden /> Edit
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => setEditing(true)}>Name, phone &amp; address</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(EDIT_ACCOUNT_EVENT))}>Account: type, owner, tags…</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <Button variant="outline" onClick={() => setEditing(true)} data-client-edit>
+              <Pencil aria-hidden /> Edit
+            </Button>
+          )}
         </div>
       </header>
 
@@ -673,6 +756,11 @@ export function CustomerDetail({
                       <Phone className="size-4 shrink-0" aria-hidden /> {c.phone}
                     </a>
                   )}
+                  {!c.email && !c.phone && (
+                    <button type="button" onClick={() => setContact(c)} className="flex min-h-11 items-center text-left text-sm font-medium text-amber-800 underline-offset-2 hover:underline dark:text-amber-300" data-contact-missing>
+                      No email or phone — add one
+                    </button>
+                  )}
                   {contactExtra?.(c)}
                 </span>
                 <Button variant="ghost" size="icon" aria-label={`Edit ${c.name || c.email}`} onClick={() => setContact(c)}>
@@ -683,7 +771,7 @@ export function CustomerDetail({
                   size="icon"
                   aria-label={`Remove ${c.name || c.email}`}
                   onClick={async () => {
-                    if (!(await confirm(`Remove ${c.name || c.email}?`, { body: "Their tickets stay with this customer." }))) return;
+                    if (!(await confirm(`Remove ${c.name || c.email}?`, { body: "Their tickets stay with this client." }))) return;
                     const res = await deleteContact(c.id);
                     if (!res.ok) return void toast.error(res.error);
                     router.refresh();
@@ -698,7 +786,7 @@ export function CustomerDetail({
         </Card>
       </div>
 
-      {(theirProjects.length > 0 || logo) && (
+      {theirProjects.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -712,22 +800,27 @@ export function CustomerDetail({
                 <span className="shrink-0 text-xs text-muted-foreground capitalize">{p.status.replace(/_/g, " ")}</span>
               </Link>
             ))}
-            {!theirProjects.length && <p className="text-sm text-muted-foreground">No projects for {customer.name} yet.</p>}
-            {logo}
           </CardContent>
         </Card>
       )}
 
-      {aftersales && <PortalCard customer={customer} contacts={contacts} />}
-
       {aftersales && (
         <section className="grid gap-2">
           <h2 className="text-base font-semibold">Tickets ({tickets.length})</h2>
-          <TicketList tickets={tickets} empty="No tickets for this customer yet." nowMs={nowMs} />
+          <TicketList tickets={tickets} empty="No tickets for this client yet." nowMs={nowMs} />
         </section>
       )}
 
-      {isManager && (
+      {/* 24E: the settings you rarely need — logo, the client portal, delete — together at the end. */}
+      {(logo || aftersales || isManager) && (
+        <details className="group rounded-xl border bg-card" data-client-settings>
+          <summary className="flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
+            Settings — {[logo && "logo", aftersales && "client portal", isManager && "delete"].filter(Boolean).join(", ")}
+          </summary>
+          <div className="grid gap-4 border-t p-4">
+            {logo}
+            {aftersales && <PortalCard customer={customer} contacts={contacts} />}
+            {isManager && (
         <Button
           variant="ghost"
           className="justify-self-start text-destructive"
@@ -739,8 +832,11 @@ export function CustomerDetail({
             router.push("/clients");
           }}
         >
-          <Trash2 aria-hidden /> Delete customer
+          <Trash2 aria-hidden /> Delete client
         </Button>
+            )}
+          </div>
+        </details>
       )}
 
       {editing && <CustomerDialog customer={customer} onClose={() => setEditing(false)} />}

@@ -1,5 +1,5 @@
 import "server-only";
-import type { FollowUp, FollowUpScope, QualityItem, TimelineEntry } from "@/lib/crm";
+import { siteAsClientDuplicates, type FollowUp, type FollowUpScope, type QualityItem, type TimelineEntry } from "@/lib/crm";
 import { createClient } from "@/lib/supabase/server";
 import { fullName } from "@/lib/utils";
 
@@ -131,8 +131,15 @@ export async function loadFollowUps(supabase: Db, me: string, scope: FollowUpSco
 }
 
 export async function loadDataQuality(supabase: Db): Promise<{ ok: boolean; items: QualityItem[] }> {
-  const { data, error } = await supabase.rpc("crm_data_quality", { p_limit: 200 });
-  return { ok: !error, items: (data ?? []) as QualityItem[] };
+  const [{ data, error }, clients, sites, notSame] = await Promise.all([
+    supabase.rpc("crm_data_quality", { p_limit: 200 }),
+    supabase.from("as_customers").select("id, name, address").is("merged_into_id", null).neq("status", "archived").limit(5000),
+    supabase.from("as_sites").select("customer_id, name, address").limit(10000),
+    supabase.from("crm_not_duplicates").select("a, b").limit(5000),
+  ]);
+  // Clients that look like a site of another client (24E) — only when everything needed could be read.
+  const siteDupes = clients.error || sites.error || notSame.error ? [] : siteAsClientDuplicates(clients.data ?? [], sites.data ?? [], notSame.data ?? []);
+  return { ok: !error, items: [...((data ?? []) as QualityItem[]), ...siteDupes] };
 }
 
 export type Merge = { id: string; keep_id: string; merged_id: string; reason: string; moved: Record<string, unknown>; merged_at: string; merged_by: string | null; undone_at: string | null; keep: string; merged: string; by: string | null };

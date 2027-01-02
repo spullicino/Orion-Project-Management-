@@ -1,4 +1,4 @@
-import { Activity, Bell, BellRing, ChartNoAxesColumn, FileText, Gavel, Inbox, ListTodo, TriangleAlert, Boxes, CalendarDays, CalendarPlus, Clock, Headset, History, KeyRound, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, FolderPlus, House, ListChecks, MessagesSquare, ShieldCheck, SquareCheckBig, Ticket, UserRound, Wrench, type LucideIcon } from "lucide-react";
+import { Activity, Bell, BellRing, ChartNoAxesColumn, ShieldAlert, Tags, FileText, Gavel, Inbox, ListTodo, TriangleAlert, Boxes, CalendarDays, CalendarPlus, Clock, Headset, History, KeyRound, Building2, CircleHelp, Package, NotebookTabs, ClipboardPenLine, FolderKanban, FolderPlus, House, ListChecks, MessagesSquare, ShieldCheck, SquareCheckBig, Ticket, UserRound, Wrench, type LucideIcon } from "lucide-react";
 import { hasRole } from "@/lib/auth/roles";
 import type { AppRole } from "@/types/database";
 
@@ -8,7 +8,7 @@ export const CUSTOMERS_AND_SITES = "Clients & sites";
 export const PROJECT_CUSTOMERS = "Project customers";
 
 /** What a person can open: their role, and the Aftersales / Time & Attendance / CRM modules. */
-export type Access = { role: AppRole; aftersales?: boolean; attendance?: boolean; crm?: boolean };
+export type Access = { role: AppRole; aftersales?: boolean; attendance?: boolean; crm?: boolean; /** CRM manager level (Data quality). */ crmManager?: boolean; /** May add tenders (administrators, or a tender.create grant). */ tenderCreate?: boolean };
 
 export type NavItem = {
   href: string;
@@ -20,6 +20,8 @@ export type NavItem = {
   description?: string;
   /** false: not listed in the phone More menu (it has its own button on phones). */
   phoneMenu?: boolean;
+  /** Not built yet: shown last, muted, with a "Later" tag. */
+  later?: boolean;
 };
 
 /** Main places (sidebar groups on computers, tabs and More on phones). */
@@ -67,13 +69,17 @@ export function secondaryNav(role: AppRole, aftersales = false, crm = false): Na
   );
 }
 
-/** CRM (database update 0076): its own menu group. Pipeline, Tenders and Quotes come in the next steps. */
+/** CRM (database update 0076): its own menu group. Quotes isn't built yet (last, with a "Later" tag). */
 export const CRM_ITEMS: NavItem[] = [
   { href: "/crm", label: "Pipeline", icon: ChartNoAxesColumn, description: "Opportunities from lead to won, and the forecast" },
   { href: "/tenders", label: "Tenders", icon: Gavel, description: "Tenders from e-PPS: decide, bid and record the result" },
-  { href: "/crm/quotes", label: "Quotes", icon: FileText, description: "Coming later" },
   { href: "/crm/follow-ups", label: "Follow-ups", icon: BellRing, description: "Calls and emails to make, by due date" },
+  { href: "/crm/quotes", label: "Quotes", icon: FileText, description: "Coming later", later: true },
 ];
+/** CRM setup: Data quality (CRM managers) and Work categories (everyone with CRM; administrators edit). */
+export const DATA_QUALITY_ITEM: NavItem = { href: "/crm/data-quality", label: "Data quality", icon: ShieldAlert, description: "Duplicates and gaps to fix, client by client" };
+export const CATEGORIES_ITEM: NavItem = { href: "/crm/categories", label: "Work categories", icon: Tags, description: "ELV, CCTV, fire… and who owns each" };
+const crmSetupItems = (a: Access): NavItem[] => (a.crm ? [...(a.crmManager ? [DATA_QUALITY_ITEM] : []), CATEGORIES_ITEM] : []);
 
 /** Modules — only for people an administrator gave access to (Admin → Modules). */
 export const AFTERSALES_ITEM: NavItem = { href: "/aftersales", label: "Aftersales", icon: Headset, description: "Support tickets" };
@@ -93,7 +99,7 @@ export const NOTIFICATIONS_ITEM: NavItem = { href: "/notifications", label: "Not
 /** Sidebar collapsed or open, remembered on this device (a cookie, so pages open the same way without a flash). */
 export const SIDEBAR_COOKIE = "orion-sidebar";
 
-export type SidebarGroup = { key: "today" | "work" | "operations" | "crm" | "people" | "admin"; label: string; items: NavItem[] };
+export type SidebarGroup = { key: "today" | "work" | "operations" | "crm" | "crmsetup" | "people" | "admin"; label: string; items: NavItem[] };
 
 /** Which places go in which sidebar group, in order. Anything the person can't open is left out. */
 const SIDEBAR_LAYOUT: { key: SidebarGroup["key"]; label: string; hrefs: string[] }[] = [
@@ -102,7 +108,8 @@ const SIDEBAR_LAYOUT: { key: SidebarGroup["key"]; label: string; hrefs: string[]
   { key: "work", label: "Work", hrefs: ["/projects", "/aftersales", "/schedule", "/chats"] },
   { key: "operations", label: "Operations", hrefs: ["/attendance", "/materials", "/aftersales/maintenance", "/products"] },
   // With CRM, Clients & sites moves into the CRM group (same page and address).
-  { key: "crm", label: "CRM", hrefs: ["/crm", "/tenders", "/crm/quotes", "/clients", "/crm/follow-ups"] },
+  { key: "crm", label: "CRM", hrefs: ["/clients", "/crm", "/tenders", "/crm/follow-ups", "/crm/quotes"] },
+  { key: "crmsetup", label: "CRM setup", hrefs: ["/crm/data-quality", "/crm/categories"] },
   { key: "people", label: "People & clients", hrefs: ["/clients", "/personal"] },
   // Profile isn't listed: it's the card with your name at the bottom of the menu.
   { key: "admin", label: "Admin", hrefs: ["/admin", "/admin/activity", "/admin/audit", "/help"] },
@@ -122,9 +129,10 @@ export function sidebarGroups(a: Access): SidebarGroup[] {
     ...(a.attendance ? [ATTENDANCE_ITEM] : []),
     ...secondaryNav(a.role, a.aftersales, a.crm),
     ...(a.crm ? CRM_ITEMS : []),
+    ...crmSetupItems(a),
   ];
   const byHref = new Map(pool.map((i) => [i.href, i]));
-  return SIDEBAR_LAYOUT.filter((g) => g.key !== "crm" || a.crm).map((g) => {
+  return SIDEBAR_LAYOUT.filter((g) => (g.key !== "crm" && g.key !== "crmsetup") || a.crm).map((g) => {
     const items = g.hrefs.filter((h) => !(a.crm && g.key === "people" && h === "/clients")).map((h) => byHref.get(h)).filter((i): i is NavItem => !!i);
     const label = g.key === "admin" && !items.some((i) => i.href.startsWith("/admin")) ? "Support" : g.key === "people" && a.crm ? "Personal" : g.label;
     return { key: g.key, label, items };
@@ -189,33 +197,57 @@ export function moreNav(a: Access): NavItem[] {
   return moreGroups(a).flatMap((g) => g.items);
 }
 
-/** A part of the phone More menu. Only CRM has a heading, the same as the sidebar's CRM group. */
-export type MoreGroup = { key: "main" | "crm" | "more"; label: string | null; items: NavItem[] };
+/** A part of the phone More menu, with the sidebar's group names. */
+export type MoreGroup = { key: SidebarGroup["key"]; label: string; items: NavItem[] };
 
 /**
- * The phone More menu in its parts: daily work, then (with CRM) a "CRM" group in the sidebar's order —
- * Pipeline, Tenders, Quotes, Clients & sites, Follow-ups — then personal, help and admin. Without CRM,
- * Clients & sites (or Project customers) stays with the daily work, as before.
+ * The phone More menu in the sidebar's groups — Today · Work · Operations · CRM · CRM setup · Personal
+ * (or People & clients) · Admin (or Support) — leaving out what the bottom tabs already show. Same
+ * items and permissions as before; My Tasks and Profile are listed here (computers reach them elsewhere).
  */
 export function moreGroups(a: Access): MoreGroup[] {
-  const byHref = new Map([...PRIMARY_NAV, ...QUEUE_ITEMS, ATTENDANCE_ITEM, ...secondaryNav(a.role, a.aftersales, a.crm), ...(a.crm ? CRM_ITEMS : [])].map((i) => [i.href, i]));
+  const byHref = new Map([...PRIMARY_NAV, ...QUEUE_ITEMS, ATTENDANCE_ITEM, ...secondaryNav(a.role, a.aftersales, a.crm), ...(a.crm ? CRM_ITEMS : []), ...crmSetupItems(a)].map((i) => [i.href, i]));
   const pick = (hrefs: string[]) =>
     hrefs
       .map((h) => byHref.get(h))
       .filter((i): i is NavItem => !!i && (!i.minRole || hasRole(a.role, i.minRole)) && (i.href !== "/attendance" || !!a.attendance));
-  // Phones keep My Tasks in More (computers reach it from My Work and Ctrl K).
-  const main = ["/inbox", "/work", "/my-tasks", "/attention", "/schedule", "/materials", "/daily-update", "/chats", "/attendance", ...(a.crm ? [] : ["/clients"])];
-  const crm = a.crm ? SIDEBAR_LAYOUT.find((g) => g.key === "crm")!.hrefs : [];
+  const crm = (key: "crm" | "crmsetup") => (a.crm ? SIDEBAR_LAYOUT.find((g) => g.key === key)!.hrefs : []);
+  const admin = pick(["/admin", "/help", "/profile"]);
   const groups: MoreGroup[] = [
-    { key: "main", label: null, items: pick(main) },
-    { key: "crm", label: "CRM", items: pick(crm) },
-    { key: "more", label: null, items: pick(["/personal", "/products", "/help", "/profile", "/admin"]) },
+    { key: "today", label: "Today", items: pick(["/inbox", "/work", "/my-tasks", "/attention", "/daily-update"]) },
+    { key: "work", label: "Work", items: pick(["/schedule", "/chats"]) },
+    { key: "operations", label: "Operations", items: pick(["/attendance", "/materials", "/products"]) },
+    { key: "crm", label: "CRM", items: pick(crm("crm")) },
+    { key: "crmsetup", label: "CRM setup", items: pick(crm("crmsetup")) },
+    { key: "people", label: a.crm ? "Personal" : "People & clients", items: pick([...(a.crm ? [] : ["/clients"]), "/personal"]) },
+    { key: "admin", label: admin.some((i) => i.href === "/admin") ? "Admin" : "Support", items: admin },
   ];
   return groups.filter((g) => g.items.length > 0);
 }
 
 /** An action in + Create (phone sheet, computer menu and Ctrl K), linking to the existing create flow. */
-export type CreateAction = { key: "task" | "ticket" | "daily" | "material" | "visit" | "project" | "customer" | "follow_up" | "opportunity"; label: string; description: string; href: string; icon: LucideIcon };
+export type CreateAction = { key: "task" | "ticket" | "daily" | "material" | "visit" | "project" | "customer" | "follow_up" | "opportunity" | "tender"; label: string; description: string; href: string; icon: LucideIcon };
+
+/** + Create in three groups (24E): Work · CRM · Operations, in the order the actions come. */
+const CREATE_GROUP: Record<CreateAction["key"], "work" | "crm" | "operations"> = {
+  task: "work",
+  daily: "work",
+  project: "work",
+  ticket: "work",
+  visit: "work",
+  customer: "crm",
+  follow_up: "crm",
+  opportunity: "crm",
+  tender: "crm",
+  material: "operations",
+};
+const CREATE_GROUP_LABEL = { work: "Work", crm: "CRM", operations: "Operations" } as const;
+export function createGroups(actions: CreateAction[]): { key: "work" | "crm" | "operations"; label: string; actions: CreateAction[] }[] {
+  // The first action (the one for this page) keeps its group first.
+  const first = actions[0] ? CREATE_GROUP[actions[0].key] : "work";
+  const order = [...new Set([first, "work", "crm", "operations"] as const)];
+  return order.map((key) => ({ key, label: CREATE_GROUP_LABEL[key], actions: actions.filter((x) => CREATE_GROUP[x.key] === key) })).filter((g) => g.actions.length > 0);
+}
 
 const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
@@ -281,6 +313,8 @@ export function createActions(a: Access, opts: { pathname?: string; desktop?: bo
       href: ctx.customerId ? `/crm?new=1&client=${ctx.customerId}` : "/crm?new=1",
       icon: ChartNoAxesColumn,
     });
+  // CRM: a tender added by hand (people who may add tenders; most come from Scott's e-PPS list).
+  if (a.crm && a.tenderCreate && opts.desktop) out.push({ key: "tender", label: "Tender", description: "Add one by hand (most come from the e-PPS list)", href: "/tenders?new=1", icon: Gavel });
   // The action for this part of the app comes first (if the person can do it).
   if (ctx.first) out.sort((x, y) => Number(y.key === ctx.first) - Number(x.key === ctx.first));
   return out;
@@ -296,6 +330,6 @@ export function isActive(pathname: string, href: string) {
 
 /** A name short enough for the collapsed menu on wide screens ("Material requests" → "Materials"). */
 export function railLabel(label: string) {
-  const SHORT: Record<string, string> = { "Follow-ups": "Follow", "Needs attention": "Attention", "Material requests": "Materials", "Time & Attendance": "Time", "Daily Update": "Daily", "Clients & sites": "Clients", "Audit log": "Audit" };
+  const SHORT: Record<string, string> = { "Data quality": "Quality", "Work categories": "Categories", "Needs attention": "Attention", "Material requests": "Materials", "Time & Attendance": "Time", "Daily Update": "Daily", "Clients & sites": "Clients", "Audit log": "Audit" };
   return SHORT[label] ?? label;
 }

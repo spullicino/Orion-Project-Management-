@@ -262,20 +262,23 @@ export function Clarifications({ data, workflow, me, nowMs, busy, run, name }: P
   const { confirm, dialog } = useConfirm();
   const list = workflow.clarifications;
   const open = list.filter((c) => c.status === "draft" || c.status === "asked").length;
+  // 24E: after the authority's clarification deadline no new question can be asked — say so, don't offer it.
+  const closed = !!t.clarification_deadline && Date.parse(t.clarification_deadline) <= nowMs;
   return (
     <Section
       id="clarifications"
       title={list.length ? `Clarifications (${open} open)` : "Clarifications"}
       action={
         rights.edit && internal && (
-          <Button variant="outline" size="sm" onClick={() => setEditing("new")} data-clar-add>
+          <Button variant="outline" size="sm" onClick={() => setEditing("new")} disabled={closed} aria-describedby={closed ? "clar-closed" : undefined} title={closed ? "Clarifications are closed" : undefined} data-clar-add={closed ? "closed" : "open"}>
             <Plus aria-hidden /> Question
           </Button>
         )
       }
     >
-      <p className="text-xs text-muted-foreground">
-        Questions for the contracting authority, asked through e-PPS. {t.clarification_deadline ? `Clarifications close ${when(t.clarification_deadline)}.` : ""}
+      <p className="text-xs text-muted-foreground" id="clar-closed">
+        Questions for the contracting authority, asked through e-PPS.{" "}
+        {t.clarification_deadline ? (closed ? <b className="font-medium text-foreground">Clarifications closed {when(t.clarification_deadline)} — new questions can&apos;t be asked; you can still record answers.</b> : `Clarifications close ${when(t.clarification_deadline)}.`) : ""}
       </p>
       {list.length === 0 && <p className="text-sm text-muted-foreground">No questions yet.</p>}
       <ol className="grid gap-2">

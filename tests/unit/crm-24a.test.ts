@@ -58,11 +58,11 @@ describe("Prompt 24A — who has CRM (the same rule as app.crm_level())", () => 
 
 describe("Prompt 24A — menu", () => {
   const MGR: Access = { role: "manager", crm: true };
-  it("a CRM group: Pipeline · Tenders · Quotes · Clients & sites · Follow-ups (Clients & sites moves into it)", () => {
+  it("a CRM group: Clients & sites · Pipeline · Tenders · Follow-ups · Quotes (24E order; Clients & sites moves into it)", () => {
     const groups = sidebarGroups(MGR);
     const crm = groups.find((g) => g.key === "crm")!;
     expect(crm.label).toBe("CRM");
-    expect(crm.items.map((i) => `${i.label} ${i.href}`)).toEqual(["Pipeline /crm", "Tenders /tenders", "Quotes /crm/quotes", "Clients & sites /clients", "Follow-ups /crm/follow-ups"]);
+    expect(crm.items.map((i) => `${i.label} ${i.href}`)).toEqual(["Clients & sites /clients", "Pipeline /crm", "Tenders /tenders", "Follow-ups /crm/follow-ups", "Quotes /crm/quotes"]);
     const all = groups.flatMap((g) => g.items.map((i) => i.href));
     expect(all.filter((h) => h === "/clients")).toHaveLength(1);
     expect(groups.find((g) => g.key === "people")?.label).toBe("Personal");
@@ -75,7 +75,7 @@ describe("Prompt 24A — menu", () => {
   });
   it("phones: CRM grouped in More (24E: the sidebar's order); + Create → Follow-up on a client's page", () => {
     const more = moreNav(MGR).map((i) => i.href);
-    expect(more.slice(more.indexOf("/crm"), more.indexOf("/crm") + 5)).toEqual(["/crm", "/tenders", "/crm/quotes", "/clients", "/crm/follow-ups"]);
+    expect(more.slice(more.indexOf("/clients"), more.indexOf("/clients") + 5)).toEqual(["/clients", "/crm", "/tenders", "/crm/follow-ups", "/crm/quotes"]);
     const C = "33333333-3333-4333-8333-333333333333";
     expect(createActions(MGR, { pathname: `/clients/${C}` }).map((a) => a.href)).toContain(`/clients/${C}?log=follow_up#timeline`);
     expect(createActions(MGR, { desktop: true }).map((a) => a.key)).toEqual(expect.arrayContaining(["customer", "follow_up"]));
@@ -220,7 +220,7 @@ describe("Prompt 24A — help, what's new, audit", () => {
   it("a guide, a What's new entry at the top, and the audit log knows merges and categories", () => {
     // Near the top (24B's Pipeline and 24C's Tender Inbox entries are above it).
     expect(WHATS_NEW.find((w) => w.id === "2027-01-03-crm-base")).toMatchObject({ help: "/help#crm", minRole: "manager" });
-    expect(WHATS_NEW.findIndex((w) => w.id === "2027-01-03-crm-base")).toBeLessThan(4);
+    expect(WHATS_NEW.findIndex((w) => w.id === "2027-01-03-crm-base")).toBeLessThan(5);
     const t = HELP_TOPICS.find((x) => x.id === "crm")!;
     expect(t.guides.map((g) => g.title)).toEqual(["Who has CRM", "A client's page (Client 360)", "Follow-ups", "Contacts and site contacts", "Data quality and merging duplicates (CRM managers)", "Work categories"]);
     expect(AUDIT_ENTITIES.map((e) => e.value)).toEqual(expect.arrayContaining(["crm activity", "crm category"]));

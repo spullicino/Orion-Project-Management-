@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Download, Loader2, Lock, Plus } from "lucide-react";
+import { ArrowRight, Building2, Download, FileUp, Gavel, Loader2, Lock, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -182,14 +182,17 @@ export function PipelineView({
               </option>
             ))}
           </NativeSelect>
-          <NativeSelect aria-label="Team" value={filters.team ?? ""} onChange={(e) => go({ team: e.target.value || null })}>
-            <option value="">Any team</option>
-            {lists.teams.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </NativeSelect>
+          {/* 24E: no team filter until teams exist (Admin → Access rights). */}
+          {lists.teams.length > 0 && (
+            <NativeSelect aria-label="Team" value={filters.team ?? ""} onChange={(e) => go({ team: e.target.value || null })}>
+              <option value="">Any team</option>
+              {lists.teams.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
           <NativeSelect aria-label="Category" value={filters.category ?? ""} onChange={(e) => go({ category: e.target.value || null })}>
             <option value="">Any category</option>
             {lists.categories.map((c) => (
@@ -233,13 +236,18 @@ export function PipelineView({
               value={view}
               onChange={(v) => go({ view: v === "list" ? "list" : null })}
             />
-            {canExport && (
-              <Button variant="outline" asChild>
-                <a href={`/api/crm/opportunities/export?${params({ view: null })}`} download data-export>
+            {canExport &&
+              (shown.length > 0 ? (
+                <Button variant="outline" asChild>
+                  <a href={`/api/crm/opportunities/export?${params({ view: null })}`} download data-export>
+                    <Download aria-hidden /> Export
+                  </a>
+                </Button>
+              ) : (
+                <Button variant="outline" disabled title="Nothing to export in this view" data-export="empty">
                   <Download aria-hidden /> Export
-                </a>
-              </Button>
-            )}
+                </Button>
+              ))}
             {canAdd && (
               <Button onClick={() => setAdding(true)}>
                 <Plus aria-hidden /> New opportunity
@@ -249,10 +257,37 @@ export function PipelineView({
         </div>
       </div>
 
-      {shown.length === 0 && (
-        <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-          {opportunities.length ? "Nothing matches these filters." : canAdd ? "No opportunities yet. Press New opportunity to add the first." : "No opportunities you can see yet."}
-        </p>
+      {shown.length === 0 && opportunities.length === 0 && canAdd && (
+        // 24E: an empty Pipeline says where opportunities come from.
+        <section className="grid gap-3 rounded-xl border border-dashed bg-card p-4" data-pipeline-starter>
+          <div>
+            <h2 className="font-semibold">Start your pipeline</h2>
+            <p className="text-sm text-muted-foreground">Opportunities come from accepted tenders, enquiries from clients, and lists you already keep.</p>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <Button variant="outline" asChild className="h-auto min-h-11 justify-start py-2">
+              <Link href="/tenders?view=decide">
+                <Gavel aria-hidden /> Review tenders
+              </Link>
+            </Button>
+            <Button variant="outline" asChild className="h-auto min-h-11 justify-start py-2">
+              <Link href="/clients?new=1">
+                <Building2 aria-hidden /> Add a client
+              </Link>
+            </Button>
+            <Button className="h-auto min-h-11 justify-start py-2" onClick={() => setAdding(true)}>
+              <Plus aria-hidden /> New opportunity
+            </Button>
+            <Button variant="outline" asChild className="h-auto min-h-11 justify-start py-2">
+              <Link href="/tenders/import">
+                <FileUp aria-hidden /> Import a tender list
+              </Link>
+            </Button>
+          </div>
+        </section>
+      )}
+      {shown.length === 0 && !(opportunities.length === 0 && canAdd) && (
+        <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{opportunities.length ? "Nothing matches these filters." : "No opportunities you can see yet."}</p>
       )}
 
       {shown.length > 0 && view === "board" && (

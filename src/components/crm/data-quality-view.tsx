@@ -3,14 +3,15 @@
 import { ArrowRight, Loader2, RotateCcw, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { markNotDuplicate, mergeClients, unmergeClients } from "@/app/(app)/crm/actions";
+import { bulkSetAccount, markNotDuplicate, mergeClients, unmergeClients } from "@/app/(app)/crm/actions";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { ACCOUNT_TYPES, groupQuality, maltaWhen, type QualityItem } from "@/lib/crm";
+import { ACCOUNT_TYPES, maltaWhen, QUALITY_KINDS, QUALITY_SHORT, qualityByClient, type QualityClient, type QualityItem } from "@/lib/crm";
 import { cn } from "@/lib/utils";
 
 type Side = {
@@ -28,35 +29,183 @@ type Side = {
 };
 type Merge = { id: string; keep_id: string; merged_id: string; reason: string; moved: Record<string, unknown>; merged_at: string; undone_at: string | null; keep: string; merged: string; by: string | null };
 
-/** The queue: each gap with a link to fix it; duplicates open the side-by-side compare. */
-export function QualityQueue({ items }: { items: QualityItem[] }) {
-  const groups = groupQuality(items);
-  if (!groups.length) return <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Nothing to fix. Every client has a contact, an owner and a type, and no duplicates were found.</p>;
+const HIDDEN_KEY = "orion-dq-hidden";
+const hiddenNow = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+};
+/** A client's issues as one key: hiding lasts until something new turns up for it. */
+const hideKey = (c: QualityClient) => `${c.id}:${c.issues.map((i) => `${i.kind}${i.other ? `-${i.other.id}` : ""}`).join(",")}`;
+
+/**
+ * The queue by client (24E): one card per client with every issue (duplicates, then missing contacts,
+ * owner, type) and what was found; Compare / Not the same for duplicates; tick clients to set an owner or
+ * a type at once; hide one for now (on this device). Tickets and projects with no client are listed after.
+ */
+export function QualityQueue({ items, people = [] }: { items: QualityItem[]; people?: { id: string; name: string }[] }) {
+  const router = useRouter();
+  const { clients, orphans } = useMemo(() => qualityByClient(items), [items]);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [showHidden, setShowHidden] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [owner, setOwner] = useState("");
+  const [type, setType] = useState("");
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is only readable after mount
+  useEffect(() => setHidden(hiddenNow()), []);
+  const isHidden = (c: QualityClient) => hidden.includes(hideKey(c));
+  const visible = clients.filter((c) => !isHidden(c));
+  const hiddenCount = clients.length - visible.length;
+  const shown = showHidden ? clients : visible;
+  const hide = (c: QualityClient, on: boolean) => {
+    const next = on ? [...hiddenNow().filter((k) => !k.startsWith(`${c.id}:`)), hideKey(c)] : hiddenNow().filter((k) => k !== hideKey(c));
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify(next.slice(-500)));
+    setHidden(next);
+  };
+  const bulk = async (field: "owner_id" | "account_type", value: string) => {
+    setBusy(true);
+    const res = await bulkSetAccount({ field, ids: [...picked], value });
+    setBusy(false);
+    if (!res.ok) return void toast.error(res.error);
+    toast.success(res.message ?? "Saved");
+    setPicked(new Set());
+    router.refresh();
+  };
+  const notSame = async (a: string, b: string) => {
+    setBusy(true);
+    const res = await markNotDuplicate({ a, b });
+    setBusy(false);
+    if (!res.ok) return void toast.error(res.error);
+    toast.success(res.message ?? "Saved");
+    router.refresh();
+  };
+
+  if (!clients.length && !orphans.length)
+    return <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Nothing to fix. Every client has a contact, an owner and a type, and no duplicates were found.</p>;
   return (
-    <div className="grid gap-4">
-      {groups.map((g) => (
-        <section key={g.key} className="grid gap-2" data-quality-group={g.key}>
-          <h2 className="text-sm font-semibold">
-            {g.label} ({g.items.length})
-          </h2>
+    <div className="grid gap-4" data-quality-queue>
+      <p className="text-sm" data-quality-progress data-clients={visible.length}>
+        <b>{visible.length === 1 ? "1 client" : `${visible.length} clients`} to fix</b>
+        {orphans.length ? ` · ${orphans.length} ${orphans.length === 1 ? "ticket or project" : "tickets and projects"} with no client` : ""}
+        {hiddenCount > 0 && (
+          <>
+            {" · "}
+            <button type="button" className="min-h-11 text-primary underline-offset-2 hover:underline" onClick={() => setShowHidden((v) => !v)} data-quality-show-hidden>
+              {showHidden ? "Hide the hidden ones" : `${hiddenCount} hidden on this device — show`}
+            </button>
+          </>
+        )}
+      </p>
+
+      {picked.size > 0 && (
+        <div className="sticky top-14 z-20 grid gap-2 rounded-xl border bg-card p-3 shadow-sm md:top-2 md:flex md:flex-wrap md:items-center" data-quality-bulk>
+          <span className="text-sm font-medium">{picked.size === 1 ? "1 client chosen" : `${picked.size} clients chosen`}</span>
+          <div className="flex gap-2">
+            <NativeSelect aria-label="Owner for the chosen clients" value={owner} onChange={(e) => setOwner(e.target.value)} className="min-w-0 flex-1">
+              <option value="">Set owner…</option>
+              {people.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </NativeSelect>
+            <Button variant="outline" disabled={busy || !owner} onClick={() => bulk("owner_id", owner)} data-quality-bulk-owner>
+              Set owner
+            </Button>
+          </div>
+          <div className="flex gap-2">
+            <NativeSelect aria-label="Type for the chosen clients" value={type} onChange={(e) => setType(e.target.value)} className="min-w-0 flex-1">
+              <option value="">Set type…</option>
+              {ACCOUNT_TYPES.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </NativeSelect>
+            <Button variant="outline" disabled={busy || !type} onClick={() => bulk("account_type", type)} data-quality-bulk-type>
+              Set type
+            </Button>
+          </div>
+          <Button variant="ghost" onClick={() => setPicked(new Set())}>
+            Clear
+          </Button>
+        </div>
+      )}
+
+      <ul className="grid gap-2">
+        {shown.map((c) => (
+          <li key={c.id} className={cn("grid gap-2 rounded-xl border bg-card p-3 md:px-4", isHidden(c) && "opacity-60")} data-quality-client={c.id} data-first={c.issues[0].kind}>
+            <div className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-5 shrink-0 accent-primary"
+                aria-label={`Choose ${c.name}`}
+                checked={picked.has(c.id)}
+                onChange={(e) => {
+                  const next = new Set(picked);
+                  if (e.target.checked) next.add(c.id);
+                  else next.delete(c.id);
+                  setPicked(next);
+                }}
+              />
+              <div className="grid min-w-0 flex-1 gap-1">
+                <Link href={`/clients/${c.id}`} className="break-words font-medium text-primary underline-offset-2 hover:underline">
+                  {c.name}
+                </Link>
+                <ul className="grid gap-1.5">
+                  {c.issues.map((i) => (
+                    <li key={`${i.kind}:${i.other?.id ?? i.evidence}`} className="grid gap-1 text-sm sm:flex sm:flex-wrap sm:items-center sm:gap-2" data-issue={i.kind}>
+                      <span className={cn("w-fit rounded-full px-2 py-0.5 text-xs font-medium", i.kind === "duplicate" || i.kind === "site_duplicate" ? "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200" : "bg-muted")}>{QUALITY_SHORT[i.kind]}</span>
+                      <span className="min-w-0 break-words text-muted-foreground">
+                        {i.other ? <>{i.kind === "duplicate" ? `${i.other.name} — ` : ""}{i.evidence}</> : /^no (owner|account type|type|contact)s?$/i.test(i.evidence.trim()) ? null : i.evidence}
+                      </span>
+                      {i.other && (
+                        <span className="flex gap-2">
+                          <Button size="sm" variant="outline" asChild>
+                            <Link href={i.link}>
+                              Compare <ArrowRight aria-hidden />
+                            </Link>
+                          </Button>
+                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => notSame(c.id, i.other!.id)} data-quality-not-same>
+                            Not the same
+                          </Button>
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <Button size="sm" variant="ghost" onClick={() => hide(c, !isHidden(c))} className="shrink-0" data-quality-hide>
+                {isHidden(c) ? "Unhide" : "Hide"}
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      {orphans.length > 0 && (
+        <section className="grid gap-2" data-quality-group="orphans">
+          <h2 className="text-sm font-semibold">Tickets and projects with no client ({orphans.length})</h2>
           <ul className="grid divide-y overflow-hidden rounded-xl border bg-card">
-            {g.items.slice(0, 50).map((i) => (
-              <li key={`${i.kind}:${i.ref}:${i.link}`}>
+            {orphans.slice(0, 50).map((i) => (
+              <li key={`${i.kind}:${i.ref}`}>
                 <Link href={i.link} className="flex min-h-14 items-center gap-3 p-3 hover:bg-accent/50 md:px-4">
                   <span className="min-w-0 flex-1">
                     <span className="block break-words font-medium">{i.title}</span>
-                    {i.detail && <span className="block text-sm text-muted-foreground">{i.detail}</span>}
+                    <span className="block text-sm text-muted-foreground">{i.detail}</span>
                   </span>
                   <span className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-primary">
-                    {g.fix} <ArrowRight className="size-4" aria-hidden />
+                    {QUALITY_KINDS.find((k) => k.key === i.kind)?.fix} <ArrowRight className="size-4" aria-hidden />
                   </span>
                 </Link>
               </li>
             ))}
           </ul>
-          {g.items.length > 50 && <p className="text-sm text-muted-foreground">Showing 50 of {g.items.length}. Fix these and the rest move up.</p>}
         </section>
-      ))}
+      )}
     </div>
   );
 }

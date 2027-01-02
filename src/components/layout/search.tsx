@@ -1,13 +1,13 @@
 "use client";
 
-import { ArrowRight, Building2, ChartNoAxesColumn, CircleHelp, CornerDownLeft, FileText, FolderKanban, Loader2, MapPin, Package, Search, SquareCheckBig, Ticket, UserRound, X } from "lucide-react";
+import { ArrowRight, BellRing, Building2, ChartNoAxesColumn, CircleHelp, CornerDownLeft, FileText, FolderKanban, Loader2, MapPin, Package, Search, SquareCheckBig, Ticket, UserRound, X } from "lucide-react";
 import { Dialog as D } from "radix-ui";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasRole } from "@/lib/auth/roles";
 import { isOpenTask } from "@/lib/board";
 import { KIND_LABEL, assignedTaskHits, assignedTicketHits, generalTaskHits, nextIndex, paletteSections, type PaletteItem } from "@/lib/palette";
-import { RECENT_KEY, addRecent, codeVariants, helpHits, projectCodeHits, readRecent, type SearchHit, type SearchKind, tidyHit } from "@/lib/search";
+import { RECENT_KEY, addRecent, codeVariants, helpHits, projectCodeHits, rankExactRef, readRecent, type SearchHit, type SearchKind, tidyHit } from "@/lib/search";
 import { OPEN_TICKET_STATUSES } from "@/lib/status";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -35,6 +35,7 @@ const ICONS: Record<SearchKind, typeof Search> = {
   material: Package,
   opportunity: ChartNoAxesColumn,
   tender: FileText,
+  follow_up: BellRing,
   help: CircleHelp,
 };
 
@@ -63,7 +64,7 @@ type Help = Parameters<typeof helpHits>[0];
  * Ctrl K / ⌘K (or the Search button): create something, go somewhere, see
  * your assigned work and recent items, and search everything (database update 0071).
  */
-export function SearchDialog({ role, userId, aftersales = false, attendance = false, crm = false }: { role: AppRole; userId?: string; aftersales?: boolean; attendance?: boolean; crm?: boolean }) {
+export function SearchDialog({ role, userId, aftersales = false, attendance = false, crm = false, crmManager = false, tenderCreate = false }: { role: AppRole; userId?: string; aftersales?: boolean; attendance?: boolean; crm?: boolean; crmManager?: boolean; tenderCreate?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -82,7 +83,7 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
   const seq = useRef(0);
   const loadedAt = useRef(0);
 
-  const access = useMemo(() => ({ role, aftersales, attendance, crm }), [role, aftersales, attendance, crm]);
+  const access = useMemo(() => ({ role, aftersales, attendance, crm, crmManager, tenderCreate }), [role, aftersales, attendance, crm, crmManager, tenderCreate]);
   const actions = useMemo(() => createActions(access, { pathname, desktop: true }), [access, pathname]);
   // Every place in the menu, plus Profile (the name card at the bottom of the menu).
   // My Tasks has no sidebar row (My Work replaced it there) but stays a place you can go to.
@@ -171,8 +172,24 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
       setBusy(true);
       const supabase = createClient();
       const variants = codeVariants(text);
-      const [{ data, error }, byCode] = await Promise.all([
+      const [{ data, error }, byCode, followUps] = await Promise.all([
         supabase.rpc("search_all", { p_q: text, p_limit: 6 }),
+        // 24E: open follow-ups by subject (CRM; the database shows only those the person may read).
+        crm && text.length >= 3
+          ? supabase
+              .from("crm_activities")
+              .select("id, subject, due_at, customer_id, as_customers(name)")
+              .eq("kind", "follow_up")
+              .is("done_at", null)
+              .ilike("subject", `%${text.replace(/[%_,()]/g, " ")}%`)
+              .order("due_at")
+              .limit(5)
+              .then((r) =>
+                (r.data ?? []).map(
+                  (f): SearchHit => ({ kind: "follow_up", id: f.id, title: f.subject, subtitle: (f.as_customers as unknown as { name: string } | null)?.name ?? null, link: `/clients/${f.customer_id}#a-${f.id}`, score: 0.8 }),
+                ),
+              )
+          : Promise.resolve([] as SearchHit[]),
         // A project code written another way ("VAL 001" for VAL-001): look up the project by code or name too.
         variants.length
           ? supabase
@@ -188,12 +205,12 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
       setBusy(false);
       setMissing(!!error && /search_all/.test(error.message));
       const found = error ? [] : ((data ?? []) as SearchHit[]).map(tidyHit);
-      setHits([...found, ...projectCodeHits(byCode, text, found)]);
+      setHits(rankExactRef([...found, ...projectCodeHits(byCode as unknown as Parameters<typeof projectCodeHits>[0], text, found), ...(followUps as unknown as SearchHit[])], text));
       setDoneFor(text);
       setActive(0);
     }, 200);
     return () => clearTimeout(timer);
-  }, [text, tooShort]);
+  }, [text, tooShort, crm]);
 
   const sections = useMemo(() => {
     const local = help ? helpHits(help, q, (min) => !min || hasRole(role, min)) : [];
@@ -287,7 +304,7 @@ export function SearchDialog({ role, userId, aftersales = false, attendance = fa
           className="fixed inset-x-0 top-0 z-50 flex max-h-dvh flex-col border-b bg-card shadow-xl pt-safe md:inset-x-auto md:left-1/2 md:top-[10dvh] md:max-h-[75dvh] md:w-[min(40rem,calc(100vw-2rem))] md:-translate-x-1/2 md:rounded-2xl md:border"
         >
           <D.Title className="sr-only">Search and commands</D.Title>
-          <D.Description className="sr-only">Create something, go to a page, or find tickets, customers, sites, projects, tasks, material requests and help. Use the arrow keys and Enter.</D.Description>
+          <D.Description className="sr-only">Create something, go to a page, or find clients, sites, tenders, opportunities, follow-ups, tickets, projects, tasks, material requests and help. Type a reference (TND-12, OPP-5, OGT-1024) to jump straight to it. Use the arrow keys and Enter.</D.Description>
           <div className="flex items-center gap-2 border-b px-3 py-2">
             {busy && !tooShort ? <Loader2 className="size-5 shrink-0 animate-spin text-muted-foreground" aria-hidden /> : <Search className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
             <input

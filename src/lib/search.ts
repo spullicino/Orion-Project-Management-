@@ -5,7 +5,7 @@
 import { codeAndName } from "@/lib/utils";
 import type { AppRole } from "@/types/database";
 
-export type SearchKind = "ticket" | "customer" | "site" | "contact" | "project" | "task" | "material" | "opportunity" | "tender" | "help";
+export type SearchKind = "ticket" | "customer" | "site" | "contact" | "project" | "task" | "material" | "opportunity" | "tender" | "follow_up" | "help";
 export type SearchHit = { kind: SearchKind; id: string; title: string; subtitle: string | null; link: string; score: number };
 
 /** Tickets and customers first (most looked for), then projects, tasks, materials, help. */
@@ -14,6 +14,7 @@ export const SEARCH_GROUPS: { key: string; label: string; kinds: SearchKind[] }[
   { key: "customers", label: "Clients & sites", kinds: ["customer", "site", "contact"] },
   { key: "opportunities", label: "Opportunities", kinds: ["opportunity"] },
   { key: "tenders", label: "Tenders", kinds: ["tender"] },
+  { key: "follow_ups", label: "Follow-ups", kinds: ["follow_up"] },
   { key: "projects", label: "Projects", kinds: ["project"] },
   { key: "tasks", label: "Tasks", kinds: ["task"] },
   { key: "materials", label: "Material requests", kinds: ["material"] },
@@ -98,6 +99,19 @@ export function readRecent(raw: string | null): SearchHit[] {
   } catch {
     return [];
   }
+}
+
+/** A reference typed exactly ("TND-101", "opp 12", "OGT1024") → its canonical form, or null (24E). */
+export function exactRef(q: string): string | null {
+  const m = /^(tnd|opp|ogt)[\s_-]?(\d{1,8})$/i.exec(q.trim());
+  return m ? `${m[1].toUpperCase()}-${Number(m[2])}` : null;
+}
+/** The record whose reference is exactly what was typed goes first (score 3), never TND-1010 for TND-101. */
+export function rankExactRef(hits: SearchHit[], q: string): SearchHit[] {
+  const ref = exactRef(q);
+  if (!ref) return hits;
+  const re = new RegExp(`^${ref}(?!\\d)`, "i");
+  return hits.map((h) => (re.test(h.title) ? { ...h, score: Math.max(h.score, 3) } : h));
 }
 
 /** Looks like a project code ("OG5376", "val-001", "VAL 001"): letters then digits, nothing else. */

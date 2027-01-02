@@ -29,7 +29,7 @@ import { keepPerson, parseBody, summarize, type Summary, type TemplateRow, type 
 /** Ask the page's New ticket form to open (from an empty list, for example). */
 export const NEW_TICKET_EVENT = "orion:new-ticket";
 
-export function NewTicketButton({ lookups, presetCustomer, openOnLoad = false }: { lookups: AsLookups; presetCustomer?: { id: string; name: string }; /** Opened from a link (+ Create → Ticket: /aftersales?new=1). */ openOnLoad?: boolean }) {
+export function NewTicketButton({ lookups, presetCustomer, openOnLoad = false, variant = "default" }: { lookups: AsLookups; presetCustomer?: { id: string; name: string }; /** Opened from a link (+ Create → Ticket: /aftersales?new=1). */ openOnLoad?: boolean; variant?: "default" | "outline" }) {
   const [open, setOpen] = useState(openOnLoad);
   // Drop ?new=1 from the address so going back or refreshing doesn't open it again.
   useEffect(() => {
@@ -46,7 +46,7 @@ export function NewTicketButton({ lookups, presetCustomer, openOnLoad = false }:
   }, []);
   return (
     <>
-      <Button onClick={() => setOpen(true)}>
+      <Button variant={variant} onClick={() => setOpen(true)}>
         <Plus aria-hidden /> New ticket
       </Button>
       {open && <NewTicketDialog lookups={lookups} presetCustomer={presetCustomer} onClose={() => setOpen(false)} />}

@@ -90,7 +90,7 @@ export function NewProjectSheet({ customers, people, sources, meId }: { customer
   // Worked out on every render: a message goes as soon as the field is right.
   const parsed = createProjectSchema.safeParse(values);
   const errors: Record<string, string> = parsed.success ? {} : fieldErrors(parsed.error);
-  if (newClient !== null && !newClient.trim()) errors.new_client_name = "Write the new customer's name";
+  if (newClient !== null && !newClient.trim()) errors.new_client_name = "Write the new client's name";
   const v = useValidation(errors);
   const dirty = useDirty({ name, customerId, newClient, start, end, members, sourceId, code, color, description });
 
@@ -147,16 +147,16 @@ export function NewProjectSheet({ customers, people, sources, meId }: { customer
                 setCustomerId(id);
                 setNewClient(null);
               }}
-              placeholder={newClient !== null ? "New customer (below)" : "Choose a customer"}
-              title="Choose a customer"
-              searchPlaceholder="Find a customer"
+              placeholder={newClient !== null ? "New client (below)" : "Choose a client"}
+              title="Choose a client"
+              searchPlaceholder="Find a client"
               recentKey="customers"
               icon={Building2}
-              addNew={{ label: "New customer", onAdd: (typed) => (setCustomerId(null), setNewClient(typed)) }}
+              addNew={{ label: "New client", onAdd: (typed) => (setCustomerId(null), setNewClient(typed)) }}
             />
           </Field>
           {newClient !== null && (
-            <Field id="np-new-client" label="New customer's name" required error={err("new_client_name")} onTouched={() => v.touch("new_client_name")} hint="Added to the customer list — Aftersales can add their contacts and sites.">
+            <Field id="np-new-client" label="New client's name" required error={err("new_client_name")} onTouched={() => v.touch("new_client_name")} hint="Added to the client list — Aftersales can add their contacts and sites.">
               <Input value={newClient} onChange={(e) => setNewClient(e.target.value)} maxLength={160} autoFocus />
             </Field>
           )}

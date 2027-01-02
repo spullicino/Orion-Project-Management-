@@ -128,17 +128,17 @@ export function ProjectForm({
       )}
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <FormField id="client" label="Customer (optional)">
+        <FormField id="client" label="Client (optional)">
           <SearchPicker
             items={customers.map((c) => ({ id: c.id, label: c.name, icon: Building2 }))}
             value={clientChoice && clientChoice !== NEW_CLIENT ? clientChoice : null}
             onChange={(id) => setClientChoice(id ?? "")}
-            placeholder={clientChoice === NEW_CLIENT ? "New customer (below)" : "No customer"}
-            title="Choose a customer"
-            searchPlaceholder="Find a customer"
+            placeholder={clientChoice === NEW_CLIENT ? "New client (below)" : "No client"}
+            title="Choose a client"
+            searchPlaceholder="Find a client"
             recentKey="customers"
             icon={Building2}
-            addNew={{ label: "New customer", onAdd: () => setClientChoice(NEW_CLIENT) }}
+            addNew={{ label: "New client", onAdd: () => setClientChoice(NEW_CLIENT) }}
           />
         </FormField>
         <FormField id="code" label="Project code (optional)">
@@ -146,7 +146,7 @@ export function ProjectForm({
         </FormField>
       </div>
       {clientChoice === NEW_CLIENT && (
-        <FormField id="new_client_name" label="New customer's name" hint="Added to the customer list — Aftersales can add their contacts and sites.">
+        <FormField id="new_client_name" label="New client's name" hint="Added to the client list — Aftersales can add their contacts and sites.">
           <Input name="new_client_name" required maxLength={160} />
         </FormField>
       )}

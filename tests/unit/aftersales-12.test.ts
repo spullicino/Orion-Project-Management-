@@ -70,7 +70,7 @@ describe("Prompt 12 · naming: Visits (not a second Schedule), one Clients & sit
   });
   it("Clients & sites: everyone with Aftersales or CRM (any role); managers without either see Project customers", () => {
     const page = src("src/app/(app)/clients/page.tsx");
-    expect(page).toContain('if (aftersales || crm) return <AftersalesClients openNew={sp.new === "1"} aftersales={!!aftersales} />;');
+    expect(page).toContain('if (aftersales || crm) return <AftersalesClients openNew={sp.new === "1"} aftersales={!!aftersales} crm={!!crm} />;');
     expect(page).toContain('const me = await requireRole("manager");');
     // Tickets and visits only with Aftersales (CRM alone: the clients, contacts and sites).
     expect(page).toContain("aftersales ? supabase.from(\"as_tickets\")");

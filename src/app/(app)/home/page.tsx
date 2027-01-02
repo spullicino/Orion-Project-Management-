@@ -1,6 +1,8 @@
 import { ArrowRight, UserPen } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CrmHub } from "@/components/today/crm-hub";
+import { loadCrmHub } from "@/lib/data/crm-hub";
 import { PunchPanel } from "@/components/attendance/punch-panel";
 import { PageHeader } from "@/components/layout/page-header";
 import { WaitingHome } from "@/components/home/waiting-home";
@@ -44,6 +46,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     getSessionState(),
   ]);
   const access = { aftersales, attendance, crm };
+  const hub = await loadCrmHub(supabase, profile.id, crm, nowMs).catch(() => []);
   const noticeSeen = !!authUser.user?.user_metadata?.attendance_notice_at;
 
   let body: React.ReactNode;
@@ -113,6 +116,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       )}
 
       <ViewSwitch views={views} current={view} />
+      {/* CRM next actions (24E): tenders to decide, follow-ups due, opportunities to chase, clients with no owner. */}
+      <CrmHub tiles={hub} nowMs={nowMs} />
       <FreshToday renderedAt={nowMs}>{body}</FreshToday>
     </>
   );

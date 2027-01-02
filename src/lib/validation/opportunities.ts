@@ -56,6 +56,8 @@ export const opportunitySchema = z
     next_action_at: when.optional(),
     published_estimate: money.optional(),
     notes: opt(8000),
+    /** 24E: a new one can start at a later open stage (Lead by default); stages move on the opportunity after that. */
+    stage: z.union([z.literal("").transform(() => undefined), z.enum(["lead", "enquiry", "survey", "quote", "negotiation"])]).optional(),
   })
   .refine((v) => !!v.customer_id || !!v.prospect_name, { message: "Choose the client, or write the prospect's name", path: ["prospect_name"] })
   .refine((v) => !v.site_id || !!v.customer_id, { message: "A site needs its client", path: ["site_id"] })

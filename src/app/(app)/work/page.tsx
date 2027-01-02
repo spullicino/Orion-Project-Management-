@@ -1,6 +1,8 @@
 import { ListChecks } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CrmHub } from "@/components/today/crm-hub";
+import { loadCrmHub } from "@/lib/data/crm-hub";
 import { PageHeader } from "@/components/layout/page-header";
 import { FilterChips, PartialNotice } from "@/components/work/queue-parts";
 import { WorkList } from "@/components/work/work-list";
@@ -23,7 +25,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const scope = pickScope(sp.scope, manager);
   const [aftersales, attendance, crm] = await Promise.all([getModuleLevel(profile, "aftersales"), getModuleLevel(profile, "attendance"), getModuleLevel(profile, "crm")]);
   const nowMs = now();
-  const work = await loadMyWork(supabase, profile, { aftersales, attendance, crm }, nowMs, scope);
+  const [work, hub] = await Promise.all([loadMyWork(supabase, profile, { aftersales, attendance, crm }, nowMs, scope), loadCrmHub(supabase, profile.id, crm, nowMs).catch(() => [])]);
   const scopes = WORK_SCOPES.filter((s) => !s.managerOnly || manager);
   const overdue = overdueCount(work.items, work.today);
   const nobody = work.items.filter((i) => !i.owner && !i.owners?.length).length;
@@ -52,6 +54,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         {nobody ? <> · {nobody} with nobody assigned</> : null}
       </p>
       <PartialNotice failed={work.failed} />
+      {scope === "mine" && <CrmHub tiles={hub} nowMs={nowMs} />}
       <WorkList items={work.items} today={work.today} nowMs={nowMs} showOwner={scope !== "mine"} />
     </>
   );
